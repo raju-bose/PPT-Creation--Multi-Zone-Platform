@@ -120,6 +120,38 @@ async function folders(key){ const p=projOf(key)||(await load(),projOf(key)); if
 
 /* ---------- annexure Excel: one sheet per table of the template, cell for cell ---------- */
 const ANNEX_F="00 Annexure Excel";
+/* device details that the template shows as loose labels instead of a table: the annexure Excel has one sheet per
+   form (header row + one row per device) and Generate PPT writes them as a table on that slide */
+const CBG_FORMS=[
+  {sheet:"OPT",slide:6,cols:["Name of Device","Make","Model No.","Serial No.","OPT IP","Gateway"],x:0.6,y:5.5,w:7.2,
+    sample:["OPT","","","","",""],removeIf:["OPT NOT INSTALLED","Note"]},
+  {sheet:"EPS",slide:7,cols:["Name of Device","Make","Model No.","Serial No."],x:0.9,y:9.62,w:6.7,maxH:0.6,sample:["EPS","","",""]}];
+const FORMS={CBG:CBG_FORMS,CCTV:CBG_FORMS};
+const formsOf=key=>FORMS[key]||[];
+const xmlEsc=v=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+/* a table (header + rows) as a slide graphic frame, styled like the template tables */
+function formTable(doc,f,rows){
+  const E=n=>Math.round(n*EMU), n=rows.length+1, rowH=Math.min(0.27,(f.maxH||0.27*n)/n), sz=rowH<0.24?700:800;
+  const ids=[...doc.getElementsByTagNameNS(NS_P,"cNvPr")].map(x=>+x.getAttribute("id")||0), id=Math.max(1000,...ids)+1;
+  const ln=t=>'<a:'+t+' w="6350"><a:solidFill><a:srgbClr val="7F7F7F"/></a:solidFill></a:'+t+'>';
+  const cell=(v,head)=>'<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="'+sz+'"'+(head?' b="1"':'')+' dirty="0"><a:solidFill><a:srgbClr val="'+(head?'FFFFFF':'000000')+'"/></a:solidFill><a:latin typeface="Arial"/><a:cs typeface="Arial"/></a:rPr><a:t>'+xmlEsc(v)+'</a:t></a:r></a:p></a:txBody>'+
+    '<a:tcPr marL="36000" marR="36000" marT="18000" marB="18000" anchor="ctr">'+ln("lnL")+ln("lnR")+ln("lnT")+ln("lnB")+'<a:solidFill><a:srgbClr val="'+(head?'00A44F':'FFFFFF')+'"/></a:solidFill></a:tcPr></a:tc>';
+  const cw=E(f.w)/f.cols.length|0;
+  const xml='<p:graphicFrame xmlns:p="'+NS_P+'" xmlns:a="'+NS_A+'" xmlns:r="'+NS_R+'"><p:nvGraphicFramePr><p:cNvPr id="'+id+'" name="Annexure '+xmlEsc(f.sheet)+'"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>'+
+    '<p:xfrm><a:off x="'+E(f.x)+'" y="'+E(f.y)+'"/><a:ext cx="'+E(f.w)+'" cy="'+E(rowH*n)+'"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1" bandRow="1"/><a:tblGrid>'+
+    f.cols.map(()=>'<a:gridCol w="'+cw+'"/>').join("")+'</a:tblGrid>'+
+    [f.cols].concat(rows).map((r,i)=>'<a:tr h="'+E(rowH)+'">'+f.cols.map((_,c)=>cell(r[c]==null?"":r[c],i===0)).join("")+'</a:tr>').join("")+
+    '</a:tbl></a:graphicData></a:graphic></p:graphicFrame>';
+  return doc.importNode(parse(xml).documentElement,true);
+}
+function applyForm(doc,f,data){
+  const rows=(data||[]).slice(1).map(r=>f.cols.map((_,c)=>String(r[c]==null?"":r[c]).trim())).filter(r=>r.some(Boolean));
+  if(!rows.length) return 0;
+  const tree=doc.getElementsByTagNameNS(NS_P,"spTree")[0]; if(!tree) return 0;
+  (f.removeIf||[]).forEach(t=>[...doc.getElementsByTagNameNS(NS_P,"sp")].forEach(sp=>{ const tx=[...sp.getElementsByTagNameNS(NS_A,"p")].map(paraText).join(" ").trim(); if(tx && tx.toUpperCase().startsWith(t.toUpperCase())) sp.parentNode.removeChild(sp); }));
+  tree.appendChild(formTable(doc,f,rows));
+  return rows.length;
+}
 const isAnnexF=n=>/^00\s+annexure/i.test(String(n||"").trim());
 /* the tables of a slide, each as rows of cells (a:tc elements), in slide order */
 function tblsOf(doc){ return [...doc.getElementsByTagNameNS(NS_A,"tbl")].map(t=>({el:t,rows:[...t.getElementsByTagNameNS(NS_A,"tr")].map(tr=>[...tr.childNodes].filter(c=>c.localName==="tc"))})); }
@@ -156,7 +188,8 @@ async function annexTemplate(siteId){
     ["Upload the file into the subfolder “"+ANNEX_F+"” of the site. Generate PPT writes every cell into the same cell of the PPT table."],[""],
     ["Sheet","Slide","Rows","Columns"]].concat(tp.tables.map(t=>[t.sheet,t.slide,t.rows.length,Math.max(...t.rows.map(r=>r.length))]));
   const ws0=X.utils.aoa_to_sheet(read); ws0["!cols"]=[{wch:34},{wch:8},{wch:8},{wch:9}]; X.utils.book_append_sheet(wb,ws0,"Read me");
-  const fake=parse('<r xmlns:a="'+NS_A+'"/>');
+  formsOf(p.key).forEach(f=>{ const ws=X.utils.aoa_to_sheet([f.cols,f.sample]); ws["!cols"]=f.cols.map(c=>({wch:Math.max(14,c.length+4)})); X.utils.book_append_sheet(wb,ws,f.sheet); read.push([f.sheet+" (slide "+f.slide+")","one row per device – the header row stays as it is"]); });
+  wb.Sheets["Read me"]=X.utils.aoa_to_sheet(read); wb.Sheets["Read me"]["!cols"]=[{wch:34},{wch:8},{wch:8},{wch:9}];
   tp.tables.forEach(t=>{
     const rows=t.rows.map(r=>r.map(v=>{ const d=parse('<a:p xmlns:a="'+NS_A+'"><a:r><a:t></a:t></a:r></a:p>'); d.getElementsByTagNameNS(NS_A,"t")[0].textContent=v; applyRules(d,p.rules||[],site); return paraText(d.documentElement); }));
     const ws=X.utils.aoa_to_sheet(rows); ws["!cols"]=Array.from({length:Math.max(...rows.map(r=>r.length))},(_,c)=>({wch:Math.min(40,Math.max(10,...rows.map(r=>String(r[c]||"").length+2)))}));
@@ -173,8 +206,9 @@ async function annexData(site){
   if(!xs.length) return null;
   await zipLib(LIB.xlsx,"XLSX"); const X=window.XLSX;
   const buf=await (await fetchBlob(xs[0].assetId)).arrayBuffer(), wb=X.read(new Uint8Array(buf),{type:"array"}), out={};
-  wb.SheetNames.forEach(n=>{ const k=sheetKey(n); if(k) out[k]=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:""}); });
-  return {file:xs[0].fileName,tables:out};
+  const forms={};
+  wb.SheetNames.forEach(n=>{ const rows=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:""}); const k=sheetKey(n); if(k) out[k]=rows; else forms[n.trim().toUpperCase()]=rows; });
+  return {file:xs[0].fileName,tables:out,forms};
 }
 /* existing project sites get the annexure subfolder */
 const ANNEX_DONE={};
@@ -347,10 +381,10 @@ async function exportPPT(siteId){
   const get=async ph=>{ if(raw[ph.assetId]) return raw[ph.assetId]; const b=await get0(ph); raw[ph.assetId]=b; return b; };
   const get0=async ph=>{ if(urls[ph.assetId]){ const r=await fetch(urls[ph.assetId]); if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); } return (await fetchBlob(ph.assetId)).arrayBuffer(); };
   let annex=null; try{ annex=await annexData(site); }catch(e){ toast("The annexure Excel could not be read: "+(e&&e.message||e)); }
-  let n=0, miss=0, blob=null, share=0, cells=0;
+  let n=0, miss=0, blob=null, share=0, cells=0, devices=0;
   const count=Object.values(bySlide).reduce((a,x)=>a+x.length,0);
   for(let attempt=0;attempt<4;attempt++){
-  const zip=await window.JSZip.loadAsync(tp.buf); n=0; miss=0;
+  const zip=await window.JSZip.loadAsync(tp.buf); n=0; miss=0; cells=0; devices=0;
   share=Math.max(60*1024,(PPT_MAX-tp.buf.byteLength)/Math.max(1,count))*Math.pow(0.7,attempt);
   let ct=parse(await zip.file("[Content_Types].xml").async("string"));
   if(![...ct.getElementsByTagName("Default")].some(d=>/^jpe?g$/i.test(d.getAttribute("Extension"))&&d.getAttribute("Extension")==="jpeg")){
@@ -366,6 +400,7 @@ async function exportPPT(siteId){
     const path=tp.paths[i]; const doc=parse(await zip.file(path).async("string")); let changed=applyRules(doc,p.rules||[],site);
     if(annex) tblsOf(doc).forEach((t,k)=>{ const data=annex.tables[(i+1)+"-"+k]; if(!data) return;
       t.rows.forEach((row,r)=>row.forEach((tc,c)=>{ const v=data[r]&&data[r][c]; if(v===undefined) return; if(setCell(tc,v)){ cells++; changed=true; } })); });
+    if(annex) formsOf(p.key).filter(f=>f.slide===i+1).forEach(f=>{ const k=applyForm(doc,f,annex.forms[f.sheet]); if(k){ devices+=k; changed=true; } });
     docs[path]=doc;
     const ph=bySlide[i+1]; if(ph&&ph.length){
       const sl=slots(doc), rp=relsPath(path); const rels=parse(await zip.file(rp).async("string")); const root=rels.documentElement;
@@ -392,7 +427,7 @@ async function exportPPT(siteId){
   const fname=safe(site.code+" "+site.name+" "+p.name)+" "+stamp()+".pptx";
   await save(fname,blob);
   try{ await call("pptGenerated",{id:site.id}); }catch(e){}
-  toast("PPT ready · "+(blob.size/1048576).toFixed(1)+" MB · "+n+" photos placed"+(annex? " · "+cells+" table cells from "+annex.file : "")+(miss? " · "+miss+" could not be read":"")+" · "+Math.max(1,Math.round((Date.now()-t0)/1000))+" s");
+  toast("PPT ready · "+(blob.size/1048576).toFixed(1)+" MB · "+n+" photos placed"+(annex? " · "+cells+" table cells"+(devices?" and "+devices+" OPT / EPS rows":"")+" from "+annex.file : "")+(miss? " · "+miss+" could not be read":"")+" · "+Math.max(1,Math.round((Date.now()-t0)/1000))+" s");
 }
 return {annexTemplate,on:ON,keep,bar,is,tag,field,bind,layoutValue,dialog,exportPPT,addModal,load,folders,nameOf,keyOf};
 })();
