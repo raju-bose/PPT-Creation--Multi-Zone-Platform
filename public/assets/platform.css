@@ -919,3 +919,6 @@ button.af-pick-go:hover {
 .site-card .card-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .site-card .card-btns .btn { flex: 1 1 auto; justify-content: center; padding: 6px 10px; font-size: 12.5px; }
 .site-card .card-btns .btn.danger { color: var(--bad, #c0392b); }
+
+/* fields marked hidden stay hidden (DU / Tank set-up on project sites, Tank 3 on 2-tank set-ups) */
+.fld[hidden], .row2[hidden], [hidden].fld, #overlay [hidden] { display: none !important; }
