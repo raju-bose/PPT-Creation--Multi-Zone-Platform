@@ -1,0 +1,261 @@
+/* ===== project types =====
+   NRO sites keep the BHF141 template. Every other project (CBG, MDU, C-Store, and any project the PPT team adds)
+   uses its own PowerPoint file as the template:
+     - every photo place in the template (a picture bigger than a logo) becomes an upload place;
+       the pictures of one slide share one subfolder named "<slide no> <slide heading>"
+     - Generate PPT keeps the template exactly as it is and only swaps the pictures for the site's photos
+       (cropped to the same box) and the site code / name / address texts.
+   This file is appended to public/assets/app.js by scripts/projects.mjs. */
+const PRJ=(function(){
+"use strict";
+const NS_P="http://schemas.openxmlformats.org/presentationml/2006/main", NS_A="http://schemas.openxmlformats.org/drawingml/2006/main",
+  NS_R="http://schemas.openxmlformats.org/officeDocument/2006/relationships", NS_PKG="http://schemas.openxmlformats.org/package/2006/relationships",
+  T_IMG="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", EMU=914400, MIN_AREA=1.6;
+const BUILTIN=[
+  {key:"CBG",name:"CBG Addition",url:"/templates/cbg.pptx",builtin:true,rules:[
+    ["HRF078_MEERUT ROAD","{code}_{name}"],
+    ["ADDRESS:MDR-17, KHASRA NO.40//5 NEAR ARYA SWATANTRA SENANI FUEL STATION,KARNAL-MEERUT ROAD, VILLAGE & POST NAGLA MEGHA, TEHSIL & DISTT KARNAL - 132001 HARYANA","ADDRESS: {address}"]]},
+  {key:"MDU",name:"MDU Commissioning",url:"/templates/mdu.pptx",builtin:true,rules:[
+    ["PROJECT : MDU / IT & AUTOMATION","PROJECT : MDU / IT & AUTOMATION – {code} {name}"],
+    ["Lalitpur, Dist. Sagar, UP-284403","{address}"]]},
+  {key:"CSTORE",name:"C-Store",url:"/templates/cstore.pptx",builtin:true,rules:[
+    ["JHT001_BARWADDA","{code}_{name}"],["JHT001","{code}"],
+    ["ADDRESS : VILL KOTALDIH,MOUZA NO.178,ANCHAL TOPCHANCHI,DIST DHANBAD-- 828402.","ADDRESS : {address}"]]}
+];
+let list=null, listP=null; const T={};
+const keyOf=site=>{ const m=/^PRJ:(.+)$/.exec(String((site&&site.layout)||"")); return m? m[1] : ""; };
+const siteOf=id=>S.sites.find(s=>s.id===id);
+function is(siteId){ return !!keyOf(siteOf(siteId)); }
+function load(force){
+  if(list && !force) return Promise.resolve(list);
+  return listP=(async()=>{ let db=[]; try{ const r=await call("listProjects",{}); db=r.projects||[]; }catch(e){}
+    list=BUILTIN.concat(db.filter(p=>!BUILTIN.some(b=>b.key===p.key)).map(p=>({key:p.key,name:p.name,url:"/api/app?f="+encodeURIComponent(p.fileId),rules:p.rules||[]})));
+    listP=null; return list; })();
+}
+const projOf=key=>(list||BUILTIN).find(p=>p.key===key);
+const nameOf=site=>{ const p=projOf(keyOf(site)); return p? p.name : keyOf(site); };
+function tag(site){ const k=keyOf(site); return ' <span class="prj-tag'+(k?' prj-'+esc(k.toLowerCase()):'')+'" title="Project">'+esc(k? nameOf(site) : "NRO")+'</span>'; }
+load().then(()=>{ try{ if(S.sites.some(s=>keyOf(s))) renderAll(); }catch(e){} });
+
+/* ---------- read a template ---------- */
+const parse=t=>new DOMParser().parseFromString(t,"application/xml");
+const ser=d=>new XMLSerializer().serializeToString(d);
+const dirOf=p=>p.slice(0,p.lastIndexOf("/")+1);
+function resolve(base,target){ if(target.startsWith("/")) return target.slice(1); const parts=(dirOf(base)+target).split("/"), out=[]; parts.forEach(x=>{ if(x==="..") out.pop(); else if(x&&x!==".") out.push(x); }); return out.join("/"); }
+const relsPath=p=>dirOf(p)+"_rels/"+p.slice(p.lastIndexOf("/")+1)+".rels";
+async function slidePaths(zip){
+  const pres=parse(await zip.file("ppt/presentation.xml").async("string")), rels=parse(await zip.file("ppt/_rels/presentation.xml.rels").async("string"));
+  const byId={}; [...rels.getElementsByTagNameNS(NS_PKG,"Relationship")].forEach(r=>byId[r.getAttribute("Id")]=r.getAttribute("Target"));
+  return [...pres.getElementsByTagNameNS(NS_P,"sldId")].map(s=>resolve("ppt/presentation.xml",byId[s.getAttributeNS(NS_R,"id")]||"")).filter(p=>zip.file(p));
+}
+function inFallback(el){ for(let n=el.parentNode;n;n=n.parentNode) if(n.localName==="Fallback") return true; return false; }
+/* the photo places of a slide, top to bottom, left to right */
+function slots(doc){
+  return [...doc.getElementsByTagNameNS(NS_P,"pic")].filter(p=>!inFallback(p)).map(pic=>{
+    const sp=pic.getElementsByTagNameNS(NS_P,"spPr")[0], xf=sp&&sp.getElementsByTagNameNS(NS_A,"xfrm")[0];
+    const off=xf&&xf.getElementsByTagNameNS(NS_A,"off")[0], ext=xf&&xf.getElementsByTagNameNS(NS_A,"ext")[0], blip=pic.getElementsByTagNameNS(NS_A,"blip")[0];
+    if(!ext||!blip) return null;
+    const cx=+ext.getAttribute("cx"), cy=+ext.getAttribute("cy");
+    const x=off?+off.getAttribute("x"):0, y=off?+off.getAttribute("y"):0;
+    if(!cx||!cy||cx*cy/EMU/EMU<MIN_AREA||y<EMU*0.45||cx/cy>4||cy/cx>4) return null;   // logos, banners and thin strips stay
+    return {pic,blip,x,y,cx,cy,rid:blip.getAttributeNS(NS_R,"embed")};
+  }).filter(Boolean).sort((a,b)=>(Math.abs(a.y-b.y)>EMU*0.4? a.y-b.y : a.x-b.x));
+}
+const paraText=p=>[...p.getElementsByTagNameNS(NS_A,"t")].map(t=>t.textContent).join("");
+function heading(doc){
+  const tx=[...doc.getElementsByTagNameNS(NS_A,"p")].map(p=>paraText(p).replace(/\s+/g," ").trim())
+    .filter(t=>t.length>1 && !/^project\s*[:\-]/i.test(t) && !/^page\s*no/i.test(t) && !/^\d+$/.test(t));
+  const sec=tx.find(t=>/^\d+(\s*\.\s*\d+)*\s*[.)\-]?\s*[A-Za-z]/.test(t));
+  return String(sec||tx[0]||"").replace(/[\\\/:*?"<>|…]+/g," ").replace(/\s+/g," ").trim().slice(0,48).trim();
+}
+async function tpl(p){
+  if(T[p.key]) return T[p.key];
+  await zipLib(LIB.zip,"JSZip");
+  const r=await fetch(p.url,{credentials:"same-origin"}); if(!r.ok) throw new Error("The "+p.name+" template could not be loaded.");
+  const buf=await r.arrayBuffer(); const zip=await window.JSZip.loadAsync(buf);
+  const paths=await slidePaths(zip), pages=[], used={};
+  for(let i=0;i<paths.length;i++){
+    const doc=parse(await zip.file(paths[i]).async("string")); const n=slots(doc).length; if(!n) continue;
+    const h=i===0? "Cover Photo" : (heading(doc)||(pages.length? pages[pages.length-1].folder.replace(/^\d+\s+/,"").replace(/ \(cont\.\)$/,"")+" (cont.)" : "Page "+(i+1)));
+    let nm=String(i+1).padStart(2,"0")+" "+h; if(used[nm]) nm+=" ("+(++used[nm])+")"; else used[nm]=1;
+    pages.push({slide:i+1,path:paths[i],slots:n,folder:nm});
+  }
+  return T[p.key]={buf,paths,pages};
+}
+async function folders(key){ const p=projOf(key)||(await load(),projOf(key)); if(!p) throw new Error("Unknown project "+key); return (await tpl(p)).pages.map(x=>x.folder); }
+const slideNo=name=>{ const m=/^(\d{1,3})\s/.exec(String(name||"")); return m? +m[1] : 0; };
+
+/* ---------- new site form: choose the project ---------- */
+function field(p){
+  const opts=(list||BUILTIN).map(x=>'<option value="'+esc(x.key)+'">'+esc(x.name)+'</option>').join("");
+  return '<div class="fld"><label for="'+p+'-prj">Project</label><select id="'+p+'-prj" name="prj"><option value="">NRO (BHF141 template)</option>'+opts+
+    (S.canPPT? '<option value="__add">＋ Add a new project type…</option>' : '')+'</select><span class="hint" id="'+p+'-prjh" style="font-size:12px;color:var(--ink-2)"></span></div>';
+}
+function layoutValue(fd){ const k=String(fd.get("prj")||""); return k&&k!=="__add"? "PRJ:"+k : ""; }
+function bind(p,reset){
+  const sel=document.getElementById(p+"-prj"); if(!sel) return;
+  load().then(()=>{ const cur=sel.value; const keep=[...sel.options].map(o=>o.value);
+    (list||[]).forEach(x=>{ if(!keep.includes(x.key)){ const o=document.createElement("option"); o.value=x.key; o.textContent=x.name; sel.insertBefore(o,sel.querySelector('option[value="__add"]')); } }); sel.value=cur; }).catch(()=>{});
+  const lay=document.getElementById(p+"-lay"), tanks=document.getElementById(p+"-t1w"), subs=document.getElementById(p+"-subs"), hint=document.getElementById(p+"-prjh");
+  sel.onchange=async()=>{
+    const k=sel.value;
+    if(k==="__add"){ sel.value=""; addModal(); return; }
+    if(lay) lay.closest(".fld").hidden=!!k; if(tanks) tanks.parentElement.hidden=!!k;
+    if(!k){ hint.textContent=""; if(reset) reset(); return; }
+    hint.textContent="Reading the "+(projOf(k)||{name:k}).name+" template…";
+    try{ const f=await folders(k); if(sel.value!==k) return; subs.value=f.join("\n"); hint.textContent=f.length+" photo subfolders from the template – one per slide with pictures."; }
+    catch(e){ hint.textContent=e.message; }
+  };
+}
+
+/* ---------- add a project type (PPT team) ---------- */
+const b64=u8=>{ let s=""; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s); };
+function placeholder(ext){ return new Promise(res=>{ const c=document.createElement("canvas"); c.width=400; c.height=300; const g=c.getContext("2d");
+  g.fillStyle="#e2e6ec"; g.fillRect(0,0,400,300); g.strokeStyle="#a0a8b4"; g.lineWidth=4; g.strokeRect(4,4,392,292); g.fillStyle="#6e7682"; g.font="28px sans-serif"; g.textAlign="center"; g.fillText("Photo",200,160);
+  c.toBlob(b=>b.arrayBuffer().then(a=>res(new Uint8Array(a))), ext==="png"?"image/png":"image/jpeg",0.8); }); }
+/* the photos of the example site are replaced by grey boxes before the template is stored */
+async function clean(buf){
+  const zip=await window.JSZip.loadAsync(buf), paths=await slidePaths(zip), media=new Set();
+  for(const sp of paths){ const rp=relsPath(sp); if(!zip.file(rp)) continue;
+    const rels=parse(await zip.file(rp).async("string")), by={}; [...rels.getElementsByTagNameNS(NS_PKG,"Relationship")].forEach(r=>by[r.getAttribute("Id")]=r.getAttribute("Target"));
+    slots(parse(await zip.file(sp).async("string"))).forEach(s=>{ if(by[s.rid]) media.add(resolve(sp,by[s.rid])); }); }
+  if(zip.file("docProps/thumbnail.jpeg")) media.add("docProps/thumbnail.jpeg");
+  for(const m of media){ const ext=m.split(".").pop().toLowerCase(); if(["png","jpeg","jpg"].includes(ext)) zip.file(m,await placeholder(ext)); }
+  return {data:await zip.generateAsync({type:"uint8array",compression:"DEFLATE"}),slides:paths.length,photos:media.size};
+}
+function addModal(){
+  if(!S.canPPT){ toast("Only the PPT team can add a project type."); return; }
+  modal('<h3>Add a project type</h3><p>Upload a finished PPT of one site of this project (for example a CBG or C-Store PPT). It becomes the template: every picture in it becomes a photo place, and the pictures of one slide share one subfolder. The example site’s photos are removed before the template is stored.</p>'+
+    '<div class="fld"><label for="pa-name">Project name</label><input id="pa-name" name="name" placeholder="e.g. CCTV Refresh" required autocomplete="off"></div>'+
+    '<div class="fld"><label for="pa-file">Template PPT (.pptx)</label><input id="pa-file" name="file" type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" required></div>'+
+    '<p style="font-size:12px">Texts of the example site that are replaced for every new site (copy them exactly as they are written in the PPT; leave empty if not needed):</p>'+
+    '<div class="fld"><label for="pa-cn">Site code and name, e.g. HRF078_MEERUT ROAD</label><input id="pa-cn" name="cn" autocomplete="off"></div>'+
+    '<div class="fld"><label for="pa-c">Site code alone, e.g. HRF078</label><input id="pa-c" name="c" autocomplete="off"></div>'+
+    '<div class="fld"><label for="pa-a">Address on the cover page</label><textarea id="pa-a" name="a" style="min-height:56px"></textarea></div>'+
+    '<div class="fld"><span class="err" id="pa-err"></span></div>'+
+    '<div class="btns" style="justify-content:flex-end"><button type="button" class="btn" id="pa-cancel">Cancel</button><button type="submit" class="btn pri">Add project</button></div>',
+    async fd=>{
+      const err=$("#pa-err"), name=String(fd.get("name")||"").trim(), file=fd.get("file");
+      if(name.length<2){ err.textContent="Enter the project name."; return; }
+      if(!file||!file.size||!/\.pptx$/i.test(file.name)){ err.textContent="Choose the template as a .pptx file."; return; }
+      try{
+        err.textContent="Reading the template…"; await zipLib(LIB.zip,"JSZip");
+        const c=await clean(await file.arrayBuffer());
+        if(c.data.length>3.8*1024*1024){ err.textContent="The template is still "+(c.data.length/1048576).toFixed(1)+" MB without the photos. Compress the remaining pictures in PowerPoint (File › Compress Pictures) and try again."; return; }
+        const rules=[];
+        const cn=String(fd.get("cn")||"").trim(), cc=String(fd.get("c")||"").trim(), ad=String(fd.get("a")||"").trim();
+        if(cn) rules.push([cn,"{code}_{name}"]); if(cc) rules.push([cc,"{code}"]); if(ad) rules.push([ad,"{address}"]);
+        err.textContent="Saving…";
+        const r=await call("saveProject",{name,rules,data:b64(c.data)});
+        delete T[r.project.key]; await load(true);
+        closeModal(); toast(r.project.name+" added – "+c.photos+" photo places on "+c.slides+" slides. Choose it under Project when you create a site folder.");
+      }catch(e){ err.textContent="Could not add the project: "+(e&&e.message||e); }
+    });
+  $("#pa-cancel").onclick=closeModal;
+}
+
+/* ---------- Generate PPT ---------- */
+function dialog(siteId){
+  const site=siteOf(siteId); if(!site) return;
+  if(!S.canPPT){ toast("Only the PPT team can generate the PPT."); return; }
+  const subs=site.subfolders||[], withNo=subs.filter(f=>slideNo(f.name));
+  const empty=withNo.filter(f=>!photosOf(site.id,f.id).length);
+  modal('<h3>Generate PPT</h3><p><b>'+esc(site.code+" – "+site.name)+'</b> · project <b>'+esc(nameOf(site))+'</b>. The project template is kept as it is; its pictures are replaced by the photos of each subfolder (in upload order, top to bottom on the slide), and the site code, name and address are written in.</p>'+
+    (empty.length? '<p style="color:var(--warn)">'+empty.length+' of '+withNo.length+' subfolders have no photo yet – their places keep a grey “Photo” box:<br><span style="font-size:12px">'+empty.slice(0,12).map(f=>esc(f.name)).join(" · ")+(empty.length>12?" …":"")+'</span></p>' : '<p style="color:var(--good)">Every photo place has a photo.</p>')+
+    '<p style="font-size:12px">Tables (serial numbers, IPs, dates) stay as in the template, as editable text – correct them in PowerPoint.</p>'+
+    '<div class="btns" style="justify-content:flex-end"><button type="button" class="btn" id="pd-cancel">Cancel</button><button type="submit" class="btn pri">Generate PPT</button></div>',
+    async()=>{ closeModal(); try{ await exportPPT(siteId); }catch(e){ toast("Could not build the PPT: "+(e&&e.message||e)); } });
+  $("#pd-cancel").onclick=closeModal;
+}
+function fill(tplS,site){ return tplS.replace(/\{code\}/g,site.code||"").replace(/\{name\}/g,site.name||"").replace(/\{address\}/g,(site.address||"").replace(/\s*\n\s*/g,", ")); }
+function applyRules(doc,rules,site){
+  let changed=false;
+  const rs=rules.filter(r=>r[0] && !(/\{address\}/.test(r[1]) && !String(site.address||"").trim())).sort((a,b)=>b[0].length-a[0].length);
+  if(!rs.length) return false;
+  [...doc.getElementsByTagNameNS(NS_A,"p")].forEach(p=>{
+    const ts=[...p.getElementsByTagNameNS(NS_A,"t")]; if(!ts.length) return;
+    const done=new Set();
+    rs.forEach(([find,to])=>{
+      if(done.has(find)) return; const full=ts.map(t=>t.textContent).join(""); if(!full.includes(find)) return;
+      const val=fill(to,site); done.add(find); if(full.includes(val) && val.includes(find)) return;   // already written
+      const one=ts.find(t=>t.textContent.includes(find));
+      if(one) one.textContent=one.textContent.split(find).join(val);
+      else { ts[0].textContent=full.split(find).join(val); ts.slice(1).forEach(t=>t.textContent=""); }
+      changed=true;
+    });
+  });
+  return changed;
+}
+async function pdfImage(buf){
+  await zipLib(LIB.pdf,"pdfjsLib"); const L=window.pdfjsLib; if(L.GlobalWorkerOptions && !L.GlobalWorkerOptions.workerSrc) L.GlobalWorkerOptions.workerSrc=LIB.pdfw;
+  const pdf=await L.getDocument({data:buf}).promise, pg=await pdf.getPage(1), vp=pg.getViewport({scale:2});
+  const c=document.createElement("canvas"); c.width=vp.width; c.height=vp.height; await pg.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
+  return c;
+}
+async function photoJpeg(buf,isPdf,cx,cy){
+  let src;
+  if(isPdf) src=await pdfImage(buf);
+  else src=await createImageBitmap(new Blob([buf]),{imageOrientation:"from-image"});
+  const sw0=src.width, sh0=src.height, r=cx/cy; let sx=0, sy=0, sw=sw0, sh=sh0;
+  if(sw/sh>r){ const nw=sh*r; sx=(sw-nw)/2; sw=nw; } else { const nh=sw/r; sy=(sh-nh)/2; sh=nh; }
+  const W=Math.min(1600,Math.round(sw)), H=Math.max(1,Math.round(W/r));
+  const c=document.createElement("canvas"); c.width=W; c.height=H; c.getContext("2d").drawImage(src,sx,sy,sw,sh,0,0,W,H);
+  if(src.close) src.close();
+  const b=await new Promise(res=>c.toBlob(res,"image/jpeg",0.85)); c.width=c.height=0;
+  return new Uint8Array(await b.arrayBuffer());
+}
+const isPdfFile=p=>/\.pdf$/i.test(p.fileName||"");
+const isImg=p=>/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(p.fileName||"")||!/\.[a-z0-9]{2,5}$/i.test(p.fileName||"");
+async function exportPPT(siteId){
+  const site=siteOf(siteId); if(!site) return;
+  if(!S.canPPT){ toast("Only the PPT team can generate the PPT."); return; }
+  await load(); const p=projOf(keyOf(site)); if(!p) throw new Error("The template of project "+keyOf(site)+" was not found.");
+  const t0=Date.now(); toast("Reading the "+p.name+" template…");
+  const tp=await tpl(p), zip=await window.JSZip.loadAsync(tp.buf);
+  // which photos go on which slide
+  const bySlide={}, jobs=[];
+  (site.subfolders||[]).forEach(f=>{ const n=slideNo(f.name); if(!n) return;
+    const ph=photosOf(site.id,f.id).filter(x=>isImg(x)||isPdfFile(x)).sort((a,b)=>(a.uploadedAt||0)-(b.uploadedAt||0));
+    (bySlide[n]=bySlide[n]||[]).push(...ph); });
+  const urls={}, ids=Object.values(bySlide).flat().map(x=>x.assetId);
+  for(let i=0;i<ids.length;i+=1000){ try{ const r=await call("photoUrls",{fileIds:ids.slice(i,i+1000)}); Object.assign(urls,r.urls||{}); }catch(e){} }
+  const get=async ph=>{ if(urls[ph.assetId]){ const r=await fetch(urls[ph.assetId]); if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); } return (await fetchBlob(ph.assetId)).arrayBuffer(); };
+  let ct=parse(await zip.file("[Content_Types].xml").async("string"));
+  if(![...ct.getElementsByTagName("Default")].some(d=>/^jpe?g$/i.test(d.getAttribute("Extension"))&&d.getAttribute("Extension")==="jpeg")){
+    const d=ct.createElementNS(ct.documentElement.namespaceURI,"Default"); d.setAttribute("Extension","jpeg"); d.setAttribute("ContentType","image/jpeg"); ct.documentElement.insertBefore(d,ct.documentElement.firstChild);
+    zip.file("[Content_Types].xml",ser(ct));
+  }
+  // load the photos (6 at a time) while slides are prepared
+  const work=[];
+  for(let i=0;i<tp.paths.length;i++){ const ph=bySlide[i+1]; if(!ph||!ph.length) continue; work.push(i); }
+  let n=0, miss=0, total=work.reduce((a,i)=>a+Math.min(bySlide[i+1].length,(tp.pages.find(x=>x.slide===i+1)||{slots:0}).slots),0), mediaNo=0;
+  const docs={};
+  for(let i=0;i<tp.paths.length;i++){
+    const path=tp.paths[i]; const doc=parse(await zip.file(path).async("string")); let changed=applyRules(doc,p.rules||[],site);
+    docs[path]=doc;
+    const ph=bySlide[i+1]; if(ph&&ph.length){
+      const sl=slots(doc), rp=relsPath(path); const rels=parse(await zip.file(rp).async("string")); const root=rels.documentElement;
+      const tasks=sl.slice(0,ph.length).map((s,k)=>({s,ph:ph[k]}));
+      let q=0; const run=async()=>{ while(q<tasks.length){ const t=tasks[q++];
+        try{ const jpg=await photoJpeg(await get(t.ph),isPdfFile(t.ph),t.s.cx,t.s.cy); const m=++mediaNo, rid="rIdPrj"+m;
+          zip.file("ppt/media/prj"+m+".jpeg",jpg);
+          const rel=rels.createElementNS(NS_PKG,"Relationship"); rel.setAttribute("Id",rid); rel.setAttribute("Type",T_IMG); rel.setAttribute("Target","../media/prj"+m+".jpeg"); root.appendChild(rel);
+          t.s.blip.setAttributeNS(NS_R,"r:embed",rid);
+          [...t.s.pic.getElementsByTagNameNS(NS_A,"srcRect")].forEach(x=>x.parentNode.removeChild(x));
+          n++; }catch(e){ miss++; }
+        toast("Building PPT… "+(n+miss)+" / "+total+" photos"); } };
+      await Promise.all([run(),run(),run(),run(),run(),run()]);
+      zip.file(rp,ser(rels)); changed=true;
+    }
+    if(changed) zip.file(path,ser(doc));
+  }
+  // texts on layouts are left as they are; rules also apply to notes-free slides only
+  toast("Building PPT… "+total+" / "+total+" photos");
+  const blob=await zip.generateAsync({type:"blob",compression:"DEFLATE",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
+  const fname=safe(site.code+" "+site.name+" "+p.name)+" "+stamp()+".pptx";
+  await save(fname,blob);
+  try{ await call("pptGenerated",{id:site.id}); }catch(e){}
+  toast("PPT ready · "+n+" photos placed"+(miss? " · "+miss+" could not be read":"")+" · "+Math.max(1,Math.round((Date.now()-t0)/1000))+" s");
+}
+return {is,tag,field,bind,layoutValue,dialog,exportPPT,addModal,load,folders,nameOf,keyOf};
+})();

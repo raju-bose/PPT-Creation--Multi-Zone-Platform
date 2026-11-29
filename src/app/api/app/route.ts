@@ -402,6 +402,14 @@ export async function POST(req: NextRequest) {
         return json(await getPhoto(payload), 200, freshCookie);
       case 'photoUrls':
         return json(await photoUrls(payload), 200, freshCookie);
+      case 'listProjects':
+        return json(await listProjects(), 200, freshCookie);
+      case 'saveProject': {
+        if (!isPpt) return pptOnly('add a project type');
+        const out = await saveProject(payload, session);
+        await logAccess(req, session.name, session.role, 'project_added', out.project.name);
+        return json(out, 200, freshCookie);
+      }
       case 'pptGenerated': {
         if (!isPpt) return pptOnly('generate the PPT');
         const out = await pptGenerated(payload, session);
@@ -579,6 +587,44 @@ async function deletePhoto(payload: any) {
   const { error } = await sb().from('photos').delete().eq('id', id);
   if (error) throw new Error(error.message);
   return { ok: true };
+}
+
+/* ---------- project types (CBG, MDU, C-Store … plus ones the PPT team adds) ---------- */
+
+function mapProject(r: any) {
+  return { key: r.key, name: r.name, fileId: r.file_id, rules: Array.isArray(r.rules) ? r.rules : [] };
+}
+
+async function listProjects() {
+  const { data, error } = await sb().from('projects').select('*').eq('active', true).order('name');
+  if (error) return { ok: true, projects: [] }; // table not created yet: built-in projects only
+  return { ok: true, projects: (data || []).map(mapProject) };
+}
+
+async function saveProject(payload: any, session: any) {
+  const name = String(payload.name || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+  if (name.length < 2) throw new Error('Enter the project name.');
+  const key = name.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
+  if (!key || ['NRO', 'CBG', 'MDU', 'CSTORE', 'C_STORE'].includes(key)) throw new Error('That project name is already used. Choose another name.');
+  const buf = Buffer.from(String(payload.data || ''), 'base64');
+  if (buf.length < 1000) throw new Error('Choose the PPT template file (.pptx).');
+  if (buf.length > MAX_UPLOAD) throw new Error('The template is too large. The limit is 12 MB.');
+  const rules = (Array.isArray(payload.rules) ? payload.rules : [])
+    .map((r: any) => [String((r && r[0]) || '').slice(0, 300), String((r && r[1]) || '').slice(0, 300)])
+    .filter((r: string[]) => r[0].trim().length >= 3)
+    .slice(0, 10);
+  const path = 'templates/' + key + '-' + Date.now() + '.pptx';
+  const up = await sb()
+    .storage.from(BUCKET)
+    .upload(path, buf, { contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', upsert: true });
+  if (up.error) throw new Error(up.error.message);
+  const { data, error } = await sb()
+    .from('projects')
+    .upsert({ key, name, file_id: path, rules, active: true, created_by: session.name, created_at: nowMs() }, { onConflict: 'key' })
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  return { ok: true, project: mapProject(data) };
 }
 
 /** Short-lived direct links for many files at once, so the browser can fetch them in parallel (ZIP download). */
