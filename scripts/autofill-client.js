@@ -560,6 +560,11 @@ function decorate(){
     board(); recent(); ready(site); steps(); findButton(); liveChip();
   }catch(e){ console.error(e); }
 }
+/* PPT status by site: per-site ZIP, PPT team (admin) only */
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-af-zip]"); if(!b) return; e.preventDefault(); e.stopPropagation();
+  if(!S.canPPT){ toast("Only the PPT team (admin) can download a site ZIP."); return; }
+  if(b.disabled) return; b.disabled=true; const t=b.textContent; b.textContent="Preparing…";
+  Promise.resolve(exportZip({siteId:b.getAttribute("data-af-zip")})).catch(err=>toast(err&&err.message||"The ZIP could not be made.")).finally(()=>{ b.disabled=false; b.textContent=t; }); },true);
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-af-ppt]"); if(!b) return; e.preventDefault(); e.stopPropagation(); pptDialog(b.getAttribute("data-af-ppt")); },true);
 try{ const ra=renderAll; renderAll=function(){ const r=ra.apply(this,arguments); decorate(); return r; }; }catch(e){}
 try{ const sv=setView; setView=function(){ const r=sv.apply(this,arguments); decorate(); return r; }; }catch(e){}
@@ -633,7 +638,7 @@ function board(){
       return '<div class="af-card"><div class="af-card-top"><div class="af-card-ring '+(st.pct===100?"full":"")+'">'+RING(st.pct,56)+'</div><div class="af-card-nm"><b>'+esc(s.code)+'</b><span>'+esc(s.name)+'</span></div></div>'+
         '<div class="af-tags"><span class="af-tag '+(left?"warn":"good")+'">'+(left? left+' photo place'+(left>1?"s":"")+' empty' : 'Photos complete')+'</span><span class="af-tag '+(xl?"good":"bad")+'">'+(xl? 'Excel uploaded' : 'No Excel')+'</span></div>'+
         '<div class="af-card-last">'+(s.pptUpdatedAt? 'Last PPT '+fmtDate(s.pptUpdatedAt)+' · '+esc(s.pptUpdatedBy||"") : 'No PPT generated yet')+'</div>'+
-        '<div class="af-card-btns"><button type="button" class="btn" data-af-site="'+esc(s.id)+'">Open</button>'+(S.canPPT? '<button type="button" class="btn pri" data-af-ppt="'+esc(s.id)+'">Generate PPT</button>' : '')+'</div></div>'; }).join("")+'</div>';
+        '<div class="af-card-btns"><button type="button" class="btn" data-af-site="'+esc(s.id)+'">Open</button>'+(S.canPPT? '<button type="button" class="btn" data-af-zip="'+esc(s.id)+'" title="All photos and files of this site in one ZIP">Download ZIP</button><button type="button" class="btn pri" data-af-ppt="'+esc(s.id)+'">Generate PPT</button>' : '')+'</div></div>'; }).join("")+'</div>';
   if(!box){ box=document.createElement("div"); box.id="af-board"; box.className="panel af-board"; main.insertBefore(box,main.firstChild); }
   if(box.__h!==html){ box.innerHTML=html; box.__h=html; }
 }
