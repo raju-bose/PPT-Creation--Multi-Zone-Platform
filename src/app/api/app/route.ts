@@ -400,6 +400,8 @@ export async function POST(req: NextRequest) {
         return json(await deletePhoto(payload), 200, freshCookie);
       case 'getPhoto':
         return json(await getPhoto(payload), 200, freshCookie);
+      case 'photoUrls':
+        return json(await photoUrls(payload), 200, freshCookie);
       case 'pptGenerated': {
         if (!isPpt) return pptOnly('generate the PPT');
         const out = await pptGenerated(payload, session);
@@ -577,6 +579,20 @@ async function deletePhoto(payload: any) {
   const { error } = await sb().from('photos').delete().eq('id', id);
   if (error) throw new Error(error.message);
   return { ok: true };
+}
+
+/** Short-lived direct links for many files at once, so the browser can fetch them in parallel (ZIP download). */
+async function photoUrls(payload: any) {
+  const ids = (Array.isArray(payload.fileIds) ? payload.fileIds : [])
+    .map((x: any) => String(x || ''))
+    .filter(Boolean)
+    .slice(0, 1000);
+  const urls: Record<string, string> = {};
+  if (!ids.length) return { ok: true, urls };
+  const { data, error } = await sb().storage.from(BUCKET).createSignedUrls(ids, 900);
+  if (error) throw new Error(error.message);
+  for (const d of data || []) if (d.path && d.signedUrl) urls[d.path] = d.signedUrl;
+  return { ok: true, urls };
 }
 
 async function getPhoto(payload: any) {
