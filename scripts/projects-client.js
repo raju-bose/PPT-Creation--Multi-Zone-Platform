@@ -25,7 +25,10 @@ const BUILTIN=[
   {key:"CSTORE",name:"C-Store",url:"/templates/cstore.pptx",builtin:true,rules:[
     ["JHT001_BARWADDA","{code}_{name}"],["JHT001","{code}"],
     ["ADDRESS : VILL KOTALDIH,MOUZA NO.178,ANCHAL TOPCHANCHI,DIST DHANBAD-- 828402.","ADDRESS : {address}"]]},
-  {key:"CCTV",name:"CCTV Refresh",url:"",builtin:true,rules:[]}
+  // CCTV Refresh uses the CBG layout for now; replace public/templates/cctv.pptx (or add "CCTV Refresh" as a project type) when its own PPT is ready
+  {key:"CCTV",name:"CCTV Refresh",url:"/templates/cctv.pptx",builtin:true,rules:[
+    ["HRF078_MEERUT ROAD","{code}_{name}"],
+    ["ADDRESS:MDR-17, KHASRA NO.40//5 NEAR ARYA SWATANTRA SENANI FUEL STATION,KARNAL-MEERUT ROAD, VILLAGE & POST NAGLA MEGHA, TEHSIL & DISTT KARNAL - 132001 HARYANA","ADDRESS: {address}"]]}
 ];
 async function papi(action,payload){
   const r=await fetch("/api/projects",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(Object.assign({action},payload||{}))});
@@ -227,17 +230,25 @@ async function pdfImage(buf){
   const c=document.createElement("canvas"); c.width=vp.width; c.height=vp.height; await pg.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
   return c;
 }
-async function photoJpeg(buf,isPdf,cx,cy){
+/* every PPT stays under 10 MB: each photo gets a share of the budget and is made smaller until it fits */
+const PPT_MAX=9.5*1024*1024;
+const SIZE_STEPS=[[1600,0.85],[1400,0.78],[1200,0.72],[1024,0.66],[880,0.6],[760,0.55],[640,0.5],[520,0.45],[420,0.42]];
+async function photoJpeg(buf,isPdf,cx,cy,maxBytes){
   let src;
   if(isPdf) src=await pdfImage(buf);
   else src=await createImageBitmap(new Blob([buf]),{imageOrientation:"from-image"});
   const sw0=src.width, sh0=src.height, r=cx/cy; let sx=0, sy=0, sw=sw0, sh=sh0;
   if(sw/sh>r){ const nw=sh*r; sx=(sw-nw)/2; sw=nw; } else { const nh=sw/r; sy=(sh-nh)/2; sh=nh; }
-  const W=Math.min(1600,Math.round(sw)), H=Math.max(1,Math.round(W/r));
-  const c=document.createElement("canvas"); c.width=W; c.height=H; c.getContext("2d").drawImage(src,sx,sy,sw,sh,0,0,W,H);
+  let out=null;
+  for(const [mw,q] of SIZE_STEPS){
+    const W=Math.max(1,Math.min(mw,Math.round(sw))), H=Math.max(1,Math.round(W/r));
+    const c=document.createElement("canvas"); c.width=W; c.height=H; c.getContext("2d").drawImage(src,sx,sy,sw,sh,0,0,W,H);
+    const b=await new Promise(res=>c.toBlob(res,"image/jpeg",q)); c.width=c.height=0;
+    out=new Uint8Array(await b.arrayBuffer());
+    if(!maxBytes||out.length<=maxBytes) break;
+  }
   if(src.close) src.close();
-  const b=await new Promise(res=>c.toBlob(res,"image/jpeg",0.85)); c.width=c.height=0;
-  return new Uint8Array(await b.arrayBuffer());
+  return out;
 }
 const isPdfFile=p=>/\.pdf$/i.test(p.fileName||"");
 const isImg=p=>/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(p.fileName||"")||!/\.[a-z0-9]{2,5}$/i.test(p.fileName||"");
@@ -246,7 +257,7 @@ async function exportPPT(siteId){
   if(!S.canPPT){ toast("Only the PPT team can generate the PPT."); return; }
   await load(); const p=projOf(keyOf(site)); if(!p) throw new Error("The template of project "+keyOf(site)+" was not found.");
   const t0=Date.now(); toast("Reading the "+p.name+" template…");
-  const tp=await tpl(p), zip=await window.JSZip.loadAsync(tp.buf);
+  const tp=await tpl(p);
   // which photos go on which slide
   const bySlide={}, jobs=[];
   (site.subfolders||[]).forEach(f=>{ const n=slideNo(f.name); if(!n) return;
@@ -254,7 +265,14 @@ async function exportPPT(siteId){
     (bySlide[n]=bySlide[n]||[]).push(...ph); });
   const urls={}, ids=Object.values(bySlide).flat().map(x=>x.assetId);
   for(let i=0;i<ids.length;i+=1000){ try{ const r=await call("photoUrls",{fileIds:ids.slice(i,i+1000)}); Object.assign(urls,r.urls||{}); }catch(e){} }
-  const get=async ph=>{ if(urls[ph.assetId]){ const r=await fetch(urls[ph.assetId]); if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); } return (await fetchBlob(ph.assetId)).arrayBuffer(); };
+  const raw={};
+  const get=async ph=>{ if(raw[ph.assetId]) return raw[ph.assetId]; const b=await get0(ph); raw[ph.assetId]=b; return b; };
+  const get0=async ph=>{ if(urls[ph.assetId]){ const r=await fetch(urls[ph.assetId]); if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); } return (await fetchBlob(ph.assetId)).arrayBuffer(); };
+  let n=0, miss=0, blob=null, share=0;
+  const count=Object.values(bySlide).reduce((a,x)=>a+x.length,0);
+  for(let attempt=0;attempt<4;attempt++){
+  const zip=await window.JSZip.loadAsync(tp.buf); n=0; miss=0;
+  share=Math.max(60*1024,(PPT_MAX-tp.buf.byteLength)/Math.max(1,count))*Math.pow(0.7,attempt);
   let ct=parse(await zip.file("[Content_Types].xml").async("string"));
   if(![...ct.getElementsByTagName("Default")].some(d=>/^jpe?g$/i.test(d.getAttribute("Extension"))&&d.getAttribute("Extension")==="jpeg")){
     const d=ct.createElementNS(ct.documentElement.namespaceURI,"Default"); d.setAttribute("Extension","jpeg"); d.setAttribute("ContentType","image/jpeg"); ct.documentElement.insertBefore(d,ct.documentElement.firstChild);
@@ -263,7 +281,7 @@ async function exportPPT(siteId){
   // load the photos (6 at a time) while slides are prepared
   const work=[];
   for(let i=0;i<tp.paths.length;i++){ const ph=bySlide[i+1]; if(!ph||!ph.length) continue; work.push(i); }
-  let n=0, miss=0, total=work.reduce((a,i)=>a+Math.min(bySlide[i+1].length,(tp.pages.find(x=>x.slide===i+1)||{slots:0}).slots),0), mediaNo=0;
+  let total=work.reduce((a,i)=>a+Math.min(bySlide[i+1].length,(tp.pages.find(x=>x.slide===i+1)||{slots:0}).slots),0), mediaNo=0;
   const docs={};
   for(let i=0;i<tp.paths.length;i++){
     const path=tp.paths[i]; const doc=parse(await zip.file(path).async("string")); let changed=applyRules(doc,p.rules||[],site);
@@ -272,7 +290,7 @@ async function exportPPT(siteId){
       const sl=slots(doc), rp=relsPath(path); const rels=parse(await zip.file(rp).async("string")); const root=rels.documentElement;
       const tasks=sl.slice(0,ph.length).map((s,k)=>({s,ph:ph[k]}));
       let q=0; const run=async()=>{ while(q<tasks.length){ const t=tasks[q++];
-        try{ const jpg=await photoJpeg(await get(t.ph),isPdfFile(t.ph),t.s.cx,t.s.cy); const m=++mediaNo, rid="rIdPrj"+m;
+        try{ const jpg=await photoJpeg(await get(t.ph),isPdfFile(t.ph),t.s.cx,t.s.cy,share); const m=++mediaNo, rid="rIdPrj"+m;
           zip.file("ppt/media/prj"+m+".jpeg",jpg);
           const rel=rels.createElementNS(NS_PKG,"Relationship"); rel.setAttribute("Id",rid); rel.setAttribute("Type",T_IMG); rel.setAttribute("Target","../media/prj"+m+".jpeg"); root.appendChild(rel);
           t.s.blip.setAttributeNS(NS_R,"r:embed",rid);
@@ -286,11 +304,14 @@ async function exportPPT(siteId){
   }
   // texts on layouts are left as they are; rules also apply to notes-free slides only
   toast("Building PPT… "+total+" / "+total+" photos");
-  const blob=await zip.generateAsync({type:"blob",compression:"DEFLATE",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
+  blob=await zip.generateAsync({type:"blob",compression:"DEFLATE",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
+  if(blob.size<=PPT_MAX) break;
+  toast("Making the PPT smaller (under 10 MB)…");
+  }
   const fname=safe(site.code+" "+site.name+" "+p.name)+" "+stamp()+".pptx";
   await save(fname,blob);
   try{ await call("pptGenerated",{id:site.id}); }catch(e){}
-  toast("PPT ready · "+n+" photos placed"+(miss? " · "+miss+" could not be read":"")+" · "+Math.max(1,Math.round((Date.now()-t0)/1000))+" s");
+  toast("PPT ready · "+(blob.size/1048576).toFixed(1)+" MB · "+n+" photos placed"+(miss? " · "+miss+" could not be read":"")+" · "+Math.max(1,Math.round((Date.now()-t0)/1000))+" s");
 }
 return {on:ON,keep,bar,is,tag,field,bind,layoutValue,dialog,exportPPT,addModal,load,folders,nameOf,keyOf};
 })();
