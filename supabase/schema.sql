@@ -101,3 +101,37 @@ create table if not exists projects (
   created_at bigint not null default (extract(epoch from now()) * 1000)::bigint
 );
 alter table projects enable row level security;
+
+-- PPT Projects (CBG, MDU, C-Store, CCTV Refresh …): kept apart from NRO in their own tables and bucket.
+create table if not exists prj_sites (
+  id uuid primary key default gen_random_uuid(),
+  project text not null,
+  code text not null,
+  name text not null default '',
+  state text not null default '',
+  region text not null default 'east',
+  address text not null default '',
+  subfolders jsonb not null default '[]'::jsonb,
+  created_by text not null default '',
+  created_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
+  updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
+  ppt_updated_by text not null default '',
+  ppt_updated_at bigint not null default 0,
+  unique (project, code)
+);
+create index if not exists prj_sites_project_idx on prj_sites (project, region);
+create table if not exists prj_photos (
+  id uuid primary key default gen_random_uuid(),
+  site_id uuid not null references prj_sites (id) on delete cascade,
+  folder_id text not null,
+  file_id text not null,
+  file_name text not null default '',
+  mime text not null default 'image/jpeg',
+  size_bytes bigint not null default 0,
+  uploaded_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
+  uploaded_by text not null default ''
+);
+create index if not exists prj_photos_site_idx on prj_photos (site_id);
+alter table prj_sites enable row level security;
+alter table prj_photos enable row level security;
+insert into storage.buckets (id, name, public) values ('project-photos', 'project-photos', false) on conflict (id) do nothing;
