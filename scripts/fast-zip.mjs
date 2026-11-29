@@ -1,7 +1,7 @@
 /**
  * Runs last in the front end build. Replaces the dashboard "All photos (ZIP)" download with a fast one:
  *   - one API call gets short-lived direct links for all files (photoUrls), instead of one base64 call per photo
- *   - files are fetched straight from storage, 12 at a time
+ *   - files are fetched straight from storage, 24 at a time, with one retry
  *   - files are stored in the ZIP without re-compression (photos are already compressed)
  *   - the Excel report (Site Status, Checklist, Photo Log) is added to the ZIP
  */
@@ -31,9 +31,15 @@ const end = app.indexOf('const cropKey=', start);
 if (start < 0 || end < 0) fail('exportZip was not found.');
 
 const fastZip = `/* fast-zip */
+const ZIP_LIBS={};
+function zipLib(src,name){ if(window[name]) return Promise.resolve();
+  return ZIP_LIBS[src]||(ZIP_LIBS[src]=new Promise((res,rej)=>{ const s=document.createElement("script"); s.src=src; s.async=true;
+    s.onload=()=>res(); s.onerror=()=>{ delete ZIP_LIBS[src]; s.remove(); rej(new Error("Could not load a helper library. Check the internet connection.")); }; document.head.appendChild(s); })); }
+/* load the ZIP and Excel helpers in the background, so a click starts downloading at once */
+setTimeout(()=>{ zipLib(LIB.zip,"JSZip").catch(()=>{}); zipLib(LIB.xlsx,"XLSX").catch(()=>{}); },2500);
 async function exportZip(scope){
-  try{ await loadScript(LIB.zip); }catch(e){ toast(e.message); return; }
   const t0=Date.now();
+  try{ await zipLib(LIB.zip,"JSZip"); }catch(e){ toast(e.message); return; }
   const sites = scope.siteId? S.sites.filter(s=>s.id===scope.siteId) : sortedSites();
   const jobs=[];
   for(const s of sites){ const base=safe(s.code+" - "+s.name);
@@ -45,20 +51,23 @@ async function exportZip(scope){
   }
   if(!jobs.length){ toast("No photos or files to download yet."); return; }
   toast("Preparing ZIP: "+jobs.length+" files…");
-  const urls={};
-  try{
-    for(let i=0;i<jobs.length;i+=1000){ const r=await call('photoUrls',{fileIds:jobs.slice(i,i+1000).map(j=>j.id)}); Object.assign(urls,r.urls||{}); }
-  }catch(e){ /* old server: fall back to one call per file below */ }
+  const urls={}, parts=[];
+  for(let i=0;i<jobs.length;i+=1000) parts.push(jobs.slice(i,i+1000).map(j=>j.id));
+  await Promise.all(parts.map(ids=>call('photoUrls',{fileIds:ids}).then(r=>Object.assign(urls,r.urls||{})).catch(()=>{ /* falls back to one call per file */ })));
+  // the Excel report is built while the photos download
+  const xl = scope.siteId? null : zipLib(LIB.xlsx,"XLSX").then(()=>exportExcel(true)).catch(()=>null);
   const zip=new window.JSZip(); let n=0, miss=0, next=0;
   const one=async j=>{
-    if(urls[j.id]){ const r=await fetch(urls[j.id]); if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }
-    return fetchBlob(j.id);
+    for(let a=0;;a++){ try{
+      if(urls[j.id]){ const r=await fetch(urls[j.id]); if(!r.ok) throw new Error(r.status); return await r.arrayBuffer(); }
+      return await fetchBlob(j.id);
+    }catch(e){ if(a>=1) throw e; } }
   };
   const worker=async()=>{ while(next<jobs.length){ const j=jobs[next++];
     try{ zip.file(j.path, await one(j), {binary:true}); n++; }catch(e){ miss++; }
     if((n+miss)%25===0) toast("Downloading files: "+(n+miss)+" / "+jobs.length); } };
-  await Promise.all(Array.from({length:Math.min(12,jobs.length)},worker));
-  if(!scope.siteId){ try{ const x=await exportExcel(true); if(x) zip.file("Site Photo Status "+stamp()+".xlsx",x); }catch(e){} }
+  await Promise.all(Array.from({length:Math.min(24,jobs.length)},worker));
+  if(xl){ const x=await xl; if(x) zip.file("Site Photo Status "+stamp()+".xlsx",x); }
   toast("Building ZIP…");
   const blob=await zip.generateAsync({type:"blob",compression:"STORE",streamFiles:true});
   const site=scope.siteId&&S.sites.find(s=>s.id===scope.siteId); const f=site&&scope.folderId&&(site.subfolders||[]).find(x=>x.id===scope.folderId);
