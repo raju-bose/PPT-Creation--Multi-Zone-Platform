@@ -64,6 +64,7 @@ if(ON){
   try{ S.prjF=localStorage.getItem("prj-filter")||""; }catch(e){ S.prjF=""; }
   document.documentElement.classList.add("prj-mode");
   load().then(()=>{ bar(); try{ renderAll(); }catch(e){} });
+  setInterval(()=>{ try{ if(S.loaded&&S.loaded.sites) ensureAnnex(); }catch(e){} },4000);
   const t=setInterval(()=>{ if(document.getElementById("zonebar")){ bar(); clearInterval(t); } },300); setTimeout(()=>clearInterval(t),30000);
 }
 
@@ -104,17 +105,86 @@ async function tpl(p){
   await zipLib(LIB.zip,"JSZip");
   const r=await fetch(p.url,{credentials:"same-origin"}); if(!r.ok) throw new Error("The "+p.name+" template could not be loaded.");
   const buf=await r.arrayBuffer(); const zip=await window.JSZip.loadAsync(buf);
-  const paths=await slidePaths(zip), pages=[], used={};
+  const paths=await slidePaths(zip), pages=[], used={}, tables=[];
   for(let i=0;i<paths.length;i++){
-    const doc=parse(await zip.file(paths[i]).async("string")); const n=slots(doc).length; if(!n) continue;
+    const doc=parse(await zip.file(paths[i]).async("string"));
+    tblsOf(doc).forEach((t,k)=>tables.push({slide:i+1,k,sheet:sheetName(i+1,k,heading(doc)),rows:t.rows.map(r=>r.map(cellText))}));
+    const n=slots(doc).length; if(!n) continue;
     const h=i===0? "Cover Photo" : (heading(doc)||(pages.length? pages[pages.length-1].folder.replace(/^\d+\s+/,"").replace(/ \(cont\.\)$/,"")+" (cont.)" : "Page "+(i+1)));
     let nm=String(i+1).padStart(2,"0")+" "+h; if(used[nm]) nm+=" ("+(++used[nm])+")"; else used[nm]=1;
     pages.push({slide:i+1,path:paths[i],slots:n,folder:nm});
   }
-  return T[p.key]={buf,paths,pages};
+  return T[p.key]={buf,paths,pages,tables};
 }
-async function folders(key){ const p=projOf(key)||(await load(),projOf(key)); if(!p) throw new Error("Unknown project "+key); return (await tpl(p)).pages.map(x=>x.folder); }
-const slideNo=name=>{ const m=/^(\d{1,3})\s/.exec(String(name||"")); return m? +m[1] : 0; };
+async function folders(key){ const p=projOf(key)||(await load(),projOf(key)); if(!p) throw new Error("Unknown project "+key); const t=await tpl(p); return (t.tables.length? [ANNEX_F] : []).concat(t.pages.map(x=>x.folder)); }
+
+/* ---------- annexure Excel: one sheet per table of the template, cell for cell ---------- */
+const ANNEX_F="00 Annexure Excel";
+const isAnnexF=n=>/^00\s+annexure/i.test(String(n||"").trim());
+/* the tables of a slide, each as rows of cells (a:tc elements), in slide order */
+function tblsOf(doc){ return [...doc.getElementsByTagNameNS(NS_A,"tbl")].map(t=>({el:t,rows:[...t.getElementsByTagNameNS(NS_A,"tr")].map(tr=>[...tr.childNodes].filter(c=>c.localName==="tc"))})); }
+const cellText=tc=>[...tc.getElementsByTagNameNS(NS_A,"p")].map(paraText).join("\n").replace(/[ \t]+/g," ").trim();
+function sheetName(slide,k,h){ return ("S"+slide+"-T"+(k+1)+" "+String(h||"").replace(/[\\\/?*\[\]:]+/g," ")).replace(/\s+/g," ").trim().slice(0,31); }
+const sheetKey=n=>{ const m=/^S(\d+)-T(\d+)/i.exec(String(n||"").trim()); return m? m[1]+"-"+(+m[2]-1) : ""; };
+/* write a value into a table cell, keeping the cell's first run formatting */
+function setCell(tc,val){
+  const ps=[...tc.getElementsByTagNameNS(NS_A,"p")]; if(!ps.length) return false;
+  const lines=String(val==null?"":val).replace(/\r/g,"").split("\n");
+  const cur=ps.map(paraText).join("\n").replace(/[ \t]+/g," ").trim(); if(cur===lines.join("\n").replace(/[ \t]+/g," ").trim()) return false;
+  const p0=ps[0], tb=p0.parentNode, doc=tc.ownerDocument;
+  ps.slice(1).forEach(x=>tb.removeChild(x));
+  const runs=[...p0.childNodes].filter(n=>n.localName==="r"), rPr=runs[0]&&[...runs[0].childNodes].find(n=>n.localName==="rPr");
+  const endRPr=[...p0.childNodes].find(n=>n.localName==="endParaRPr");
+  [...p0.childNodes].filter(n=>n.localName==="r"||n.localName==="br"||n.localName==="fld").forEach(n=>p0.removeChild(n));
+  const pPr=[...p0.childNodes].find(n=>n.localName==="pPr");
+  lines.forEach((ln,i)=>{
+    const p=i===0? p0 : (()=>{ const np=doc.createElementNS(NS_A,"a:p"); if(pPr) np.appendChild(pPr.cloneNode(true)); tb.appendChild(np); return np; })();
+    const r=doc.createElementNS(NS_A,"a:r"); const rp=rPr? rPr.cloneNode(true) : (endRPr? (()=>{ const x=doc.createElementNS(NS_A,"a:rPr"); [...endRPr.attributes].forEach(a=>x.setAttribute(a.name,a.value)); [...endRPr.childNodes].forEach(c=>x.appendChild(c.cloneNode(true))); return x; })() : null);
+    if(rp) r.appendChild(rp); const t=doc.createElementNS(NS_A,"a:t"); t.textContent=ln; r.appendChild(t);
+    const end=[...p.childNodes].find(n=>n.localName==="endParaRPr"); p.insertBefore(r,end||null);
+  });
+  return true;
+}
+/* the Excel to fill in: one sheet per table, laid out like the table, filled with the template values */
+async function annexTemplate(siteId){
+  const site=siteOf(siteId); await load(); const p=projOf(keyOf(site)); if(!p) return;
+  const tp=await tpl(p); if(!tp.tables.length){ toast("The "+p.name+" template has no tables."); return; }
+  await zipLib(LIB.xlsx,"XLSX"); const X=window.XLSX, wb=X.utils.book_new();
+  const read=[["Annexure details – "+p.name],["Site: "+site.code+" – "+site.name],[""],
+    ["Fill in the sheets below. Each sheet is one table of the PPT (S = slide number, T = table on that slide), with the same rows and columns."],
+    ["Change the values only – do not add, remove or move rows, columns or sheets."],
+    ["Upload the file into the subfolder “"+ANNEX_F+"” of the site. Generate PPT writes every cell into the same cell of the PPT table."],[""],
+    ["Sheet","Slide","Rows","Columns"]].concat(tp.tables.map(t=>[t.sheet,t.slide,t.rows.length,Math.max(...t.rows.map(r=>r.length))]));
+  const ws0=X.utils.aoa_to_sheet(read); ws0["!cols"]=[{wch:34},{wch:8},{wch:8},{wch:9}]; X.utils.book_append_sheet(wb,ws0,"Read me");
+  const fake=parse('<r xmlns:a="'+NS_A+'"/>');
+  tp.tables.forEach(t=>{
+    const rows=t.rows.map(r=>r.map(v=>{ const d=parse('<a:p xmlns:a="'+NS_A+'"><a:r><a:t></a:t></a:r></a:p>'); d.getElementsByTagNameNS(NS_A,"t")[0].textContent=v; applyRules(d,p.rules||[],site); return paraText(d.documentElement); }));
+    const ws=X.utils.aoa_to_sheet(rows); ws["!cols"]=Array.from({length:Math.max(...rows.map(r=>r.length))},(_,c)=>({wch:Math.min(40,Math.max(10,...rows.map(r=>String(r[c]||"").length+2)))}));
+    X.utils.book_append_sheet(wb,ws,t.sheet);
+  });
+  const out=X.write(wb,{bookType:"xlsx",type:"array"});
+  await save(safe(site.code+" "+site.name+" "+p.name)+" Annexure.xlsx", new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  toast("Annexure Excel downloaded – fill it in and upload it to “"+ANNEX_F+"”.");
+}
+/* the newest Excel in the site's annexure subfolder, read into {"slide-table": rows} */
+async function annexData(site){
+  const f=(site.subfolders||[]).find(x=>isAnnexF(x.name)); if(!f) return null;
+  const xs=photosOf(site.id,f.id).filter(x=>/\.xlsx?$/i.test(x.fileName||"")).sort((a,b)=>(b.uploadedAt||0)-(a.uploadedAt||0));
+  if(!xs.length) return null;
+  await zipLib(LIB.xlsx,"XLSX"); const X=window.XLSX;
+  const buf=await (await fetchBlob(xs[0].assetId)).arrayBuffer(), wb=X.read(new Uint8Array(buf),{type:"array"}), out={};
+  wb.SheetNames.forEach(n=>{ const k=sheetKey(n); if(k) out[k]=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:""}); });
+  return {file:xs[0].fileName,tables:out};
+}
+/* existing project sites get the annexure subfolder */
+const ANNEX_DONE={};
+async function ensureAnnex(){
+  if(!ON||!S.canWrite) return;
+  for(const s of S.sites){ if(!keyOf(s)||ANNEX_DONE[s.id]||(s.subfolders||[]).some(f=>isAnnexF(f.name))) continue; ANNEX_DONE[s.id]=1;
+    try{ const p=projOf(keyOf(s)); if(!p||!p.url) continue; const t=await tpl(p); if(!t.tables.length) continue;
+      await API.setSubfolders(s.id,[{id:"fa"+Date.now().toString(36),name:ANNEX_F}].concat(s.subfolders||[])); }catch(e){} }
+}
+const slideNo=name=>{ const m=/^(\d{1,3})\s/.exec(String(name||"")); return m&&+m[1]>0? +m[1] : 0; };
 
 /* ---------- new site form: choose the project ---------- */
 function field(p){
@@ -200,10 +270,18 @@ function dialog(siteId){
   const empty=withNo.filter(f=>!photosOf(site.id,f.id).length);
   modal('<h3>Generate PPT</h3><p><b>'+esc(site.code+" – "+site.name)+'</b> · project <b>'+esc(nameOf(site))+'</b>. The project template is kept as it is; its pictures are replaced by the photos of each subfolder (in upload order, top to bottom on the slide), and the site code, name and address are written in.</p>'+
     (empty.length? '<p style="color:var(--warn)">'+empty.length+' of '+withNo.length+' subfolders have no photo yet – their places keep a grey “Photo” box:<br><span style="font-size:12px">'+empty.slice(0,12).map(f=>esc(f.name)).join(" · ")+(empty.length>12?" …":"")+'</span></p>' : '<p style="color:var(--good)">Every photo place has a photo.</p>')+
-    '<p style="font-size:12px">Tables (serial numbers, IPs, dates) stay as in the template, as editable text – correct them in PowerPoint.</p>'+
+    annexLine(site)+
     '<div class="btns" style="justify-content:flex-end"><button type="button" class="btn" id="pd-cancel">Cancel</button><button type="submit" class="btn pri">Generate PPT</button></div>',
     async()=>{ closeModal(); try{ await exportPPT(siteId); }catch(e){ toast("Could not build the PPT: "+(e&&e.message||e)); } });
   $("#pd-cancel").onclick=closeModal;
+  const ab=document.getElementById("pd-annex"); if(ab) ab.onclick=async()=>{ ab.disabled=true; try{ await annexTemplate(siteId); }catch(e){ toast(e.message); } ab.disabled=false; };
+}
+function annexLine(site){
+  const f=(site.subfolders||[]).find(x=>isAnnexF(x.name)), xs=f? photosOf(site.id,f.id).filter(x=>/\.xlsx?$/i.test(x.fileName||"")) : [];
+  return '<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:13px"><b>Tables of the PPT</b> – '+
+    (xs.length? '<span style="color:var(--good)">filled from the annexure Excel “'+esc(xs.sort((a,b)=>(b.uploadedAt||0)-(a.uploadedAt||0))[0].fileName)+'”.</span>'
+      : '<span style="color:var(--warn)">no annexure Excel in “'+esc(ANNEX_F)+'” yet, so they stay as in the template.</span>')+
+    '<br><button type="button" class="btn" id="pd-annex" style="margin-top:8px">Download annexure Excel</button> <span style="font-size:12px;color:var(--ink-3)">one sheet per PPT table – fill it in and upload it to “'+esc(ANNEX_F)+'”</span></div>';
 }
 function fill(tplS,site){ return tplS.replace(/\{code\}/g,site.code||"").replace(/\{name\}/g,site.name||"").replace(/\{address\}/g,(site.address||"").replace(/\s*\n\s*/g,", ")); }
 function applyRules(doc,rules,site){
@@ -268,7 +346,8 @@ async function exportPPT(siteId){
   const raw={};
   const get=async ph=>{ if(raw[ph.assetId]) return raw[ph.assetId]; const b=await get0(ph); raw[ph.assetId]=b; return b; };
   const get0=async ph=>{ if(urls[ph.assetId]){ const r=await fetch(urls[ph.assetId]); if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); } return (await fetchBlob(ph.assetId)).arrayBuffer(); };
-  let n=0, miss=0, blob=null, share=0;
+  let annex=null; try{ annex=await annexData(site); }catch(e){ toast("The annexure Excel could not be read: "+(e&&e.message||e)); }
+  let n=0, miss=0, blob=null, share=0, cells=0;
   const count=Object.values(bySlide).reduce((a,x)=>a+x.length,0);
   for(let attempt=0;attempt<4;attempt++){
   const zip=await window.JSZip.loadAsync(tp.buf); n=0; miss=0;
@@ -285,6 +364,8 @@ async function exportPPT(siteId){
   const docs={};
   for(let i=0;i<tp.paths.length;i++){
     const path=tp.paths[i]; const doc=parse(await zip.file(path).async("string")); let changed=applyRules(doc,p.rules||[],site);
+    if(annex) tblsOf(doc).forEach((t,k)=>{ const data=annex.tables[(i+1)+"-"+k]; if(!data) return;
+      t.rows.forEach((row,r)=>row.forEach((tc,c)=>{ const v=data[r]&&data[r][c]; if(v===undefined) return; if(setCell(tc,v)){ cells++; changed=true; } })); });
     docs[path]=doc;
     const ph=bySlide[i+1]; if(ph&&ph.length){
       const sl=slots(doc), rp=relsPath(path); const rels=parse(await zip.file(rp).async("string")); const root=rels.documentElement;
@@ -311,7 +392,7 @@ async function exportPPT(siteId){
   const fname=safe(site.code+" "+site.name+" "+p.name)+" "+stamp()+".pptx";
   await save(fname,blob);
   try{ await call("pptGenerated",{id:site.id}); }catch(e){}
-  toast("PPT ready · "+(blob.size/1048576).toFixed(1)+" MB · "+n+" photos placed"+(miss? " · "+miss+" could not be read":"")+" · "+Math.max(1,Math.round((Date.now()-t0)/1000))+" s");
+  toast("PPT ready · "+(blob.size/1048576).toFixed(1)+" MB · "+n+" photos placed"+(annex? " · "+cells+" table cells from "+annex.file : "")+(miss? " · "+miss+" could not be read":"")+" · "+Math.max(1,Math.round((Date.now()-t0)/1000))+" s");
 }
-return {on:ON,keep,bar,is,tag,field,bind,layoutValue,dialog,exportPPT,addModal,load,folders,nameOf,keyOf};
+return {annexTemplate,on:ON,keep,bar,is,tag,field,bind,layoutValue,dialog,exportPPT,addModal,load,folders,nameOf,keyOf};
 })();
