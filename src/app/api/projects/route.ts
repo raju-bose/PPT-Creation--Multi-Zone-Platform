@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { APP_COOKIE, loginKey, nowMs, sb, verifySession } from '@/lib/core';
 
 /**
- * PPT Projects (CBG, MDU, C-Store, CCTV Refresh and project types the PPT team adds).
- * Kept apart from NRO: own tables (prj_sites, prj_photos) and own private bucket (project-photos).
- * Signs in with the same login as the NRO platform.
+ * Project types of PPT Projects: the list of types the PPT team added, adding one, and their template files.
+ * Sites and photos of PPT Projects go through /api/app with scope "projects" (tables prj_sites / prj_photos,
+ * bucket project-photos), so the /projects page is the same app as NRO with its own data.
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -101,121 +101,9 @@ export async function POST(req: NextRequest) {
       case 'me':
         return json({ ok: true, user: { name: s.name, ppt: isPpt, owner: !!s.owner } });
 
-      case 'list': {
-        const sites = await db.from('prj_sites').select('*').order('code');
-        if (sites.error) throw new Error(sites.error.message);
-        const photos = await db.from('prj_photos').select('*').order('uploaded_at');
-        if (photos.error) throw new Error(photos.error.message);
-        const projects = await db.from('projects').select('*').eq('active', true).order('name');
-        return json({
-          ok: true,
-          sites: (sites.data || []).map(mapSite),
-          photos: (photos.data || []).map(mapPhoto),
-          projects: (projects.data || []).map(mapProject),
-        });
-      }
-
-      case 'createSite': {
-        const project = str(body.project, 30);
-        const code = str(body.code, 40).toUpperCase().replace(/[^A-Z0-9_-]+/g, '-');
-        if (!project || !code) throw new Error('Choose the project and enter the site code.');
-        const subs = (Array.isArray(body.subfolders) ? body.subfolders : [])
-          .map((f: any) => ({ id: str(f && f.id, 40), name: str(f && f.name, 90) }))
-          .filter((f: any) => f.id && f.name)
-          .slice(0, 200);
-        const row = {
-          project,
-          code,
-          name: str(body.name, 120) || code,
-          state: str(body.state, 60),
-          region: body.region === 'north' ? 'north' : 'east',
-          address: str(body.address, 600),
-          subfolders: subs,
-          created_by: s.name,
-          created_at: nowMs(),
-          updated_at: nowMs(),
-        };
-        const { data, error } = await db.from('prj_sites').insert(row).select().single();
-        if (error) throw new Error(error.code === '23505' ? 'Site ' + code + ' already exists in this project.' : error.message);
-        await log(req, s, 'site_created', project + ' ' + code + ' ' + row.name);
-        return json({ ok: true, site: mapSite(data) });
-      }
-
-      case 'updateSite': {
-        if (!isPpt) return pptOnly('edit sites');
-        const patch: any = { updated_at: nowMs() };
-        for (const k of ['name', 'state', 'address']) if (body[k] !== undefined) patch[k] = str(body[k], k === 'address' ? 600 : 120);
-        if (body.region !== undefined) patch.region = body.region === 'north' ? 'north' : 'east';
-        const { error } = await db.from('prj_sites').update(patch).eq('id', str(body.id, 60));
-        if (error) throw new Error(error.message);
-        return json({ ok: true });
-      }
-
-      case 'deleteSite': {
-        if (!isPpt) return pptOnly('delete sites');
-        const id = str(body.id, 60);
-        const { data: ph } = await db.from('prj_photos').select('file_id').eq('site_id', id);
-        const files = (ph || []).map((p: any) => p.file_id);
-        for (let i = 0; i < files.length; i += 500) await db.storage.from(BUCKET).remove(files.slice(i, i + 500));
-        const { data: site } = await db.from('prj_sites').select('project, code, name').eq('id', id).maybeSingle();
-        const { error } = await db.from('prj_sites').delete().eq('id', id);
-        if (error) throw new Error(error.message);
-        if (site) await log(req, s, 'site_deleted', site.project + ' ' + site.code + ' ' + site.name);
-        return json({ ok: true });
-      }
-
-      case 'upload': {
-        const siteId = str(body.siteId, 60);
-        const folderId = str(body.folderId, 40);
-        const fileName = str(body.fileName, 160) || 'photo.jpg';
-        const mime = str(body.type, 100) || 'image/jpeg';
-        if (!siteId || !folderId) throw new Error('Site and folder are required.');
-        const { data: site } = await db.from('prj_sites').select('project').eq('id', siteId).maybeSingle();
-        if (!site) throw new Error('That site no longer exists.');
-        const buf = Buffer.from(String(body.data || ''), 'base64');
-        if (!buf.length) throw new Error('The file is empty.');
-        if (buf.length > MAX_UPLOAD) throw new Error('That file is larger than 4 MB.');
-        const path =
-          site.project + '/' + siteId + '/' + folderId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' +
-          fileName.replace(/[^A-Za-z0-9._-]/g, '_');
-        const up = await db.storage.from(BUCKET).upload(path, buf, { contentType: mime, upsert: true });
-        if (up.error) throw new Error(up.error.message);
-        const row = { site_id: siteId, folder_id: folderId, file_id: path, file_name: fileName, mime, size_bytes: buf.length, uploaded_at: nowMs(), uploaded_by: s.name };
-        const { data, error } = await db.from('prj_photos').insert(row).select().single();
-        if (error) throw new Error(error.message);
-        await db.from('prj_sites').update({ updated_at: nowMs() }).eq('id', siteId);
-        return json({ ok: true, photo: mapPhoto(data) });
-      }
-
-      case 'deletePhoto': {
-        const id = str(body.id, 60);
-        const { data } = await db.from('prj_photos').select('file_id, uploaded_by').eq('id', id).maybeSingle();
-        if (!data) return json({ ok: true });
-        if (!isPpt && data.uploaded_by !== s.name) return pptOnly('delete photos uploaded by someone else');
-        await db.storage.from(BUCKET).remove([data.file_id]);
-        const { error } = await db.from('prj_photos').delete().eq('id', id);
-        if (error) throw new Error(error.message);
-        return json({ ok: true });
-      }
-
-      case 'urls': {
-        const ids = (Array.isArray(body.fileIds) ? body.fileIds : []).map((x: any) => str(x, 400)).filter(Boolean).slice(0, 1000);
-        const urls: Record<string, string> = {};
-        if (ids.length) {
-          const { data, error } = await db.storage.from(BUCKET).createSignedUrls(ids, 900);
-          if (error) throw new Error(error.message);
-          for (const d of data || []) if (d.path && d.signedUrl) urls[d.path] = d.signedUrl;
-        }
-        return json({ ok: true, urls });
-      }
-
-      case 'pptGenerated': {
-        if (!isPpt) return pptOnly('generate the PPT');
-        const id = str(body.id, 60);
-        await db.from('prj_sites').update({ ppt_updated_by: s.name, ppt_updated_at: nowMs() }).eq('id', id);
-        const { data } = await db.from('prj_sites').select('project, code, name').eq('id', id).maybeSingle();
-        if (data) await log(req, s, 'ppt_generated', data.project + ' ' + data.code + ' ' + data.name);
-        return json({ ok: true });
+      case 'projects': {
+        const { data } = await db.from('projects').select('*').eq('active', true).order('name');
+        return json({ ok: true, projects: (data || []).map(mapProject) });
       }
 
       case 'saveProject': {
