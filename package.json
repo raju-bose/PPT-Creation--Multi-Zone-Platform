@@ -3,11 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "prebuild": "node scripts/build-front-end.mjs && node scripts/four-du.mjs && node scripts/auto-fill.mjs && node scripts/fast-zip.mjs",
+    "prebuild": "node scripts/build-front-end.mjs && node scripts/four-du.mjs && node scripts/auto-fill.mjs && node scripts/fast-zip.mjs && node scripts/projects.mjs",
     "build": "next build",
     "start": "next start",
     "dev": "next dev",
-    "predev": "node scripts/build-front-end.mjs && node scripts/four-du.mjs && node scripts/auto-fill.mjs && node scripts/fast-zip.mjs"
+    "predev": "node scripts/build-front-end.mjs && node scripts/four-du.mjs && node scripts/auto-fill.mjs && node scripts/fast-zip.mjs && node scripts/projects.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.47.10",

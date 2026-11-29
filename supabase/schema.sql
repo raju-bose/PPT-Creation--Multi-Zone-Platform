@@ -89,3 +89,15 @@ create table if not exists access_log (
 create index if not exists access_log_at_idx on access_log (at desc);
 create index if not exists access_log_key_idx on access_log (login_key, at desc);
 alter table access_log enable row level security;
+
+-- Project types added by the PPT team (CBG, MDU and C-Store are built in, in public/templates).
+create table if not exists projects (
+  key text primary key,
+  name text not null,
+  file_id text not null,
+  rules jsonb not null default '[]'::jsonb,
+  active boolean not null default true,
+  created_by text not null default '',
+  created_at bigint not null default (extract(epoch from now()) * 1000)::bigint
+);
+alter table projects enable row level security;
