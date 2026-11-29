@@ -887,21 +887,16 @@ button.af-pick-go:hover {
   opacity: 0.7;
 }
 
-/* project label next to the site name: NRO, CBG, MDU, C-Store … */
-.prj-tag {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 1px 7px;
+/* link from the NRO zone bar to PPT Projects (CBG, MDU, C-Store, CCTV Refresh) */
+.zb-prj {
+  margin-left: auto;
+  padding: 4px 12px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 12.5px;
   font-weight: 600;
-  line-height: 1.5;
-  vertical-align: middle;
-  letter-spacing: .02em;
-  color: var(--ink-2);
-  background: color-mix(in srgb, var(--ink-3) 16%, transparent);
+  text-decoration: none;
   white-space: nowrap;
+  color: var(--accent);
+  border: 1px solid currentColor;
 }
-.prj-tag.prj-cbg { color: #0b6e4f; background: color-mix(in srgb, #1aa36f 18%, transparent); }
-.prj-tag.prj-mdu { color: #7a4b00; background: color-mix(in srgb, #e09b1a 20%, transparent); }
-.prj-tag.prj-cstore { color: #5b2a86; background: color-mix(in srgb, #8e4fd0 18%, transparent); }
+.zb-prj:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
