@@ -900,3 +900,16 @@ button.af-pick-go:hover {
   border: 1px solid currentColor;
 }
 .zb-prj:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+/* PPT Projects page (same app as NRO, project data): hide the NRO serial-number Excel readiness panel */
+.prj-mode #af-ready { display: none; }
+.zonebar .prj-pills { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--line, #dfe4ea); flex-wrap: wrap; }
+.prj-tag {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600;
+  line-height: 1.5; vertical-align: middle; white-space: nowrap; color: var(--ink-2);
+  background: color-mix(in srgb, var(--ink-3, #8a94a2) 16%, transparent);
+}
+.prj-tag.prj-cbg { color: #0b6e4f; background: color-mix(in srgb, #1aa36f 18%, transparent); }
+.prj-tag.prj-mdu { color: #7a4b00; background: color-mix(in srgb, #e09b1a 20%, transparent); }
+.prj-tag.prj-cstore { color: #5b2a86; background: color-mix(in srgb, #8e4fd0 18%, transparent); }
+.prj-tag.prj-cctv { color: #154f8f; background: color-mix(in srgb, #1f6fc4 18%, transparent); }

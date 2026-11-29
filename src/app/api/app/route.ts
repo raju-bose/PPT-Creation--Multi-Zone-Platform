@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   APP_COOKIE,
   SESSION_VERSION,
@@ -20,6 +21,14 @@ export const dynamic = 'force-dynamic';
 
 const MAX_UPLOAD = 12 * 1024 * 1024;
 const BUCKET = 'photos';
+/**
+ * The same API serves NRO and PPT Projects. A request with scope "projects" (the /projects page) reads and writes
+ * the project tables and bucket only, so the two never mix.
+ */
+const SCOPE = new AsyncLocalStorage<string>();
+const isProjects = () => SCOPE.getStore() === 'projects';
+const T = (name: 'sites' | 'photos') => (isProjects() ? 'prj_' + name : name);
+const B = () => (isProjects() ? 'project-photos' : BUCKET);
 const SESSION_MS = 1000 * 60 * 60 * 24 * 14;
 const VISIT_GAP_MS = 1000 * 60 * 30; // one "opened the website" entry per user per half hour
 const MAX_FAILED_LOGINS = 8; // per login ID in 15 minutes
@@ -124,7 +133,7 @@ async function logAccess(req: NextRequest, login: string, role: string, action: 
         login_key: loginKey(login),
         role,
         action,
-        detail: String(detail || '').slice(0, 300),
+        detail: ((isProjects() ? '[PPT Projects] ' : '') + String(detail || '')).slice(0, 300),
         ip: clientIp(req),
         device: device(req),
         at: nowMs(),
@@ -173,10 +182,15 @@ function userOut(sess: any) {
 }
 
 export async function GET(req: NextRequest) {
+  const scope = req.nextUrl.searchParams.get('scope') === 'projects' ? 'projects' : 'nro';
+  return SCOPE.run(scope, () => getHandler(req));
+}
+
+async function getHandler(req: NextRequest) {
   const url = req.nextUrl.searchParams;
   const file = url.get('f');
   if (file) {
-    const { data, error } = await sb().storage.from(BUCKET).createSignedUrl(file, 3600);
+    const { data, error } = await sb().storage.from(B()).createSignedUrl(file, 3600);
     if (error || !data) return json({ ok: false, error: 'That file could not be found' }, 404);
     return NextResponse.redirect(data.signedUrl);
   }
@@ -195,8 +209,8 @@ export async function GET(req: NextRequest) {
 
 async function exportExcel(region: string) {
   const s = sb();
-  const siteRes = await s.from('sites').select('*').order('code', { ascending: true });
-  const photoRes = await s.from('photos').select('site_id, folder_id');
+  const siteRes = await s.from(T('sites')).select('*').order('code', { ascending: true });
+  const photoRes = await s.from(T('photos')).select('site_id, folder_id');
   const sites = (siteRes.data || []).map(mapSite);
   const photos = photoRes.data || [];
 
@@ -305,6 +319,10 @@ export async function POST(req: NextRequest) {
   } catch {
     return json({ ok: false, error: 'Bad request' }, 400);
   }
+  return SCOPE.run(body.scope === 'projects' ? 'projects' : 'nro', () => postHandler(req, body));
+}
+
+async function postHandler(req: NextRequest, body: any) {
 
   const action = String(body.action || '');
   const payload = body.payload && typeof body.payload === 'object' ? body.payload : body;
@@ -452,8 +470,8 @@ export async function POST(req: NextRequest) {
 
 async function list(payload: any, session: any) {
   const s = sb();
-  const siteRes = await s.from('sites').select('*').order('created_at', { ascending: true });
-  const photoRes = await s.from('photos').select('*').order('uploaded_at', { ascending: true });
+  const siteRes = await s.from(T('sites')).select('*').order('created_at', { ascending: true });
+  const photoRes = await s.from(T('photos')).select('*').order('uploaded_at', { ascending: true });
   if (siteRes.error) throw new Error(siteRes.error.message);
   const sites = (siteRes.data || []).map(mapSite);
   const photos = (photoRes.data || []).map(mapPhoto);
@@ -482,7 +500,7 @@ async function createSite(payload: any) {
     created_at: nowMs(),
     updated_at: nowMs(),
   };
-  const { data, error } = await sb().from('sites').insert(row).select().single();
+  const { data, error } = await sb().from(T('sites')).insert(row).select().single();
   if (error) throw new Error(error.message);
   return { ok: true, site: mapSite(data) };
 }
@@ -501,14 +519,14 @@ async function updateSite(payload: any) {
   }
   if (site.dprStart !== undefined) patch.dpr_start = cleanDate(site.dprStart);
   if (Array.isArray(site.subfolders)) patch.subfolders = site.subfolders;
-  const { error } = await sb().from('sites').update(patch).eq('id', String(payload.id));
+  const { error } = await sb().from(T('sites')).update(patch).eq('id', String(payload.id));
   if (error) throw new Error(error.message);
   return { ok: true };
 }
 
 async function setCaption(payload: any) {
   const { error } = await sb()
-    .from('photos')
+    .from(T('photos'))
     .update({ caption: String(payload.caption || '') })
     .eq('id', String(payload.id));
   if (error) throw new Error(error.message);
@@ -519,13 +537,13 @@ async function setSubfolders(payload: any, isPpt: boolean) {
   const next = Array.isArray(payload.subfolders) ? payload.subfolders : [];
   if (!isPpt) {
     // photo-upload logins may only add the missing PPT subfolders, never remove or rename one
-    const { data } = await sb().from('sites').select('subfolders').eq('id', String(payload.id)).maybeSingle();
+    const { data } = await sb().from(T('sites')).select('subfolders').eq('id', String(payload.id)).maybeSingle();
     const cur: any[] = (data && data.subfolders) || [];
     const kept = cur.every((f: any) => next.some((n: any) => n && n.id === f.id && n.name === f.name));
     if (!kept) throw new Error('Only the PPT team can remove or rename subfolders.');
   }
   const { error } = await sb()
-    .from('sites')
+    .from(T('sites'))
     .update({ subfolders: next, updated_at: nowMs() })
     .eq('id', String(payload.id));
   if (error) throw new Error(error.message);
@@ -534,11 +552,11 @@ async function setSubfolders(payload: any, isPpt: boolean) {
 
 async function deleteSite(payload: any) {
   const id = String(payload.id);
-  const { data: site } = await sb().from('sites').select('code, name').eq('id', id).maybeSingle();
-  const { data: photos } = await sb().from('photos').select('file_id').eq('site_id', id);
+  const { data: site } = await sb().from(T('sites')).select('code, name').eq('id', id).maybeSingle();
+  const { data: photos } = await sb().from(T('photos')).select('file_id').eq('site_id', id);
   const paths = (photos || []).map((p: any) => p.file_id).filter(Boolean);
-  if (paths.length) await sb().storage.from(BUCKET).remove(paths);
-  const { error } = await sb().from('sites').delete().eq('id', id);
+  if (paths.length) await sb().storage.from(B()).remove(paths);
+  const { error } = await sb().from(T('sites')).delete().eq('id', id);
   if (error) throw new Error(error.message);
   return { ok: true, label: site ? (site.code + ' ' + site.name).trim() : id };
 }
@@ -554,7 +572,7 @@ async function upload(payload: any, session: any) {
   const safe = fileName.replace(/[^A-Za-z0-9._-]/g, '_');
   const path =
     siteId + '/' + folderId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' + safe;
-  const up = await sb().storage.from(BUCKET).upload(path, buf, { contentType: mime, upsert: true });
+  const up = await sb().storage.from(B()).upload(path, buf, { contentType: mime, upsert: true });
   if (up.error) throw new Error(up.error.message);
   const row = {
     site_id: siteId,
@@ -567,16 +585,16 @@ async function upload(payload: any, session: any) {
     uploaded_by: String(session.name || 'Admin'),
     caption: '',
   };
-  const { data, error } = await sb().from('photos').insert(row).select().single();
+  const { data, error } = await sb().from(T('photos')).insert(row).select().single();
   if (error) throw new Error(error.message);
   return { ok: true, photo: mapPhoto(data) };
 }
 
 async function deletePhoto(payload: any) {
   const id = String(payload.id);
-  const { data } = await sb().from('photos').select('file_id').eq('id', id).maybeSingle();
-  if (data && data.file_id) await sb().storage.from(BUCKET).remove([data.file_id]);
-  const { error } = await sb().from('photos').delete().eq('id', id);
+  const { data } = await sb().from(T('photos')).select('file_id').eq('id', id).maybeSingle();
+  if (data && data.file_id) await sb().storage.from(B()).remove([data.file_id]);
+  const { error } = await sb().from(T('photos')).delete().eq('id', id);
   if (error) throw new Error(error.message);
   return { ok: true };
 }
@@ -589,7 +607,7 @@ async function photoUrls(payload: any) {
     .slice(0, 1000);
   const urls: Record<string, string> = {};
   if (!ids.length) return { ok: true, urls };
-  const { data, error } = await sb().storage.from(BUCKET).createSignedUrls(ids, 900);
+  const { data, error } = await sb().storage.from(B()).createSignedUrls(ids, 900);
   if (error) throw new Error(error.message);
   for (const d of data || []) if (d.path && d.signedUrl) urls[d.path] = d.signedUrl;
   return { ok: true, urls };
@@ -597,8 +615,8 @@ async function photoUrls(payload: any) {
 
 async function getPhoto(payload: any) {
   const fileId = String(payload.fileId || '');
-  const { data: row } = await sb().from('photos').select('mime').eq('file_id', fileId).maybeSingle();
-  const { data, error } = await sb().storage.from(BUCKET).download(fileId);
+  const { data: row } = await sb().from(T('photos')).select('mime').eq('file_id', fileId).maybeSingle();
+  const { data, error } = await sb().storage.from(B()).download(fileId);
   if (error || !data) throw new Error('That photo could not be found');
   const buf = Buffer.from(await data.arrayBuffer());
   return {
@@ -614,7 +632,7 @@ async function getPhoto(payload: any) {
  */
 async function pptGenerated(payload: any, session: any) {
   const id = String(payload.id || '');
-  const { data: site, error } = await sb().from('sites').select('*').eq('id', id).maybeSingle();
+  const { data: site, error } = await sb().from(T('sites')).select('*').eq('id', id).maybeSingle();
   if (error || !site) throw new Error('That site could not be found');
   const now = nowMs();
   const patch: any = {
@@ -628,7 +646,7 @@ async function pptGenerated(payload: any, session: any) {
   }
   const dpr = cleanDate(payload.dprStart);
   if (dpr) patch.dpr_start = dpr;
-  const { data: saved, error: e2 } = await sb().from('sites').update(patch).eq('id', id).select().single();
+  const { data: saved, error: e2 } = await sb().from(T('sites')).update(patch).eq('id', id).select().single();
   if (e2) throw new Error(e2.message);
   const m = mapSite(saved);
   return {
