@@ -688,6 +688,44 @@ async function setUserActive(payload: any, session: any) {
   return { login: member.login_id, active };
 }
 
+/**
+ * Turn the IP addresses in the access log into an approximate location (city, country).
+ * Results are cached in the `login_geo` table so each IP is only looked up once; new IPs are
+ * resolved here (bounded per call) through a free geo-IP service. Location from an IP is
+ * approximate and can be wrong on mobile networks or VPNs — it is never GPS.
+ */
+async function locationsFor(ips: string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const clean = [...new Set(ips.map((x) => (x || '').trim()).filter(Boolean))];
+  if (!clean.length) return out;
+  const s = sb();
+  const known = await s.from('login_geo').select('ip, city, country').in('ip', clean);
+  const have = new Set<string>();
+  for (const g of known.data || []) {
+    have.add(g.ip);
+    out[g.ip] = [g.city, g.country].filter(Boolean).join(', ');
+  }
+  const missing = clean.filter((ip) => !have.has(ip)).slice(0, 25); // bound the work per page load
+  for (const ip of missing) {
+    try {
+      const r = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,country,regionName,city,isp,mobile,query`);
+      const j: any = await r.json();
+      if (j && j.status === 'success') {
+        await s.from('login_geo').upsert(
+          { ip, city: j.city || null, region: j.regionName || null, country: j.country || null, isp: j.isp || null, mobile: !!j.mobile, resolved_at: new Date().toISOString() },
+          { onConflict: 'ip' },
+        );
+        out[ip] = [j.city, j.country].filter(Boolean).join(', ');
+      } else {
+        out[ip] = '';
+      }
+    } catch {
+      out[ip] = '';
+    }
+  }
+  return out;
+}
+
 async function history(limit = 500) {
   const s = sb();
   const users = await s.from('app_users').select('login_id, role, is_owner, active, last_seen').order('last_seen', { ascending: false });
@@ -697,6 +735,13 @@ async function history(limit = 500) {
     .order('at', { ascending: false })
     .limit(Math.max(1, Math.min(500, limit)));
   if (log.error) throw new Error(log.error.message);
+  const rows = log.data || [];
+  let geo: Record<string, string> = {};
+  try {
+    geo = await locationsFor(rows.map((r: any) => r.ip || ''));
+  } catch {
+    geo = {}; // location is a nice-to-have; never let it break the history page
+  }
   return {
     ok: true,
     users: (users.data || []).map((u: any) => ({
@@ -706,12 +751,13 @@ async function history(limit = 500) {
       active: u.active !== false,
       lastSeen: Number(u.last_seen) || 0,
     })),
-    log: (log.data || []).map((r: any) => ({
+    log: rows.map((r: any) => ({
       login: r.login_id,
       role: r.role === 'ppt' ? 'PPT team' : 'Engineer',
       action: r.action,
       detail: r.detail || '',
       ip: r.ip || '',
+      location: geo[(r.ip || '').trim()] || '',
       device: r.device || '',
       at: Number(r.at) || 0,
     })),
