@@ -40,7 +40,8 @@ try{ const ra=renderAll; renderAll=function(){ const r=ra.apply(this,arguments);
     NAV.key=k; } }catch(e){}
   NAV.pop=false; return r; }; }catch(e){}
 window.addEventListener("popstate",e=>{
-  const pc=document.getElementById("pcam"); if(pc && !pc.hidden){ camClose(); }
+  const pc=document.getElementById("pcam");
+  if(pc && !pc.hidden){ camClose(); try{ history.pushState({nav:1,view:S.view,s:S.siteId||null,f:S.folderId||null,d:navDepth()},""); }catch(err){} return; }
   const st=e.state; if(!st||!st.nav){ if(S.folderId||S.siteId){ NAV.pop=true; navBack(); } return; }
   NAV.pop=true; S.siteId=st.s; S.folderId=st.f;
   if(st.view && st.view!==S.view) setView(st.view); else renderAll();
