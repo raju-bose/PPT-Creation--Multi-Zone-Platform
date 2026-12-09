@@ -51,7 +51,7 @@ document.getElementById('f').onchange=async e=>{let n=0;buildLists();for(const f
 e.target.value='';document.getElementById('msg').textContent=n?n+' site(s) loaded':'No "Mat.Code" column found';renderFolders()};
 function stats(s){let mm=0,pend=0;s.items.forEach(i=>{if(i.act==='')pend++;else if(diff(i))mm++});return{mm,pend}}
 function renderFolders(){const el=document.getElementById('folders'),k=Object.keys(SITES).sort();
- el.innerHTML=k.length?k.map(ro=>{const s=SITES[ro],t=stats(s);return`<div class="folder" onclick="openSite('${esc(ro)}')"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small>${s.items.length} materials · ${t.mm?`<span class="bad">${t.mm} mismatch</span>`:''} ${t.pend?t.pend+' pending':(t.mm?'':'<span class="ok">all OK</span>')}</small></div>`}).join(''):'<i>No sites yet. Upload a dispatch sheet.</i>'}
+ el.innerHTML=k.length?k.map(ro=>{const s=SITES[ro],t=stats(s);return`<div class="folder" style="position:relative;padding-right:40px" onclick="openSite('${esc(ro)}')"><button title="Delete folder" onclick="event.stopPropagation();delFolder('${esc(ro)}')" style="position:absolute;top:6px;right:6px;border:0;background:#ffebee;color:#c62828;border-radius:6px;padding:4px 7px;cursor:pointer;font-size:15px">🗑</button><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small>${s.items.length} materials · ${t.mm?`<span class="bad">${t.mm} mismatch</span>`:''} ${t.pend?t.pend+' pending':(t.mm?'':'<span class="ok">all OK</span>')}</small></div>`}).join(''):'<i>No sites yet. Upload a dispatch sheet.</i>'}
 let MAKES=[],MODELS={};
 function buildLists(){if(!INV||MAKES.length)return;const mk=new Map();for(const r of INV.rows){const m=r[8],md=r[9];if(!m||m==='NA')continue;const k=m.toUpperCase();if(!mk.has(k))mk.set(k,{name:m,models:new Set()});if(md&&md!=='NA')mk.get(k).models.add(md)}
  MAKES=[...mk.values()].map(x=>x.name).sort((x,y)=>x.localeCompare(y));mk.forEach(v=>MODELS[v.name]=[...v.models].sort())}
@@ -83,7 +83,9 @@ function upd(n,k,v,inp){const i=SITES[CUR].items[n];i[k]=v;save();
  if(k==='act'){document.getElementById('m'+n).innerHTML=misBox(i);document.getElementById('r'+n).className=diff(i)?'mm':''}
  if(k==='ip'&&inp)inp.classList.toggle('badip',!!v&&!v.split(/,\s*/).every(x=>IPRE.test(x)))}
 function back(){CUR=null;document.getElementById('site').hidden=true;document.getElementById('home').hidden=false;renderFolders()}
-function del(){if(confirm('Delete folder '+CUR+'?')){api('delete',{ro:CUR}).then(()=>{delete SITES[CUR];back()})}}
+function delFolder(ro){const s=SITES[ro];if(!s)return;if(!confirm(`Delete folder ${ro} – ${s.name}?\n\nAll actual qty, make/model, serial no, IP and remarks of this site will be removed for everyone. This cannot be undone.`))return;
+ setStatus('Deleting…');api('delete',{ro}).then(()=>{delete SITES[ro];setStatus('🗑 Folder '+ro+' deleted');if(CUR===ro)back();else renderFolders()}).catch(()=>{})}
+function del(){delFolder(CUR)}
 function exportX(){const s=SITES[CUR];const hd=['Mat.Code','Description','Req.Qty','UOM','Actual Qty','Mismatch (Req-Actual)','Make','Model','Serial No','IP (schema)','RO Type','Inventory Description','Installation Status','OTP Status','OTP Date','Remarks'];
  const data=[[`${s.ro} – ${s.name}`],['Project',s.project,'Region',s.region,'State',s.state,'Type',s.type],['Address',s.address],['Contact',(s.contact||[]).join(' / ')],[],hd];
  s.items.forEach(i=>{prefill(s,i);const inv=invFor(s.ro,i.code),f=k=>uniq(inv.map(r=>r[k])).join(', ');
