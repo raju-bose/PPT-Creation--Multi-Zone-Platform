@@ -5,6 +5,7 @@ const nextConfig = {
     return [
       { source: '/projects', destination: '/projects.html' },
       { source: '/site-certificate', destination: '/site-certificate/index.html' },
+      { source: '/materials', destination: '/materials/index.html' },
     ];
   },
 };
