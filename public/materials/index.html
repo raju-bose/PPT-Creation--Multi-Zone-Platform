@@ -43,37 +43,82 @@ function parse(wb){const out=[];for(const n of wb.SheetNames){const a=XLSX.utils
  let site=null;for(const r of a.slice(h+1)){const g=k=>c[k]<0?'':clean(r[c[k]]);
   if(g('ro')){site={ro:g('ro').toUpperCase(),name:g('nm'),project:g('proj'),region:g('reg'),state:g('st'),type:g('ty'),address:g('ad'),contact:[g('ct')].filter(Boolean),items:[]};out.push(site)}
   else if(site&&g('ct'))site.contact.push(g('ct'));
-  if(site&&g('code'))site.items.push({code:g('code'),desc:g('ds'),req:Number(g('q'))||0,uom:g('u'),act:'',ip:'',rem:''})}}
+  if(site&&g('code'))site.items.push({code:g('code'),desc:g('ds'),req:Number(g('q'))||0,uom:g('u'),act:'',ip:'',rem:'',make:'',model:'',serial:''})}}
  return out}
-document.getElementById('f').onchange=async e=>{let n=0;for(const file of e.target.files){const wb=XLSX.read(await file.arrayBuffer());
- for(const s of parse(wb)){const old=SITES[s.ro];if(old)s.items.forEach(i=>{const o=old.items.find(x=>x.code===i.code);if(o){i.act=o.act;i.ip=o.ip;i.rem=o.rem}});
+document.getElementById('f').onchange=async e=>{let n=0;buildLists();for(const file of e.target.files){const wb=XLSX.read(await file.arrayBuffer());
+ for(const s of parse(wb)){const old=SITES[s.ro];if(old)s.items.forEach(i=>{const o=old.items.find(x=>x.code===i.code);if(o){Object.assign(i,{act:o.act,ip:o.ip,rem:o.rem,make:o.make||'',model:o.model||'',serial:o.serial||'',_pf:o._pf})}});
   s.file=file.name;SITES[s.ro]=s;save(s.ro);n++}}
 e.target.value='';document.getElementById('msg').textContent=n?n+' site(s) loaded':'No "Mat.Code" column found';renderFolders()};
-function stats(s){let mm=0,pend=0;s.items.forEach(i=>{if(i.act==='')pend++;else if(+i.act!==i.req)mm++});return{mm,pend}}
+function stats(s){let mm=0,pend=0;s.items.forEach(i=>{if(i.act==='')pend++;else if(diff(i))mm++});return{mm,pend}}
 function renderFolders(){const el=document.getElementById('folders'),k=Object.keys(SITES).sort();
- el.innerHTML=k.length?k.map(ro=>{const s=SITES[ro],t=stats(s);return`<div class="folder" onclick="openSite('${esc(ro)}')"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small>${s.items.length} materials · ${t.mm?`<span class="bad">${t.mm} mismatch</span>`:''} ${t.pend?t.pend+' pending':(t.mm?'':'<span class="ok">all OK</span>')}</small></div>`}).join(''):'<i>No sites yet. Upload a dispatch sheet.</i>'}
-function mis(i){if(i.act==='')return'';const d=+i.act-i.req;return d===0?'<span class="ok">✔ OK</span>':`<span class="bad">${d>0?'Excess +'+d:'Short '+d}</span>`}
-function openSite(ro){CUR=ro;const s=SITES[ro];document.getElementById('home').hidden=true;const el=document.getElementById('site');el.hidden=false;
- const rows=s.items.map((i,n)=>{const inv=invFor(s.ro,i.code),f=k=>[...new Set(inv.map(r=>r[k]).filter(Boolean))].join('<br>')||'–';
-  const invIp=inv.map(r=>r[11]).filter(x=>IPRE.test(x));const ipv=i.ip||invIp.join(', ');
-  return`<tr class="${i.act!==''&&+i.act!==i.req?'mm':''}"><td>${n+1}</td><td>${esc(i.code)}</td><td>${esc(i.desc)}</td><td>${i.req}</td><td>${esc(i.uom)}</td>
-  <td><input type="number" min="0" value="${esc(i.act)}" oninput="upd(${n},'act',this.value)"></td><td id="m${n}">${mis(i)}</td>
-  <td><input class="ip${ipv&&!ipv.split(/,\s*/).every(x=>IPRE.test(x))?' badip':''}" value="${esc(ipv)}" placeholder="10.x.x.x" oninput="upd(${n},'ip',this.value,this)"></td>
-  <td>${f(5)}</td><td>${f(6)}</td><td>${f(8)}</td><td>${f(9)}</td><td>${f(10)}</td><td>${f(11)}</td><td>${f(12)}</td><td>${f(3)}${inv[0]&&inv[0][4]?'<br>'+esc(inv[0][4]):''}</td>
+ el.innerHTML=k.length?k.map(ro=>{const s=SITES[ro],t=stats(s);return`<div class="folder" style="position:relative;padding-right:78px" onclick="openSite('${esc(ro)}')"><button title="Delete folder" onclick="event.stopPropagation();delFolder('${esc(ro)}')" style="position:absolute;top:6px;right:6px;border:0;background:#ffebee;color:#c62828;border-radius:6px;padding:4px 7px;cursor:pointer;font-size:15px">🗑</button><b>📁 ${esc(ro)} – ${esc(s.name)}</b><button onclick="event.stopPropagation();preview('${esc(ro)}')" style="position:absolute;top:6px;right:42px;border:0;background:#e3f2fd;color:#1565c0;border-radius:6px;padding:4px 7px;cursor:pointer;font-size:15px" title="Preview saved data">👁</button><small>${s.items.length} materials · ${t.mm?`<span class="bad">${t.mm} mismatch</span>`:''} ${t.pend?t.pend+' pending':(t.mm?'':'<span class="ok">all OK</span>')}</small></div>`}).join(''):'<i>No sites yet. Upload a dispatch sheet.</i>'}
+let MAKES=[],MODELS={};
+function buildLists(){if(!INV||MAKES.length)return;const mk=new Map();for(const r of INV.rows){const m=r[8],md=r[9];if(!m||m==='NA')continue;const k=m.toUpperCase();if(!mk.has(k))mk.set(k,{name:m,models:new Set()});if(md&&md!=='NA')mk.get(k).models.add(md)}
+ MAKES=[...mk.values()].map(x=>x.name).sort((x,y)=>x.localeCompare(y));mk.forEach(v=>MODELS[v.name]=[...v.models].sort())}
+const ALLMODELS=()=>[...new Set(Object.values(MODELS).flat())].sort();
+function uniq(a){return[...new Set(a.filter(x=>x&&x!=='NA'))]}
+function prefill(s,i){if(i._pf||!INV)return;const inv=invFor(s.ro,i.code);const site=inv.length&&inv[0][1];
+ if(!i.make)i.make=uniq(inv.map(r=>r[8].replace(' (ref)','')))[0]||'';if(!i.model)i.model=uniq(inv.map(r=>r[9]))[0]||'';
+ if(site){if(!i.serial)i.serial=uniq(inv.map(r=>r[10])).join(', ');if(!i.ip)i.ip=inv.map(r=>r[11]).filter(x=>IPRE.test(x)).join(', ')}i._pf=1}
+function diff(i){return i.act===''||i.act==null?'':i.req-(+i.act)}
+function misBox(i){const d=diff(i);const c=d===''?'#fff':d===0?'#e8f5e9':'#ffebee',t=d===''?'#999':d===0?'#2e7d32':'#c62828';return`<input readonly class="mis" value="${d}" style="width:60px;text-align:center;font-weight:700;background:${c};color:${t}" title="Req.Qty − Actual Qty">`}
+function opts(list,cur){const l=cur&&!list.includes(cur)?[cur,...list]:list;return'<option value="">— select —</option>'+l.map(x=>`<option${x===cur?' selected':''}>${esc(x)}</option>`).join('')}
+function openSite(ro){CUR=ro;buildLists();const s=SITES[ro];document.getElementById('home').hidden=true;const el=document.getElementById('site');el.hidden=false;
+ const rows=s.items.map((i,n)=>{prefill(s,i);const inv=invFor(s.ro,i.code),f=k=>uniq(inv.map(r=>r[k])).join(', ');
+  const ipBad=i.ip&&!i.ip.split(/,\s*/).every(x=>IPRE.test(x));const mlist=i.make&&MODELS[i.make]?MODELS[i.make]:ALLMODELS();
+  return`<tr id="r${n}" class="${diff(i)?'mm':''}"><td>${n+1}</td><td>${esc(i.code)}</td><td>${esc(i.desc)}</td><td>${i.req}</td><td>${esc(i.uom)}</td>
+  <td><input type="number" min="0" value="${esc(i.act)}" oninput="upd(${n},'act',this.value)"></td><td id="m${n}">${misBox(i)}</td>
+  <td><select style="width:170px" onchange="upd(${n},'make',this.value);SITES[CUR].items[${n}].model='';openSite(CUR)">${opts(MAKES,i.make)}</select></td>
+  <td><select style="width:170px" onchange="upd(${n},'model',this.value)">${opts(mlist,i.model)}</select></td>
+  <td style="white-space:nowrap"><input class="ip" id="sn${n}" value="${esc(i.serial)}" placeholder="Serial no" oninput="upd(${n},'serial',this.value)"> <button class="btn" style="padding:5px 8px" onclick="scan(${n})" title="Scan serial with camera">📷</button></td>
+  <td><input class="ip${ipBad?' badip':''}" value="${esc(i.ip)}" placeholder="10.x.x.x" oninput="upd(${n},'ip',this.value,this)"></td>
+  <td><input readonly class="ip" value="${esc(f(5))}"></td><td><input readonly style="width:170px" value="${esc(f(6))}"></td><td><input readonly class="ip" value="${esc(f(12))}"></td><td><input readonly class="ip" value="${esc(uniq([f(3),f(4)]).join(' '))}"></td>
   <td><input style="width:120px" value="${esc(i.rem)}" oninput="upd(${n},'rem',this.value)"></td></tr>`}).join('');
- el.innerHTML=`<p><button class="btn g" onclick="back()">← Folders</button> <button class="btn" onclick="exportX()">⬇ Download Excel</button> <button class="btn r" onclick="del()">Delete folder</button> <span class="st"></span></p><p><small>Last saved by ${esc(s.updatedBy||'–')} ${s.updatedAt?new Date(s.updatedAt).toLocaleString('en-IN'):''}</small></p>
- <h2>📁 ${esc(s.ro)} – ${esc(s.name)}</h2><div class="meta"><div><b>Project:</b> ${esc(s.project)}</div><div><b>Region/State:</b> ${esc(s.region)} / ${esc(s.state)}</div><div><b>Type:</b> ${esc(s.type)}</div><div><b>Contact:</b> ${esc(s.contact.join(' · '))}</div><div style="grid-column:1/-1"><b>Address:</b> ${esc(s.address)}</div></div>
- <p><small>Green columns: dispatch sheet + engineer entry. Blue columns: East Region NRO Site inventory (column I onwards). “(ref)” = no inventory entry for this site yet, so make/model are taken from the same material code at other sites. IP must be IPv4 (e.g. 10.228.12.6); several IPs separated by commas.</small></p>
- <div class="wrap"><table><tr><th>#</th><th>Mat.Code</th><th>Description</th><th>Req.Qty</th><th>UOM</th><th>Actual Qty</th><th>Mismatch</th><th>IP (schema)</th>
- <th class="inv">RO Type</th><th class="inv">Inventory Description</th><th class="inv">Make</th><th class="inv">Model</th><th class="inv">Serial No</th><th class="inv">IP address</th><th class="inv">Installation</th><th class="inv">OTP Status/Date</th><th>Remarks</th></tr>${rows}</table></div>`}
-function upd(n,k,v,inp){const i=SITES[CUR].items[n];i[k]=v;save();if(k==='act'){document.getElementById('m'+n).innerHTML=mis(i);inp=null;document.getElementById('m'+n).parentElement.className=v!==''&&+v!==i.req?'mm':''}
+ el.innerHTML=`<p><button class="btn g" onclick="back()">← Folders</button> <button class="btn" style="background:#1565c0" onclick="preview(CUR)">👁 Preview</button> <button class="btn" onclick="exportX()">⬇ Download Excel</button> <button class="btn r" onclick="del()">Delete folder</button> <span class="st"></span></p><p><small>Last saved by ${esc(s.updatedBy||'–')} ${s.updatedAt?new Date(s.updatedAt).toLocaleString('en-IN'):''}</small></p>
+ <h2>📁 ${esc(s.ro)} – ${esc(s.name)}</h2><div class="meta"><div><b>Project:</b> ${esc(s.project)}</div><div><b>Region/State:</b> ${esc(s.region)} / ${esc(s.state)}</div><div><b>Type:</b> ${esc(s.type)}</div><div><b>Contact:</b> ${esc((s.contact||[]).join(' · '))}</div><div style="grid-column:1/-1"><b>Address:</b> ${esc(s.address)}</div></div>
+ <p><small>Mismatch = Req.Qty − Actual Qty (positive = short, negative = excess). Make and Model lists hold every make and model in the East Region NRO Site inventory; the Model list follows the chosen Make. Serial No: type it or tap 📷 to read it from the label. IP must be IPv4 (several separated by commas).</small></p>
+ <div class="wrap"><table><tr><th>#</th><th>Mat.Code</th><th>Description</th><th>Req.Qty</th><th>UOM</th><th>Actual Qty</th><th>Mismatch<br><small>Req−Actual</small></th><th class="inv">Make</th><th class="inv">Model</th><th class="inv">Serial No</th><th class="inv">IP (schema)</th>
+ <th class="inv">RO Type</th><th class="inv">Inventory Description</th><th class="inv">Installation</th><th class="inv">OTP Status/Date</th><th>Remarks</th></tr>${rows}</table></div>`}
+function preview(ro){CUR=ro;buildLists();const s=SITES[ro];document.getElementById('home').hidden=true;const el=document.getElementById('site');el.hidden=false;
+ let mm=0,pend=0;const rows=s.items.map((i,n)=>{prefill(s,i);const d=diff(i);if(d==='')pend++;else if(d)mm++;const inv=invFor(s.ro,i.code),f=k=>uniq(inv.map(r=>r[k])).join(', ');
+  const st=d===''?'<span style="color:#999">Pending</span>':d===0?'<span class="ok">OK</span>':d>0?`<span class="bad">Short ${d}</span>`:`<span class="bad">Excess ${-d}</span>`;
+  return`<tr class="${d?'mm':''}"><td>${n+1}</td><td>${esc(i.code)}</td><td>${esc(i.desc)}</td><td>${i.req}</td><td>${i.act===''?'–':esc(i.act)}</td><td><b>${d===''?'–':d}</b><br>${st}</td><td>${esc(i.make)||'–'}</td><td>${esc(i.model)||'–'}</td><td>${esc(i.serial)||'–'}</td><td>${esc(i.ip)||'–'}</td><td>${esc(f(12))||'–'}</td><td>${esc(i.rem)||'–'}</td>
+  <td><button class="btn g" style="padding:4px 9px" onclick="editRow(${n})">✏ Edit</button></td></tr>`}).join('');
+ el.innerHTML=`<p><button class="btn g" onclick="back()">← Folders</button> <button class="btn" onclick="openSite(CUR)">✏ Edit all</button> <button class="btn" onclick="exportX()">⬇ Download Excel</button> <button class="btn g" onclick="window.print()">🖨 Print</button></p>
+ <h2>👁 Preview – 📁 ${esc(s.ro)} – ${esc(s.name)}</h2><div class="meta"><div><b>Project:</b> ${esc(s.project)}</div><div><b>Region/State:</b> ${esc(s.region)} / ${esc(s.state)}</div><div><b>Type:</b> ${esc(s.type)}</div><div><b>Contact:</b> ${esc((s.contact||[]).join(' · '))}</div><div style="grid-column:1/-1"><b>Address:</b> ${esc(s.address)}</div>
+ <div><b>Materials:</b> ${s.items.length}</div><div><b>Mismatch:</b> <span class="${mm?'bad':'ok'}">${mm}</span></div><div><b>Pending:</b> ${pend}</div><div><b>Last saved:</b> ${esc(s.updatedBy||'–')} ${s.updatedAt?new Date(s.updatedAt).toLocaleString('en-IN'):''}</div></div>
+ <div class="wrap" style="margin-top:10px"><table><tr><th>#</th><th>Mat.Code</th><th>Description</th><th>Req.Qty</th><th>Actual Qty</th><th>Mismatch<br><small>Req−Actual</small></th><th class="inv">Make</th><th class="inv">Model</th><th class="inv">Serial No</th><th class="inv">IP</th><th class="inv">Installation</th><th>Remarks</th><th></th></tr>${rows}</table></div>`;window.scrollTo(0,0)}
+function editRow(n){openSite(CUR);const r=document.getElementById('r'+n);if(r){r.scrollIntoView({block:'center'});r.style.outline='3px solid #1565c0';const x=r.querySelector('input[type=number]');x&&x.focus()}}
+function upd(n,k,v,inp){const i=SITES[CUR].items[n];i[k]=v;save();
+ if(k==='act'){document.getElementById('m'+n).innerHTML=misBox(i);document.getElementById('r'+n).className=diff(i)?'mm':''}
  if(k==='ip'&&inp)inp.classList.toggle('badip',!!v&&!v.split(/,\s*/).every(x=>IPRE.test(x)))}
 function back(){CUR=null;document.getElementById('site').hidden=true;document.getElementById('home').hidden=false;renderFolders()}
-function del(){if(confirm('Delete folder '+CUR+'?')){api('delete',{ro:CUR}).then(()=>{delete SITES[CUR];back()})}}
-function exportX(){const s=SITES[CUR];const hd=['Mat.Code','Description','Req.Qty','UOM','Actual Qty','Mismatch','IP (schema)','RO Type','Inventory Description','Make','Model','Serial No','Inventory IP','Installation Status','OTP Status','OTP Date','Remarks'];
- const data=[[`${s.ro} – ${s.name}`],['Project',s.project,'Region',s.region,'State',s.state,'Type',s.type],['Address',s.address],['Contact',s.contact.join(' / ')],[],hd];
- s.items.forEach(i=>{const inv=invFor(s.ro,i.code),f=k=>[...new Set(inv.map(r=>r[k]).filter(Boolean))].join(', ');const d=i.act===''?'':+i.act-i.req;
-  data.push([i.code,i.desc,i.req,i.uom,i.act===''?'':+i.act,d===''?'Pending':d===0?'OK':(d>0?'Excess +'+d:'Short '+d),i.ip||inv.map(r=>r[11]).filter(x=>IPRE.test(x)).join(', '),f(5),f(6),f(8),f(9),f(10),f(11),f(12),f(3),f(4),i.rem])});
- const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=hd.map((_,i)=>({wch:i==1||i==8?36:14}));XLSX.utils.book_append_sheet(wb,ws,s.ro);XLSX.writeFile(wb,`Material_Reconciliation_${s.ro}-${s.name}.xlsx`)}
+function delFolder(ro){const s=SITES[ro];if(!s)return;if(!confirm(`Delete folder ${ro} – ${s.name}?\n\nAll actual qty, make/model, serial no, IP and remarks of this site will be removed for everyone. This cannot be undone.`))return;
+ setStatus('Deleting…');api('delete',{ro}).then(()=>{delete SITES[ro];setStatus('🗑 Folder '+ro+' deleted');if(CUR===ro)back();else renderFolders()}).catch(()=>{})}
+function del(){delFolder(CUR)}
+function exportX(){const s=SITES[CUR];const hd=['Mat.Code','Description','Req.Qty','UOM','Actual Qty','Mismatch (Req-Actual)','Make','Model','Serial No','IP (schema)','RO Type','Inventory Description','Installation Status','OTP Status','OTP Date','Remarks'];
+ const data=[[`${s.ro} – ${s.name}`],['Project',s.project,'Region',s.region,'State',s.state,'Type',s.type],['Address',s.address],['Contact',(s.contact||[]).join(' / ')],[],hd];
+ s.items.forEach(i=>{prefill(s,i);const inv=invFor(s.ro,i.code),f=k=>uniq(inv.map(r=>r[k])).join(', ');
+  data.push([i.code,i.desc,i.req,i.uom,i.act===''?'':+i.act,diff(i),i.make,i.model,i.serial,i.ip,f(5),f(6),f(12),f(3),f(4),i.rem])});
+ const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=hd.map((_,i)=>({wch:i==1||i==11?36:16}));XLSX.utils.book_append_sheet(wb,ws,s.ro);XLSX.writeFile(wb,`Material_Reconciliation_${s.ro}-${s.name}.xlsx`)}
+/* serial number scan: barcode/QR first (BarcodeDetector), then text recognition (Tesseract OCR) */
+let TESS=null;function loadTess(){return TESS||(TESS=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=ok;sc.onerror=()=>{TESS=null;no(new Error('Could not load text reader'))};document.head.appendChild(sc)}))}
+const LAB=/(?:S\/?N|SR\.?\s*NO|SERIAL(?:\s*NO|\s*NUMBER)?)\s*[:.#-]?\s*/;
+function serialCands(text){const out=[];const T=text.toUpperCase().replace(/[|]/g,'I');
+ (T.match(new RegExp(LAB.source+'([A-Z0-9][A-Z0-9\\-\\/]{3,})','g'))||[]).forEach(m=>out.push(m.replace(LAB,'')));
+ (T.match(/\b[A-Z0-9][A-Z0-9\-\/]{4,}\b/g)||[]).filter(w=>/\d/.test(w)).forEach(w=>out.push(w));return uniq(out).slice(0,8)}
+function scan(n){const f=document.createElement('input');f.type='file';f.accept='image/*';f.capture='environment';f.onchange=()=>f.files[0]&&readSerial(n,f.files[0]);f.click()}
+async function readSerial(n,file){const url=URL.createObjectURL(file);const m=document.createElement('div');
+ m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+ m.innerHTML=`<div class="card" style="max-width:480px;width:100%;max-height:90vh;overflow:auto"><h3 style="margin-top:0">Serial No – ${esc(SITES[CUR].items[n].desc)}</h3><img src="${url}" style="width:100%;max-height:220px;object-fit:contain;background:#eee"><p id="ocr-s">🔍 Reading the label…</p><div id="ocr-c"></div>
+ <p><input id="ocr-v" style="width:100%;padding:8px;font-size:16px;box-sizing:border-box" placeholder="Serial no"></p><p><button class="btn" id="ocr-ok">Use this serial</button> <button class="btn g" id="ocr-x">Cancel</button></p><small>Check the number against the label before saving.</small></div>`;
+ document.body.appendChild(m);const $=id=>m.querySelector('#'+id);const close=()=>{m.remove();URL.revokeObjectURL(url)};$('ocr-x').onclick=close;
+ $('ocr-ok').onclick=()=>{const v=$('ocr-v').value.trim();if(!v)return;const i=SITES[CUR].items[n];let cur=(i.serial||'').split(/,\s*/).filter(Boolean);
+  if(!cur.includes(v))cur=cur.length<Math.max(1,i.req)?[...cur,v]:[...cur.slice(0,-1),v];
+  i.serial=cur.join(', ');document.getElementById('sn'+n).value=i.serial;save();close()};
+ const show=c=>{$('ocr-c').innerHTML=c.length?'<b>Found – tap to choose:</b><br>'+c.map(x=>`<button class="btn g" style="margin:3px">${esc(x)}</button>`).join(''):'';$('ocr-c').querySelectorAll('button').forEach(b=>b.onclick=()=>$('ocr-v').value=b.textContent);if(c[0]&&!$('ocr-v').value)$('ocr-v').value=c[0]};
+ let cands=[];try{if('BarcodeDetector' in window){const codes=await new BarcodeDetector().detect(await createImageBitmap(file));cands=uniq(codes.map(c=>c.rawValue.trim()))}}catch(e){}
+ show(cands);try{await loadTess();const r=await Tesseract.recognize(file,'eng');cands=uniq([...cands,...serialCands(r.data.text)]);show(cands);$('ocr-s').textContent=cands.length?'✔ Done – check and confirm':'No serial number found – type it below.'}
+ catch(e){$('ocr-s').textContent=(cands.length?'✔ Barcode read. ':'')+'Text reader unavailable – type the serial below.'}}
 load();
 </script></body></html>
