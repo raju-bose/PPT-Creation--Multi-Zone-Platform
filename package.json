@@ -3,11 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "prebuild": "node scripts/build-front-end.mjs && node scripts/four-du.mjs && node scripts/auto-fill.mjs && node scripts/fast-zip.mjs && node scripts/projects.mjs && node scripts/ppt-size.mjs && node scripts/folder-actions.mjs && node scripts/site-camera.mjs && node scripts/back-nav.mjs && node scripts/camera-after.mjs && node scripts/site-cert-link.mjs",
+    "prebuild": "node scripts/build-front-end.mjs && node scripts/four-du.mjs && node scripts/auto-fill.mjs && node scripts/fast-zip.mjs && node scripts/projects.mjs && node scripts/ppt-size.mjs && node scripts/folder-actions.mjs && node scripts/site-camera.mjs && node scripts/back-nav.mjs && node scripts/camera-after.mjs && node scripts/gps-place.mjs && node scripts/site-cert-link.mjs",
     "build": "next build",
     "start": "next start",
     "dev": "next dev",
-    "predev": "node scripts/build-front-end.mjs && node scripts/four-du.mjs && node scripts/auto-fill.mjs && node scripts/fast-zip.mjs && node scripts/projects.mjs && node scripts/ppt-size.mjs && node scripts/folder-actions.mjs && node scripts/site-camera.mjs && node scripts/back-nav.mjs && node scripts/camera-after.mjs && node scripts/site-cert-link.mjs"
+    "predev": "node scripts/build-front-end.mjs && node scripts/four-du.mjs && node scripts/auto-fill.mjs && node scripts/fast-zip.mjs && node scripts/projects.mjs && node scripts/ppt-size.mjs && node scripts/folder-actions.mjs && node scripts/site-camera.mjs && node scripts/back-nav.mjs && node scripts/camera-after.mjs && node scripts/gps-place.mjs && node scripts/site-cert-link.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.47.10",
