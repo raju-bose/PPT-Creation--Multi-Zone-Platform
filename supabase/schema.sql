@@ -135,3 +135,11 @@ create index if not exists prj_photos_site_idx on prj_photos (site_id);
 alter table prj_sites enable row level security;
 alter table prj_photos enable row level security;
 insert into storage.buckets (id, name, public) values ('project-photos', 'project-photos', false) on conflict (id) do nothing;
+-- Material Reconciliation (/materials): one row per RO code, the whole site (header + items) in data
+create table if not exists mat_sites (
+  ro text primary key,
+  data jsonb not null default '{}'::jsonb,
+  updated_by text not null default '',
+  updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint
+);
+alter table mat_sites enable row level security;
