@@ -33,7 +33,11 @@ async function load(){try{const j=await api('list');USER=j.user;SITES={};j.sites
 const clean=v=>v==null?'':String(v).replace(/\u00a0/g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
-fetch('/materials/inventory.json').then(r=>r.json()).then(j=>{INV=j;document.getElementById('inv').textContent='Inventory: '+j.rows.length+' rows';if(CUR)openSite(CUR)});
+const VER='v4';let invTry=0;
+function loadInv(){document.getElementById('inv').textContent='Loading inventory…';fetch('/materials/inventory.json?'+VER,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{INV=j;MAKES=[];buildLists();
+ document.getElementById('inv').textContent='Inventory: '+j.rows.length+' rows · '+MAKES.length+' makes · '+VER;if(CUR){document.querySelector('#site h2')?.textContent.startsWith('👁')?preview(CUR):openSite(CUR)}})
+ .catch(()=>{document.getElementById('inv').textContent='⚠ Inventory not loaded – retrying…';if(++invTry<6)setTimeout(loadInv,3000*invTry)})}
+loadInv();
 function invFor(ro,code){if(!INV)return[];const a=INV.rows.filter(r=>r[1].toUpperCase()===ro.toUpperCase()&&r[7]===String(code));if(a.length)return a;
  const ref=INV.rows.filter(r=>r[7]===String(code)&&r[8]&&r[8]!=='NA');const seen=new Set(),o=[];for(const r of ref){const k=r[8]+'|'+r[9];if(!seen.has(k)&&o.length<3){seen.add(k);o.push(['','','','','','',r[6],r[7],r[8]+' (ref)',r[9],'','',''])}}return o}
 function parse(wb){const out=[];for(const n of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});
@@ -51,7 +55,7 @@ document.getElementById('f').onchange=async e=>{let n=0;buildLists();for(const f
 e.target.value='';document.getElementById('msg').textContent=n?n+' site(s) loaded':'No "Mat.Code" column found';renderFolders()};
 function stats(s){let mm=0,pend=0;s.items.forEach(i=>{if(i.act==='')pend++;else if(diff(i))mm++});return{mm,pend}}
 function renderFolders(){const el=document.getElementById('folders'),k=Object.keys(SITES).sort();
- el.innerHTML=k.length?k.map(ro=>{const s=SITES[ro],t=stats(s);return`<div class="folder" style="position:relative;padding-right:78px" onclick="openSite('${esc(ro)}')"><button title="Delete folder" onclick="event.stopPropagation();delFolder('${esc(ro)}')" style="position:absolute;top:6px;right:6px;border:0;background:#ffebee;color:#c62828;border-radius:6px;padding:4px 7px;cursor:pointer;font-size:15px">🗑</button><b>📁 ${esc(ro)} – ${esc(s.name)}</b><button onclick="event.stopPropagation();preview('${esc(ro)}')" style="position:absolute;top:6px;right:42px;border:0;background:#e3f2fd;color:#1565c0;border-radius:6px;padding:4px 7px;cursor:pointer;font-size:15px" title="Preview saved data">👁</button><small>${s.items.length} materials · ${t.mm?`<span class="bad">${t.mm} mismatch</span>`:''} ${t.pend?t.pend+' pending':(t.mm?'':'<span class="ok">all OK</span>')}</small></div>`}).join(''):'<i>No sites yet. Upload a dispatch sheet.</i>'}
+ el.innerHTML=k.length?k.map(ro=>{const s=SITES[ro],t=stats(s);return`<div class="folder" onclick="openSite('${esc(ro)}')"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small>${s.items.length} materials · ${t.mm?`<span class="bad">${t.mm} mismatch</span>`:''} ${t.pend?t.pend+' pending':(t.mm?'':'<span class="ok">all OK</span>')}</small><div style="margin-top:8px;display:flex;gap:6px"><button title="Preview saved data" onclick="event.stopPropagation();preview('${esc(ro)}')" style="border:1px solid #90caf9;background:#e3f2fd;color:#1565c0;border-radius:6px;padding:5px 9px;cursor:pointer;font-weight:600">👁 Preview</button><button title="Delete folder" onclick="event.stopPropagation();delFolder('${esc(ro)}')" style="border:1px solid #ef9a9a;background:#ffebee;color:#c62828;border-radius:6px;padding:5px 9px;cursor:pointer;font-weight:600">🗑 Delete</button></div></div>`}).join(''):'<i>No sites yet. Upload a dispatch sheet.</i>'}
 let MAKES=[],MODELS={};
 function buildLists(){if(!INV||MAKES.length)return;const mk=new Map();for(const r of INV.rows){const m=r[8],md=r[9];if(!m||m==='NA')continue;const k=m.toUpperCase();if(!mk.has(k))mk.set(k,{name:m,models:new Set()});if(md&&md!=='NA')mk.get(k).models.add(md)}
  MAKES=[...mk.values()].map(x=>x.name).sort((x,y)=>x.localeCompare(y));mk.forEach(v=>MODELS[v.name]=[...v.models].sort())}
@@ -62,7 +66,7 @@ function prefill(s,i){if(i._pf||!INV)return;const inv=invFor(s.ro,i.code);const 
  if(site){if(!i.serial)i.serial=uniq(inv.map(r=>r[10])).join(', ');if(!i.ip)i.ip=inv.map(r=>r[11]).filter(x=>IPRE.test(x)).join(', ')}i._pf=1}
 function diff(i){return i.act===''||i.act==null?'':i.req-(+i.act)}
 function misBox(i){const d=diff(i);const c=d===''?'#fff':d===0?'#e8f5e9':'#ffebee',t=d===''?'#999':d===0?'#2e7d32':'#c62828';return`<input readonly class="mis" value="${d}" style="width:60px;text-align:center;font-weight:700;background:${c};color:${t}" title="Req.Qty − Actual Qty">`}
-function opts(list,cur){const l=cur&&!list.includes(cur)?[cur,...list]:list;return'<option value="">— select —</option>'+l.map(x=>`<option${x===cur?' selected':''}>${esc(x)}</option>`).join('')}
+function opts(list,cur){if(!INV)return'<option value="">⏳ loading inventory…</option>';const l=cur&&!list.includes(cur)?[cur,...list]:list;return'<option value="">— select —</option>'+l.map(x=>`<option${x===cur?' selected':''}>${esc(x)}</option>`).join('')}
 function openSite(ro){CUR=ro;buildLists();const s=SITES[ro];document.getElementById('home').hidden=true;const el=document.getElementById('site');el.hidden=false;
  const rows=s.items.map((i,n)=>{prefill(s,i);const inv=invFor(s.ro,i.code),f=k=>uniq(inv.map(r=>r[k])).join(', ');
   const ipBad=i.ip&&!i.ip.split(/,\s*/).every(x=>IPRE.test(x));const mlist=i.make&&MODELS[i.make]?MODELS[i.make]:ALLMODELS();
