@@ -60,16 +60,16 @@ export async function POST(req: NextRequest) {
                 signal: AbortSignal.timeout(25000),
               });
               const t = await r.text();
-              if (!r.ok) { last = gm + ': ' + r.status + ' ' + t.slice(0, 200); continue; }
+              if (!r.ok) { last += ' | ' + gm + ': ' + r.status + ' ' + t.slice(0, 300); continue; }
               const txt = (JSON.parse(t)?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
               return json({ ok: true, ...parse(txt), model: gm });
-            } catch (e: any) { last = gm + ': ' + (e?.message || e); }
+            } catch (e: any) { last += ' | ' + gm + ': ' + (e?.message || e); }
           }
         }
         const token = process.env.AI_GATEWAY_API_KEY || req.headers.get('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN;
         if (!gkey && !token) throw new Error('AI reader is not configured.');
         const models = (process.env.OCR_MODELS || 'google/gemini-2.5-flash,anthropic/claude-sonnet-4.5,openai/gpt-4.1-mini').split(',');
-        for (const model of (token ? models : [])) {
+        for (const model of (token && !gkey ? models : [])) {
           try {
             const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
               method: 'POST',
