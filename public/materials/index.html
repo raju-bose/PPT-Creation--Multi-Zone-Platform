@@ -33,7 +33,7 @@ async function load(){try{const j=await api('list');USER=j.user;SITES={};j.sites
 const clean=v=>v==null?'':String(v).replace(/\u00a0/g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
-const VER='v4';let invTry=0;
+const VER='v5';let invTry=0;
 function loadInv(){document.getElementById('inv').textContent='Loading inventory…';fetch('/materials/inventory.json?'+VER,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{INV=j;MAKES=[];buildLists();
  document.getElementById('inv').textContent='Inventory: '+j.rows.length+' rows · '+MAKES.length+' makes · '+VER;if(CUR){document.querySelector('#site h2')?.textContent.startsWith('👁')?preview(CUR):openSite(CUR)}})
  .catch(()=>{document.getElementById('inv').textContent='⚠ Inventory not loaded – retrying…';if(++invTry<6)setTimeout(loadInv,3000*invTry)})}
@@ -111,8 +111,26 @@ const LAB=/(?:S\/?N|SR\.?\s*NO|SERIAL(?:\s*NO|\s*NUMBER)?)\s*[:.#-]?\s*/;
 function serialCands(text){const out=[];const T=text.toUpperCase().replace(/[|]/g,'I');
  (T.match(new RegExp(LAB.source+'([A-Z0-9][A-Z0-9\\-\\/]{3,})','g'))||[]).forEach(m=>out.push(m.replace(LAB,'')));
  (T.match(/\b[A-Z0-9][A-Z0-9\-\/]{4,}\b/g)||[]).filter(w=>/\d/.test(w)).forEach(w=>out.push(w));return uniq(out).slice(0,8)}
-function scan(n){const f=document.createElement('input');f.type='file';f.accept='image/*';f.capture='environment';f.onchange=()=>f.files[0]&&readSerial(n,f.files[0]);f.click()}
-async function readSerial(n,file){const url=URL.createObjectURL(file);const m=document.createElement('div');
+function pickFile(n){const f=document.createElement('input');f.type='file';f.accept='image/*';f.capture='environment';f.onchange=()=>f.files[0]&&readSerial(n,f.files[0]);f.click()}
+/* live camera: phone back camera or desktop webcam; barcodes are read live, Capture reads the printed text */
+async function scan(n){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.isSecureContext)return pickFile(n);
+ const m=document.createElement('div');m.style.cssText='position:fixed;inset:0;background:#000;z-index:99999;display:flex;flex-direction:column';
+ m.innerHTML=`<div style="color:#fff;padding:10px 14px;font-weight:600;display:flex;gap:8px;align-items:center"><span style="flex:1">📷 Serial No – ${esc(SITES[CUR].items[n].desc)}</span><button class="btn g" id="cm-x">✕ Close</button></div>
+ <div style="flex:1;position:relative;overflow:hidden"><video id="cm-v" playsinline muted autoplay style="width:100%;height:100%;object-fit:contain"></video>
+ <div style="position:absolute;left:8%;right:8%;top:38%;height:24%;border:3px solid #00e676;border-radius:10px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)"></div>
+ <div id="cm-t" style="position:absolute;left:0;right:0;top:64%;text-align:center;color:#fff;font-size:14px;text-shadow:0 1px 3px #000">Keep the serial number / barcode inside the green box</div></div>
+ <div style="padding:12px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="cm-c" style="font-size:17px;padding:12px 22px">📸 Capture &amp; read</button><button class="btn g" id="cm-sw">🔄 Switch camera</button><button class="btn g" id="cm-f">🖼 From gallery</button></div>`;
+ document.body.appendChild(m);const $=id=>m.querySelector('#'+id),v=$('cm-v');let stream=null,face='environment',alive=true,det=null;
+ try{if('BarcodeDetector' in window)det=new BarcodeDetector()}catch(e){}
+ const stop=()=>{alive=false;stream&&stream.getTracks().forEach(t=>t.stop())};const close=()=>{stop();m.remove()};
+ async function start(){stream&&stream.getTracks().forEach(t=>t.stop());try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:face},width:{ideal:1920},height:{ideal:1080}},audio:false});v.srcObject=stream;await v.play()}
+  catch(e){close();alert('Camera could not be opened ('+(e.name||'error')+'). Allow camera permission for this site, or pick a photo instead.');pickFile(n)}}
+ const frame=()=>{const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);return c};
+ async function live(){if(!alive)return;if(det&&v.readyState>=2){try{const codes=await det.detect(v);const val=codes.map(c=>c.rawValue.trim()).find(Boolean);if(val){$('cm-t').textContent='✔ Barcode: '+val;const c=frame();c.toBlob(b=>{close();readSerial(n,b,[val])},'image/jpeg',.9);return}}catch(e){}}setTimeout(live,400)}
+ $('cm-x').onclick=close;$('cm-f').onclick=()=>{close();pickFile(n)};$('cm-sw').onclick=()=>{face=face==='environment'?'user':'environment';start()};
+ $('cm-c').onclick=()=>{if(v.readyState<2)return;const c=frame();c.toBlob(b=>{close();readSerial(n,b)},'image/jpeg',.92)};
+ await start();live()}
+async function readSerial(n,file,pre){const url=URL.createObjectURL(file);const m=document.createElement('div');
  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
  m.innerHTML=`<div class="card" style="max-width:480px;width:100%;max-height:90vh;overflow:auto"><h3 style="margin-top:0">Serial No – ${esc(SITES[CUR].items[n].desc)}</h3><img src="${url}" style="width:100%;max-height:220px;object-fit:contain;background:#eee"><p id="ocr-s">🔍 Reading the label…</p><div id="ocr-c"></div>
  <p><input id="ocr-v" style="width:100%;padding:8px;font-size:16px;box-sizing:border-box" placeholder="Serial no"></p><p><button class="btn" id="ocr-ok">Use this serial</button> <button class="btn g" id="ocr-x">Cancel</button></p><small>Check the number against the label before saving.</small></div>`;
@@ -121,7 +139,7 @@ async function readSerial(n,file){const url=URL.createObjectURL(file);const m=do
   if(!cur.includes(v))cur=cur.length<Math.max(1,i.req)?[...cur,v]:[...cur.slice(0,-1),v];
   i.serial=cur.join(', ');document.getElementById('sn'+n).value=i.serial;save();close()};
  const show=c=>{$('ocr-c').innerHTML=c.length?'<b>Found – tap to choose:</b><br>'+c.map(x=>`<button class="btn g" style="margin:3px">${esc(x)}</button>`).join(''):'';$('ocr-c').querySelectorAll('button').forEach(b=>b.onclick=()=>$('ocr-v').value=b.textContent);if(c[0]&&!$('ocr-v').value)$('ocr-v').value=c[0]};
- let cands=[];try{if('BarcodeDetector' in window){const codes=await new BarcodeDetector().detect(await createImageBitmap(file));cands=uniq(codes.map(c=>c.rawValue.trim()))}}catch(e){}
+ let cands=uniq(pre||[]);try{if(!cands.length&&'BarcodeDetector' in window){const codes=await new BarcodeDetector().detect(await createImageBitmap(file));cands=uniq(codes.map(c=>c.rawValue.trim()))}}catch(e){}
  show(cands);try{await loadTess();const r=await Tesseract.recognize(file,'eng');cands=uniq([...cands,...serialCands(r.data.text)]);show(cands);$('ocr-s').textContent=cands.length?'✔ Done – check and confirm':'No serial number found – type it below.'}
  catch(e){$('ocr-s').textContent=(cands.length?'✔ Barcode read. ':'')+'Text reader unavailable – type the serial below.'}}
 load();
