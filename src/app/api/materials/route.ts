@@ -39,13 +39,37 @@ export async function POST(req: NextRequest) {
       case 'ocr': {
         const img = String(body.image || '');
         if (!/^data:image\/(jpeg|png|webp);base64,/.test(img) || img.length > 6_000_000) throw new Error('Bad image.');
-        const token = process.env.AI_GATEWAY_API_KEY || req.headers.get('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN;
-        if (!token) throw new Error('AI reader is not configured.');
         const hint = String(body.hint || '').slice(0, 200);
         const prompt = `This photo shows an equipment label${hint ? ' (' + hint + ')' : ''}. Read the SERIAL NUMBER exactly as printed (usually after "S/N", "SN", "Serial No" or "Sr. No"). Copy every character, do not shorten or guess; keep dashes/slashes. If several serial-like codes are visible, list the most likely serial first. Reply ONLY with JSON: {"serials":["..."],"cut":true|false} where cut=true if the serial runs off the edge of the photo or is partly hidden.`;
-        const models = (process.env.OCR_MODELS || 'google/gemini-2.5-flash,anthropic/claude-sonnet-4.5,openai/gpt-4.1-mini').split(',');
+        const parse = (txt: string) => {
+          const m = txt.match(/\{[\s\S]*\}/);
+          const o = m ? JSON.parse(m[0]) : {};
+          const serials = (Array.isArray(o.serials) ? o.serials : []).map((x: any) => String(x).trim().toUpperCase().replace(/\s+/g, '')).filter((x: string) => x.length >= 3).slice(0, 6);
+          return { serials, cut: !!o.cut };
+        };
         let last = '';
-        for (const model of models) {
+        const gkey = process.env.GEMINI_API_KEY;
+        if (gkey) {
+          const [, mime, b64] = img.match(/^data:(image\/\w+);base64,(.*)$/) || [];
+          for (const gm of (process.env.GEMINI_MODELS || 'gemini-2.5-flash,gemini-2.0-flash,gemini-2.5-flash-lite').split(',')) {
+            try {
+              const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', 'x-goog-api-key': gkey },
+                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }),
+                signal: AbortSignal.timeout(25000),
+              });
+              const t = await r.text();
+              if (!r.ok) { last = gm + ': ' + r.status + ' ' + t.slice(0, 200); continue; }
+              const txt = (JSON.parse(t)?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
+              return json({ ok: true, ...parse(txt), model: gm });
+            } catch (e: any) { last = gm + ': ' + (e?.message || e); }
+          }
+        }
+        const token = process.env.AI_GATEWAY_API_KEY || req.headers.get('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN;
+        if (!gkey && !token) throw new Error('AI reader is not configured.');
+        const models = (process.env.OCR_MODELS || 'google/gemini-2.5-flash,anthropic/claude-sonnet-4.5,openai/gpt-4.1-mini').split(',');
+        for (const model of (token ? models : [])) {
           try {
             const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
               method: 'POST',
@@ -56,10 +80,7 @@ export async function POST(req: NextRequest) {
             const t = await r.text();
             if (!r.ok) { last = model + ': ' + r.status + ' ' + t.slice(0, 200); continue; }
             const txt = String(JSON.parse(t)?.choices?.[0]?.message?.content || '');
-            const m = txt.match(/\{[\s\S]*\}/);
-            const o = m ? JSON.parse(m[0]) : {};
-            const serials = (Array.isArray(o.serials) ? o.serials : []).map((x: any) => String(x).trim().toUpperCase().replace(/\s+/g, '')).filter((x: string) => x.length >= 3).slice(0, 6);
-            return json({ ok: true, serials, cut: !!o.cut, model });
+            return json({ ok: true, ...parse(txt), model });
           } catch (e: any) { last = model + ': ' + (e?.message || e); }
         }
         console.error('materials ocr failed', last);
