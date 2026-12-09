@@ -33,7 +33,7 @@ async function load(){try{const j=await api('list');USER=j.user;SITES={};j.sites
 const clean=v=>v==null?'':String(v).replace(/\u00a0/g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
-const VER='v5';let invTry=0;
+const VER='v6';let invTry=0;
 function loadInv(){document.getElementById('inv').textContent='Loading inventory…';fetch('/materials/inventory.json?'+VER,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{INV=j;MAKES=[];buildLists();
  document.getElementById('inv').textContent='Inventory: '+j.rows.length+' rows · '+MAKES.length+' makes · '+VER;if(CUR){document.querySelector('#site h2')?.textContent.startsWith('👁')?preview(CUR):openSite(CUR)}})
  .catch(()=>{document.getElementById('inv').textContent='⚠ Inventory not loaded – retrying…';if(++invTry<6)setTimeout(loadInv,3000*invTry)})}
@@ -106,41 +106,81 @@ function exportX(){const s=SITES[CUR];const hd=['Mat.Code','Description','Req.Qt
   data.push([i.code,i.desc,i.req,i.uom,i.act===''?'':+i.act,diff(i),i.make,i.model,i.serial,i.ip,f(5),f(6),f(12),f(3),f(4),i.rem])});
  const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=hd.map((_,i)=>({wch:i==1||i==11?36:16}));XLSX.utils.book_append_sheet(wb,ws,s.ro);XLSX.writeFile(wb,`Material_Reconciliation_${s.ro}-${s.name}.xlsx`)}
 /* serial number scan: barcode/QR first (BarcodeDetector), then text recognition (Tesseract OCR) */
-let TESS=null;function loadTess(){return TESS||(TESS=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=ok;sc.onerror=()=>{TESS=null;no(new Error('Could not load text reader'))};document.head.appendChild(sc)}))}
-const LAB=/(?:S\/?N|SR\.?\s*NO|SERIAL(?:\s*NO|\s*NUMBER)?)\s*[:.#-]?\s*/;
-function serialCands(text){const out=[];const T=text.toUpperCase().replace(/[|]/g,'I');
- (T.match(new RegExp(LAB.source+'([A-Z0-9][A-Z0-9\\-\\/]{3,})','g'))||[]).forEach(m=>out.push(m.replace(LAB,'')));
- (T.match(/\b[A-Z0-9][A-Z0-9\-\/]{4,}\b/g)||[]).filter(w=>/\d/.test(w)).forEach(w=>out.push(w));return uniq(out).slice(0,8)}
-function pickFile(n){const f=document.createElement('input');f.type='file';f.accept='image/*';f.capture='environment';f.onchange=()=>f.files[0]&&readSerial(n,f.files[0]);f.click()}
-/* live camera: phone back camera or desktop webcam; barcodes are read live, Capture reads the printed text */
+/* ---- serial number reading: barcode/QR (BarcodeDetector) + text recognition (Tesseract OCR) on an enhanced crop ---- */
+let TESS=null,WORKER=null;function loadTess(){return TESS||(TESS=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=ok;sc.onerror=()=>{TESS=null;no(new Error('Could not load text reader'))};document.head.appendChild(sc)}))}
+async function getWorker(){await loadTess();if(!WORKER){WORKER=await Tesseract.createWorker('eng');await WORKER.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-/:.# ',preserve_interword_spaces:'1'})}return WORKER}
+const LAB=/(?:S\s*\/\s*N|SR\.?\s*NO|SL\.?\s*NO|SERIAL(?:\s*NO|\s*NUMBER|\s*#)?)\.?\s*[:.#-]?\s*/;
+function serialScores(text,score){const T=text.toUpperCase().replace(/[|]/g,'I');
+ (T.match(new RegExp(LAB.source+'([A-Z0-9][A-Z0-9\\-\\/]{3,})','g'))||[]).forEach(m=>{const v=m.replace(LAB,'');score[v]=(score[v]||0)+5});
+ (T.match(/\b[A-Z0-9][A-Z0-9\-\/]{4,}\b/g)||[]).forEach(w=>{if(!/\d/.test(w)||/^(SERIAL|MODEL|NUMBER)/.test(w))return;let s=1;if(/[A-Z]/.test(w))s+=1;if(w.length>=6&&w.length<=20)s+=1;score[w]=(score[w]||0)+s})}
+function serialCands(text){const sc={};serialScores(text,sc);return Object.keys(sc).sort((a,b)=>sc[b]-sc[a]).slice(0,8)}
+/* make OCR-friendly versions of an image: upscaled grey with stretched contrast, black/white (Otsu), and inverted */
+function variants(src){const minH=120,maxW=2400;let k=Math.max(1,Math.min(4,minH*3/src.height));if(src.width*k>maxW)k=maxW/src.width;
+ const W=Math.round(src.width*k),H=Math.round(src.height*k);const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,W,H);
+ const d=x.getImageData(0,0,W,H),p=d.data,g=new Uint8ClampedArray(W*H);let lo=255,hi=0;const hist=new Array(256).fill(0);
+ for(let i=0;i<g.length;i++){const v=(p[i*4]*299+p[i*4+1]*587+p[i*4+2]*114)/1000|0;g[i]=v;hist[v]++}
+ let acc=0;for(let v=0;v<256;v++){acc+=hist[v];if(acc>g.length*.01){lo=v;break}}acc=0;for(let v=255;v>=0;v--){acc+=hist[v];if(acc>g.length*.01){hi=v;break}}
+ const r=Math.max(1,hi-lo);for(let i=0;i<g.length;i++)g[i]=Math.max(0,Math.min(255,(g[i]-lo)*255/r));
+ // light sharpening (unsharp) on the grey image
+ const sh=new Uint8ClampedArray(g);for(let y=1;y<H-1;y++)for(let X=1;X<W-1;X++){const i=y*W+X;sh[i]=Math.max(0,Math.min(255,5*g[i]-g[i-1]-g[i+1]-g[i-W]-g[i+W]))}
+ const h2=new Array(256).fill(0);sh.forEach(v=>h2[v]++);let sum=0;for(let t=0;t<256;t++)sum+=t*h2[t];let sB=0,wB=0,best=0,th=128;
+ for(let t=0;t<256;t++){wB+=h2[t];if(!wB)continue;const wF=sh.length-wB;if(!wF)break;sB+=t*h2[t];const mB=sB/wB,mF=(sum-sB)/wF,b=wB*wF*(mB-mF)**2;if(b>best){best=b;th=t}}
+ const mk=f=>{const o=document.createElement('canvas');o.width=W;o.height=H;const ox=o.getContext('2d'),id=ox.createImageData(W,H);for(let i=0;i<g.length;i++){const v=f(i);id.data[i*4]=id.data[i*4+1]=id.data[i*4+2]=v;id.data[i*4+3]=255}ox.putImageData(id,0,0);return o};
+ return[mk(i=>sh[i]),mk(i=>sh[i]>th?255:0),mk(i=>sh[i]>th?0:255)]}
+async function ocrScores(src,onStep){const w=await getWorker(),score={};const vs=variants(src);let k=0;
+ for(const c of vs)for(const psm of ['6','7']){onStep&&onStep(++k,vs.length*2);await w.setParameters({tessedit_pageseg_mode:psm});const r=await w.recognize(c);serialScores(r.data.text,score)}
+ return score}
+function pickFile(n){const f=document.createElement('input');f.type='file';f.accept='image/*';f.capture='environment';f.onchange=async()=>{const fl=f.files[0];if(!fl)return;const bm=await createImageBitmap(fl);const c=document.createElement('canvas');const k=Math.min(1,2400/Math.max(bm.width,bm.height));c.width=bm.width*k;c.height=bm.height*k;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);readSerial(n,c,c)};f.click()}
+/* live camera: phone back camera or desktop webcam, zoom, flash, tap-to-focus; barcodes read live; Capture reads the text inside the green box */
 async function scan(n){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.isSecureContext)return pickFile(n);
  const m=document.createElement('div');m.style.cssText='position:fixed;inset:0;background:#000;z-index:99999;display:flex;flex-direction:column';
  m.innerHTML=`<div style="color:#fff;padding:10px 14px;font-weight:600;display:flex;gap:8px;align-items:center"><span style="flex:1">📷 Serial No – ${esc(SITES[CUR].items[n].desc)}</span><button class="btn g" id="cm-x">✕ Close</button></div>
- <div style="flex:1;position:relative;overflow:hidden"><video id="cm-v" playsinline muted autoplay style="width:100%;height:100%;object-fit:contain"></video>
- <div style="position:absolute;left:8%;right:8%;top:38%;height:24%;border:3px solid #00e676;border-radius:10px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)"></div>
- <div id="cm-t" style="position:absolute;left:0;right:0;top:64%;text-align:center;color:#fff;font-size:14px;text-shadow:0 1px 3px #000">Keep the serial number / barcode inside the green box</div></div>
- <div style="padding:12px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="cm-c" style="font-size:17px;padding:12px 22px">📸 Capture &amp; read</button><button class="btn g" id="cm-sw">🔄 Switch camera</button><button class="btn g" id="cm-f">🖼 From gallery</button></div>`;
- document.body.appendChild(m);const $=id=>m.querySelector('#'+id),v=$('cm-v');let stream=null,face='environment',alive=true,det=null;
+ <div id="cm-a" style="flex:1;position:relative;overflow:hidden"><video id="cm-v" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover;transform-origin:center"></video>
+ <div style="position:absolute;left:8%;right:8%;top:38%;height:24%;border:3px solid #00e676;border-radius:10px;box-shadow:0 0 0 2000px rgba(0,0,0,.35);pointer-events:none"></div>
+ <div id="cm-t" style="position:absolute;left:0;right:0;top:64%;text-align:center;color:#fff;font-size:14px;text-shadow:0 1px 3px #000;padding:0 10px">Fill the green box with the serial number. Use zoom if the label is far · tap to focus</div></div>
+ <div style="padding:8px 14px;color:#fff;display:flex;gap:10px;align-items:center">🔍<input id="cm-z" type="range" min="1" max="5" step="0.1" value="1" style="flex:1"><span id="cm-zv">1.0×</span><button class="btn g" id="cm-l" hidden>🔦 Flash</button></div>
+ <div style="padding:0 12px 12px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="cm-c" style="font-size:17px;padding:12px 22px">📸 Capture &amp; read</button><button class="btn g" id="cm-sw">🔄 Switch</button><button class="btn g" id="cm-f">🖼 Gallery</button></div>`;
+ document.body.appendChild(m);const $=id=>m.querySelector('#'+id),v=$('cm-v');let stream=null,track=null,face='environment',alive=true,det=null,hwZoom=null,dz=1,torch=false;
  try{if('BarcodeDetector' in window)det=new BarcodeDetector()}catch(e){}
  const stop=()=>{alive=false;stream&&stream.getTracks().forEach(t=>t.stop())};const close=()=>{stop();m.remove()};
- async function start(){stream&&stream.getTracks().forEach(t=>t.stop());try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:face},width:{ideal:1920},height:{ideal:1080}},audio:false});v.srcObject=stream;await v.play()}
-  catch(e){close();alert('Camera could not be opened ('+(e.name||'error')+'). Allow camera permission for this site, or pick a photo instead.');pickFile(n)}}
- const frame=()=>{const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);return c};
- async function live(){if(!alive)return;if(det&&v.readyState>=2){try{const codes=await det.detect(v);const val=codes.map(c=>c.rawValue.trim()).find(Boolean);if(val){$('cm-t').textContent='✔ Barcode: '+val;const c=frame();c.toBlob(b=>{close();readSerial(n,b,[val])},'image/jpeg',.9);return}}catch(e){}}setTimeout(live,400)}
+ async function start(){stream&&stream.getTracks().forEach(t=>t.stop());
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:face},width:{ideal:3840},height:{ideal:2160}},audio:false});v.srcObject=stream;await v.play()}
+  catch(e){close();alert('Camera could not be opened ('+(e.name||'error')+'). Allow camera permission for this site, or pick a photo instead.');return pickFile(n)}
+  track=stream.getVideoTracks()[0];let cap={};try{cap=track.getCapabilities?track.getCapabilities():{}}catch(e){}
+  try{if((cap.focusMode||[]).includes('continuous'))await track.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
+  hwZoom=cap.zoom&&cap.zoom.max>cap.zoom.min?cap.zoom:null;const z=$('cm-z');
+  if(hwZoom){z.min=hwZoom.min;z.max=Math.min(hwZoom.max,10);z.step=hwZoom.step||0.1;z.value=hwZoom.min}else{z.min=1;z.max=4;z.step=0.1;z.value=1}
+  dz=1;v.style.transform='';$('cm-zv').textContent=(+z.value).toFixed(1)+'×';$('cm-l').hidden=!cap.torch}
+ $('cm-z').oninput=async e=>{const val=+e.target.value;$('cm-zv').textContent=val.toFixed(1)+'×';
+  if(hwZoom){try{await track.applyConstraints({advanced:[{zoom:val}]})}catch(err){}}else{dz=val;v.style.transform=`scale(${dz})`}};
+ $('cm-l').onclick=async()=>{torch=!torch;try{await track.applyConstraints({advanced:[{torch}]})}catch(e){}};
+ $('cm-a').onclick=async ev=>{if(!track)return;const r=$('cm-a').getBoundingClientRect();
+  try{await track.applyConstraints({advanced:[{focusMode:'single-shot',pointsOfInterest:[{x:(ev.clientX-r.left)/r.width,y:(ev.clientY-r.top)/r.height}]}]})}catch(e){}
+  try{await track.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}$('cm-t').textContent='Focusing…';setTimeout(()=>$('cm-t').textContent='Fill the green box with the serial number · tap to focus',900)};
+ /* map the green box (on screen) to camera pixels: object-fit:cover plus digital zoom */
+ function boxCrop(){const r=$('cm-a').getBoundingClientRect(),W=r.width,H=r.height,vw=v.videoWidth,vh=v.videoHeight;const s=Math.max(W/vw,H/vh)*dz;
+  const ox=(W-vw*s)/2,oy=(H-vh*s)/2;const bx=W*.08,by=H*.38,bw=W*.84,bh=H*.24;
+  let sx=(bx-ox)/s,sy=(by-oy)/s,sw=bw/s,sh=bh/s;const px=sw*.04,py=sh*.15;sx=Math.max(0,sx-px);sy=Math.max(0,sy-py);sw=Math.min(vw-sx,sw+2*px);sh=Math.min(vh-sy,sh+2*py);
+  const c=document.createElement('canvas');c.width=Math.round(sw);c.height=Math.round(sh);c.getContext('2d').drawImage(v,sx,sy,sw,sh,0,0,c.width,c.height);return c}
+ async function live(){if(!alive)return;if(det&&v.readyState>=2){try{const codes=await det.detect(v);const val=codes.map(c=>c.rawValue.trim()).find(Boolean);if(val){$('cm-t').textContent='✔ Barcode: '+val;const c=boxCrop();close();readSerial(n,c,null,[val]);return}}catch(e){}}setTimeout(live,350)}
  $('cm-x').onclick=close;$('cm-f').onclick=()=>{close();pickFile(n)};$('cm-sw').onclick=()=>{face=face==='environment'?'user':'environment';start()};
- $('cm-c').onclick=()=>{if(v.readyState<2)return;const c=frame();c.toBlob(b=>{close();readSerial(n,b)},'image/jpeg',.92)};
- await start();live()}
-async function readSerial(n,file,pre){const url=URL.createObjectURL(file);const m=document.createElement('div');
+ $('cm-c').onclick=e=>{e.stopPropagation();if(v.readyState<2)return;const c=boxCrop();close();readSerial(n,c,c)};
+ getWorker().catch(()=>{});await start();live()}
+async function readSerial(n,img,ocrSrc,pre){const url=img.toDataURL?img.toDataURL('image/jpeg',.85):URL.createObjectURL(img);const m=document.createElement('div');
  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
- m.innerHTML=`<div class="card" style="max-width:480px;width:100%;max-height:90vh;overflow:auto"><h3 style="margin-top:0">Serial No – ${esc(SITES[CUR].items[n].desc)}</h3><img src="${url}" style="width:100%;max-height:220px;object-fit:contain;background:#eee"><p id="ocr-s">🔍 Reading the label…</p><div id="ocr-c"></div>
- <p><input id="ocr-v" style="width:100%;padding:8px;font-size:16px;box-sizing:border-box" placeholder="Serial no"></p><p><button class="btn" id="ocr-ok">Use this serial</button> <button class="btn g" id="ocr-x">Cancel</button></p><small>Check the number against the label before saving.</small></div>`;
- document.body.appendChild(m);const $=id=>m.querySelector('#'+id);const close=()=>{m.remove();URL.revokeObjectURL(url)};$('ocr-x').onclick=close;
- $('ocr-ok').onclick=()=>{const v=$('ocr-v').value.trim();if(!v)return;const i=SITES[CUR].items[n];let cur=(i.serial||'').split(/,\s*/).filter(Boolean);
+ m.innerHTML=`<div class="card" style="max-width:520px;width:100%;max-height:92vh;overflow:auto"><h3 style="margin-top:0">Serial No – ${esc(SITES[CUR].items[n].desc)}</h3><img src="${url}" style="width:100%;max-height:200px;object-fit:contain;background:#eee"><p id="ocr-s">🔍 Reading the label…</p><div id="ocr-c"></div>
+ <p><input id="ocr-v" style="width:100%;padding:10px;font-size:18px;font-weight:700;letter-spacing:1px;box-sizing:border-box" placeholder="Serial no"></p><p><button class="btn" id="ocr-ok">✔ Use this serial</button> <button class="btn g" id="ocr-r">📷 Retake</button> <button class="btn g" id="ocr-x">Cancel</button></p><small>Check every character against the label before saving (0/O, 1/I, 5/S, 8/B).</small></div>`;
+ document.body.appendChild(m);const $=id=>m.querySelector('#'+id);const close=()=>m.remove();$('ocr-x').onclick=close;$('ocr-r').onclick=()=>{close();scan(n)};
+ $('ocr-ok').onclick=()=>{const v=$('ocr-v').value.trim().toUpperCase();if(!v)return;const i=SITES[CUR].items[n];let cur=(i.serial||'').split(/,\s*/).filter(Boolean);
   if(!cur.includes(v))cur=cur.length<Math.max(1,i.req)?[...cur,v]:[...cur.slice(0,-1),v];
   i.serial=cur.join(', ');document.getElementById('sn'+n).value=i.serial;save();close()};
- const show=c=>{$('ocr-c').innerHTML=c.length?'<b>Found – tap to choose:</b><br>'+c.map(x=>`<button class="btn g" style="margin:3px">${esc(x)}</button>`).join(''):'';$('ocr-c').querySelectorAll('button').forEach(b=>b.onclick=()=>$('ocr-v').value=b.textContent);if(c[0]&&!$('ocr-v').value)$('ocr-v').value=c[0]};
- let cands=uniq(pre||[]);try{if(!cands.length&&'BarcodeDetector' in window){const codes=await new BarcodeDetector().detect(await createImageBitmap(file));cands=uniq(codes.map(c=>c.rawValue.trim()))}}catch(e){}
- show(cands);try{await loadTess();const r=await Tesseract.recognize(file,'eng');cands=uniq([...cands,...serialCands(r.data.text)]);show(cands);$('ocr-s').textContent=cands.length?'✔ Done – check and confirm':'No serial number found – type it below.'}
+ const show=c=>{$('ocr-c').innerHTML=c.length?'<b>Found – tap to choose:</b><br>'+c.map((x,k)=>`<button class="btn ${k?'g':''}" style="margin:3px">${esc(x)}</button>`).join(''):'';$('ocr-c').querySelectorAll('button').forEach(b=>b.onclick=()=>$('ocr-v').value=b.textContent);if(c[0])$('ocr-v').value=c[0]};
+ let cands=uniq(pre||[]);
+ try{if(!cands.length&&'BarcodeDetector' in window){const codes=await new BarcodeDetector().detect(img);cands=uniq(codes.map(c=>c.rawValue.trim()))}}catch(e){}
+ show(cands);if(!ocrSrc){$('ocr-s').textContent='✔ Barcode read – check and confirm';return}
+ try{const sc=await ocrScores(ocrSrc,(k,t)=>$('ocr-s').textContent=`🔍 Reading the label… (${k}/${t})`);
+  const ocr=Object.keys(sc).sort((a,b)=>sc[b]-sc[a]).slice(0,8);cands=uniq([...cands,...ocr]);show(cands);
+  $('ocr-s').textContent=cands.length?'✔ Done – the most likely number is selected; check and confirm':'No serial number found – zoom in closer, or type it below.'}
  catch(e){$('ocr-s').textContent=(cands.length?'✔ Barcode read. ':'')+'Text reader unavailable – type the serial below.'}}
 load();
 </script></body></html>
