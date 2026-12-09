@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 const BUCKET = 'project-photos';
 const MAX_UPLOAD = 4 * 1024 * 1024; // Vercel request limit is 4.5 MB; photos are resized in the browser first
-const BUILTIN = ['CBG', 'MDU', 'CSTORE', 'CCTV'];
+const BUILTIN = ['CBG', 'MDU', 'CSTORE', 'CCTV', 'AUG'];
 
 const json = (data: any, status = 200) => NextResponse.json(data, { status });
 const str = (v: unknown, max = 200) => String(v == null ? '' : v).trim().slice(0, max);

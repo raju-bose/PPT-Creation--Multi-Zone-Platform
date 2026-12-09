@@ -33,7 +33,7 @@ const PATCHES = [
   // zone bar: title, and a link to the other dashboard
   ['<span class="zb-title">Zones</span>', "<span class=\"zb-title\">'+(window.PRJ_MODE?'PPT Projects':'Zones')+'</span>"],
   ["html+='</span><span class=\"zb-count\" id=\"zb-count\"></span></div>';",
-   "html+='</span><span class=\"zb-count\" id=\"zb-count\"></span>'+(window.PRJ_MODE?'<a class=\"zb-prj\" href=\"/\">← NRO dashboard</a>':'<a class=\"zb-prj\" href=\"/projects\">PPT Projects · CBG · MDU · C-Store · CCTV →</a>')+'</div>';"],
+   "html+='</span><span class=\"zb-count\" id=\"zb-count\"></span>'+(window.PRJ_MODE?'<a class=\"zb-prj\" href=\"/\">← NRO dashboard</a>':'<a class=\"zb-prj\" href=\"/projects\">PPT Projects · CBG · MDU · C-Store · CCTV · Augmentation →</a>')+'</div>';"],
   // a project site's PPT comes from its project template
   ['function pptDialog(siteId){', 'function pptDialog(siteId){ if(prjIs(siteId)) return PRJ.dialog(siteId);'],
   ['async function exportPPT(siteId,opts){', 'async function exportPPT(siteId,opts){ if(prjIs(siteId)) return PRJ.exportPPT(siteId,opts);'],
@@ -73,7 +73,7 @@ const tag = '<script src="/assets/app.js"></script>';
 if (html.split(tag).length - 1 !== 1) stop('The app script tag was not found in platform.html.');
 html = html.split('>PPT Creation Photo Upload<').join('>PPT Projects<')
   .split('Each site gets one subfolder per photo place of the BHF141 PPT template, plus PDF folders for clearance mails and the checklist.')
-  .join('Choose the project (CBG, MDU, C-Store, CCTV Refresh …). The site gets one subfolder for every slide of that project’s template that has pictures.');
-html = html.replace(tag, '<script>window.PRJ_MODE=1</script>' + tag).replace(/<title>[^<]*<\/title>/, '<title>PPT Projects - CBG, MDU, C-Store, CCTV Refresh</title>');
+  .join('Choose the project (CBG, MDU, C-Store, CCTV Refresh, Augmentation …). The site gets one subfolder for every slide of that project’s template that has pictures.');
+html = html.replace(tag, '<script>window.PRJ_MODE=1</script>' + tag).replace(/<title>[^<]*<\/title>/, '<title>PPT Projects - CBG, MDU, C-Store, CCTV Refresh, Augmentation</title>');
 fs.writeFileSync(path.join(pub, 'projects.html'), html);
 log(PATCHES.length + ' changes applied, public/projects.html written');
