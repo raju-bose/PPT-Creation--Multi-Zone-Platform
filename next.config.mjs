@@ -2,7 +2,10 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   async rewrites() {
-    return [{ source: '/projects', destination: '/projects.html' }];
+    return [
+      { source: '/projects', destination: '/projects.html' },
+      { source: '/site-certificate', destination: '/site-certificate/index.html' },
+    ];
   },
 };
 

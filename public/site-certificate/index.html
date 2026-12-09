@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Site Certificate PPT Maker</title>
+<link rel="icon" href="/site-certificate/logo.jpg">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js"></script>
+<style>
+:root{--g:#00a650;--g2:#00b050;--gl:#e8f2ea;--bg:#f2f7f3;--card:#fff;--txt:#17301f;--mut:#5b6f62;--bd:#d3e3d8;--red:#d62828}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--txt);font-size:14px}
+header{background:linear-gradient(110deg,#007a3d,#00b050);color:#fff;padding:12px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+header h1{margin:0;font-size:18px}header small{opacity:.9}
+.hb{display:flex;gap:6px;flex-wrap:wrap}
+.hb button,.hb label{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:8px;padding:7px 11px;font-size:13px;cursor:pointer;font-family:inherit}
+.hb .main{background:#fff;color:#007a3d;font-weight:700}
+main{max-width:1100px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{margin:0 0 10px;font-size:15px;color:#007a3d;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+label.f{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px}
+input,select,textarea{width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;font:inherit;background:#fff;color:var(--txt)}
+textarea{min-height:56px;resize:vertical}
+.btn{background:var(--g);color:#fff;border:0;border-radius:8px;padding:7px 11px;font-weight:600;cursor:pointer;font-size:13px;font-family:inherit}
+.btn.ghost{background:#fff;color:#007a3d;border:1px solid #7cc79a}
+.btn.sm{padding:4px 8px;font-size:12px}
+.btn.del{background:#fff;color:var(--red);border:1px solid #f1b5b5}
+.tpls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.tpl{border:2px solid var(--bd);border-radius:10px;padding:10px;cursor:pointer;background:#fff;text-align:left;font:inherit;color:inherit}
+.tpl b{display:block;color:#007a3d}.tpl span{font-size:12px;color:var(--mut)}
+.tpl.on{border-color:var(--g);background:var(--gl)}
+.sec{border:1px solid var(--bd);border-left:5px solid var(--g);border-radius:10px;padding:10px;margin-bottom:10px;background:#fff}
+.sec .top{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sec .top input{flex:1;min-width:180px;font-weight:700}
+.sec .num{font-weight:700;color:#007a3d;min-width:22px}
+.tbl{overflow:auto;margin-top:8px}
+.tbl table{border-collapse:collapse;width:100%;font-size:13px}
+.tbl th{background:var(--g2);color:#fff;padding:4px;font-weight:600}
+.tbl th input{background:transparent;color:#fff;border:0;font-weight:700;text-align:center;padding:2px;min-width:70px}
+.tbl td{border:1px solid var(--bd);padding:0}
+.tbl td input{border:0;border-radius:0;padding:6px;min-width:70px}
+.tbl td.x{width:28px;text-align:center;border:0}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
+.ph{border:1px solid var(--bd);border-radius:8px;overflow:hidden;background:#fafcfb;position:relative}
+.ph img{width:100%;height:110px;object-fit:cover;display:block}
+.ph input{border:0;border-top:1px solid var(--bd);border-radius:0;font-size:12px;padding:5px}
+.ph .rm{position:absolute;top:4px;right:4px;background:rgba(255,255,255,.9);border:0;border-radius:50%;width:24px;height:24px;cursor:pointer;color:var(--red);font-weight:700}
+.ph .mv{position:absolute;top:4px;left:4px;display:flex;gap:2px}
+.ph .mv button{background:rgba(255,255,255,.9);border:0;border-radius:4px;cursor:pointer;font-size:11px;padding:2px 5px}
+.drop{border:2px dashed #9fd3b3;border-radius:8px;padding:10px;text-align:center;color:var(--mut);cursor:pointer;margin-top:8px;font-size:13px}
+.drop.hov{background:var(--gl)}
+.opts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:6px}
+.opts select{width:auto;padding:4px}
+.note{font-size:12px;color:var(--mut)}
+#busy{position:fixed;inset:0;background:rgba(255,255,255,.75);display:none;align-items:center;justify-content:center;z-index:30;font-weight:700;color:#007a3d;font-size:16px}
+.coverph{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.coverph img{height:70px;border-radius:6px;border:1px solid var(--bd)}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#17301f;color:#fff;padding:10px 16px;border-radius:10px;z-index:40;font-size:13px;display:none}
+@media(max-width:600px){header h1{font-size:15px}main{padding:10px}}
+</style></head>
+<body>
+<header>
+  <div><h1>📑 Site Certificate PPT Maker</h1><small>Aditya Infonet · Jio-bp certification documents</small></div>
+  <div class="hb">
+    <button onclick="newDoc()">＋ New</button>
+    <button onclick="saveFile()">💾 Save project</button>
+    <label>📂 Open project<input type="file" accept=".json" hidden onchange="openFile(this)"></label>
+    <button class="main" onclick="makePpt()">⬇ Generate PPT</button>
+  </div>
+</header>
+<main>
+  <div class="card"><h2>1. Choose template</h2><div class="tpls" id="tpls"></div>
+    <p class="note" style="margin:8px 0 0">Picking a template loads its sections. You can rename, add, remove or reorder sections below. Your work is saved automatically in this browser.</p></div>
+
+  <div class="card"><h2>2. Site details (cover page)</h2>
+    <div class="grid">
+      <div><label class="f">RO Code</label><input data-k="roCode" placeholder="UEC061"></div>
+      <div><label class="f">RO / Site Name</label><input data-k="roName" placeholder="BANI MOD"></div>
+      <div style="grid-column:1/-1"><label class="f">Project title (header of every page)</label><input data-k="project" placeholder="PROJECT : C-STORE _UEC061_BANI MOD"></div>
+      <div style="grid-column:1/-1"><label class="f">Cover subtitle (optional)</label><input data-k="subtitle" placeholder="CAI Works - Installation & Certification Document"></div>
+      <div style="grid-column:1/-1"><label class="f">Site address</label><textarea data-k="address" placeholder="PO NO / RO code, village, taluka, district, state, PIN"></textarea></div>
+    </div>
+    <div class="coverph" style="margin-top:10px"><img id="covImg" alt="Cover photo"><div><label class="f">Cover photo</label>
+      <label class="btn ghost sm" style="display:inline-block">Change photo<input type="file" accept="image/*" hidden onchange="setCover(this)"></label>
+      <button class="btn ghost sm" onclick="S.cover=null;sync();save()">Remove</button><div class="note">Site / RO photo shown on the front page.</div></div></div>
+  </div>
+
+  <div class="card"><h2>3. Document owner &amp; change history</h2>
+    <div class="grid">
+      <div><label class="f">Document owner</label><input data-k="owner"></div>
+      <div><label class="f">Document author</label><input data-k="author"></div>
+      <div><label class="f">Version number</label><input data-k="version"></div>
+      <div><label class="f">Release date</label><input data-k="release" placeholder="12-02-2026"></div>
+      <div><label class="f">Details of changes</label><input data-k="change"></div>
+      <div><label class="f">Created / updated by</label><input data-k="createdBy"></div>
+      <div><label class="f">Approved by (RBML)</label><input data-k="approvedBy"></div>
+    </div>
+  </div>
+
+  <div class="card"><h2>4. Sections <span class="note" style="font-weight:400">— each becomes one or more slides, the Table of Contents and page numbers are made automatically</span></h2>
+    <div id="secs"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn ghost" onclick="addSec('photos')">＋ Photo section</button>
+      <button class="btn ghost" onclick="addSec('table')">＋ Table section</button>
+      <button class="btn ghost" onclick="addSec('exec')">＋ Site execution table</button>
+    </div>
+  </div>
+  <div class="card"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" data-k="closing" style="width:auto"> Add closing slide “Together We Will!”</label></div>
+  <div style="text-align:center;margin:16px 0 30px"><button class="btn" style="font-size:16px;padding:12px 26px" onclick="makePpt()">⬇ Generate PPT</button></div>
+</main>
+<div id="busy">Working…</div><div class="toast" id="toast"></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const P = (t, n) => ({ id: uid(), type: 'photos', title: t, per: n || 2, photos: [], caps: [] });
+const T = (t, cols, rows, withPhotos) => ({ id: uid(), type: 'table', title: t, cols, rows: rows || [cols.map(() => '')], photos: [], per: 2, withPhotos: !!withPhotos });
+const X = t => ({ id: uid(), type: 'exec', title: t || 'SITE EXECUTION DETAILS', rows: [['Start Date:', '', ''], ['End Date:', '', ''], ['Site Execution Visits:', '1', ''], ['Execution Overtime Man days:', '0', ''], ['Total Man Days:', '1', ''], ['Grand Total', '1', '']] });
+const CAPS = n => Array.from({ length: n }, (_, i) => 'CCTV ' + (i + 1));
+const TPL = {
+  cstore: { name: 'C-Store', desc: 'NVR, CCTV, POS, Digital display, WAP', title: 'PROJECT : C-STORE _{code}_{name}', sub: '', make: () => [
+    T('LIST OF EQUIPMENT', ['ITEM DESCRIPTION', 'MAKE', 'MODEL NO.', 'UOM', 'QTY.'], [['32 Ch. NVR', 'CP Plus', 'CP-UNR-4K5324-V3', 'NOS', '1'], ['DOME CAMERA', 'CP Plus', '', 'NOS', ''], ['HDD (6TB)', 'SEAGATE', '', 'NOS', '1'], ['DESKTOP POS', 'POSIFLEX', 'PS-621X', 'NOS', '1'], ['THERMAL PRINTER', 'POSIFLEX', 'TH200i', 'NOS', '1'], ['BARCODE SCANNER', 'POSIFLEX', 'LS-3002', 'NOS', '1'], ['CASH DRAWER', 'RUGTEK', 'CR410B', 'NOS', '1'], ['WIRELESS ACCESS POINT', 'CISCO', 'MR36-HW', 'NOS', '1']]),
+    P('IT NETWORK RACK', 1), T('NVR WITH HDD', ['Name of Device', 'Serial No', 'Model No', 'IP Address'], [['NVR', '', '', ''], ['HDD', '', '', '-']], true),
+    P('CCTV SYSTEM - CCTV INSTALLATION PIC', 2), P('CCTV VIEWS', 2),
+    T('CCTV DETAILS', ['ITEM DESCRIPTION', 'MAKE', 'IP ADDRESS', 'MODEL NO.', 'SERIAL NO.'], [['Dome-CCTV-1', 'CP Plus', '', '', ''], ['Dome-CCTV-2', 'CP Plus', '', '', ''], ['Dome-CCTV-3', 'CP Plus', '', '', ''], ['FX-CCTV-4', 'CP Plus', '', '', '']]),
+    P('DESKTOP POS', 1), P('R POS', 1), P('DIGITAL DISPLAY 1', 1), P('DIGITAL DISPLAY 2', 1), P('WIRELESS ACCESS POINT', 1),
+    P('IP SCHEMA', 1), P('CCTV IP SCHEME', 1), P('R POS BILL', 1),
+    T('LOGIN CREDENTIALS', ['DEVICE', 'IP ADDRESS', 'USER ID', 'PASSWORD'], [['NVR', '', '', ''], ['POS', '', '', '']]),
+    P('CCTV CLEARANCE', 1), X(), P('FIELD VISIT REPORT', 1)] },
+  cbg: { name: 'CBG Addition', desc: 'CBG EPS, CCTV, DU, NVR, SCADA, WAP & POS', title: 'PROJECT : CBG ADDITION AT {code}_{name}', sub: 'CAI Works - Installation & Certification CBG Document at {code}_{name}', make: () => [
+    T('LIST OF EQUIPMENT', ['SHORT NAME', 'DESCRIPTION'], [['EPS', 'Electronic Price Sign'], ['NVR', 'Network Video Recorder'], ['CCTV', 'Closed-Circuit Television'], ['DU', 'Dispenser Unit'], ['WAP & POS', 'Wireless Access Point & Point of Sale']]),
+    P('ONLINE STATUS FROM FCC', 1), T('WAP & POS CONNECTION', ['RO CODE', 'RO NAME', 'WAP IP', 'WAP SR. NO.', 'POS IP', 'POS SR. NO.'], [['', '', '', '', '', '']], true),
+    T('INSTALLATION OF CBG EPS', ['Name of Device', 'Make', 'Model No.', 'Serial No.'], [['EPS', '', '', '']], true),
+    P('INSTALLATION OF CCTV CAMERAS & CABLING IMAGES', 2), P('CCTV VIEW ON BOSS PC', 1), P('CBG DU CONNECTIONS', 2),
+    T('NVR AND HDD PRODUCT DETAILS', ['Name of Device', 'Make', 'Model No.', 'Serial No.'], [['NVR', '', '', ''], ['HDD', '', '', '']], true),
+    P('SCADA WORK - EM WORK & PLC CONNECTION', 2),
+    T('CCTV DETAILS AND IP SCHEMA', ['CCTV', 'LOCATION', 'MAKE / MODEL', 'SERIAL NO.', 'IP ADDRESS'], [['CCTV 1', '', '', '', ''], ['CCTV 2', '', '', '', '']]),
+    T('TOTAL CABLING LAYING AND FINAL PRODUCT INSTALLATION DETAILS', ['ITEM', 'UOM', 'QTY'], [['CAT6 Cable', 'Mtr', ''], ['Power Cable', 'Mtr', ''], ['CCTV Camera', 'Nos', '']]),
+    P('AUTOMATION, CCTV, EPS, SCADA & WAP & POS CLEARANCE', 1), X('PROJECT EXECUTION DATES & RESOURCES DETAILS'),
+    P('FIELD VISIT REPORT, CHECKLIST & MATERIAL RECONCILIATION SHEET', 1)] },
+  auto: { name: 'IT & Automation', desc: 'DU commissioning, MS tank, device status', title: 'PROJECT: AUGMENTATION / IT & AUTOMATION', sub: 'CAI WORK - Commissioning of DU and End to End Support for all IT Network equipment @{code}_{name}', make: () => [
+    P('DU PHOTO', 1), P('MS TANK', 1), P('MS FLOAT', 1), P('TANK STATUS PHOTO', 1), P('DEVICE STATUS', 1), P('VALIDATION MAIL / CLEARANCE', 1),
+    X('PROJECT EXECUTION DATES & RESOURCES DETAILS'), P('FIELD VISIT REPORTS & CHECKLIST', 1)] },
+  cctv: { name: 'CCTV Refresh', desc: 'CCTV install pics, BOS PC view, CCTV details', title: 'CCTV REFRESH WORK - {code} {name} RO', sub: 'CCTV Refresh work - Installation & Certification Document {code} {name} RO', make: () => {
+    const s = P('CCTV SYSTEM - CCTV INSTALLATION PIC', 4); return [
+    T('LIST OF EQUIPMENT', ['ITEM DESCRIPTION', 'MAKE', 'MODEL NO.', 'UOM', 'QTY.'], [['DOME CAMERA', 'Dahua', '', 'Nos.', '1'], ['BULLET CAMERA', 'Dahua', '', 'Nos.', '1']]),
+    s, P('CCTV VIEWS', 1), P('BOS PC VIEW (NVR with HDD, IT Rack, Jack Panel, Switch, RO User ID, CCTV configuration)', 1),
+    T('CCTV DETAILS', ['ITEM DESCRIPTION', 'MODEL NO.', 'SERIAL NO.', 'IP ADDRESS'], [['DOME CAMERA', '', '', ''], ['BULLET CAMERA', '', '', ''], ['NVR', '', '', ''], ['HDD', 'SEAGATE', '', 'NA']]),
+    P('REPORT AND CHECKLIST', 1), X()]; } }
+};
+const DEF = { tpl: 'cstore', roCode: '', roName: '', project: '', subtitle: '', address: '', owner: 'Aditya Infonet', author: 'Mr. Chetan Bane', version: '0.0', release: '', change: 'Create', createdBy: '', approvedBy: '', closing: true, cover: null, secs: [] };
+let S = null;
+
+/* ---------- storage (IndexedDB, photos included) ---------- */
+const DB = { db: null, async open() { if (this.db) return this.db; return this.db = await new Promise((ok, no) => { const r = indexedDB.open('scppt', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
+  async get(k) { const d = await this.open(); return new Promise(ok => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }); },
+  async set(k, v) { const d = await this.open(); return new Promise(ok => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = ok; }); } };
+let tmr; function save() { clearTimeout(tmr); tmr = setTimeout(() => DB.set('doc', JSON.parse(JSON.stringify(S))).catch(() => {}), 400); }
+function toast(t) { $('toast').textContent = t; $('toast').style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').style.display = 'none', 2600); }
+
+/* ---------- template + fields ---------- */
+function fillTitle(s) { return s.replace('{code}', S.roCode || 'RO CODE').replace('{name}', (S.roName || 'SITE NAME').toUpperCase()); }
+function pickTpl(k, ask) {
+  if (ask && S.secs.some(s => (s.photos || []).length) && !confirm('Load the "' + TPL[k].name + '" template? Current sections and their photos will be replaced (site details are kept).')) return;
+  S.tpl = k; S.secs = TPL[k].make(); S.project = ''; S.subtitle = ''; renderAll(); save();
+}
+function renderTpls() { $('tpls').innerHTML = Object.entries(TPL).map(([k, t]) => `<button class="tpl${S.tpl === k ? ' on' : ''}" onclick="pickTpl('${k}',true)"><b>${t.name}</b><span>${t.desc}</span></button>`).join(''); }
+function sync() {
+  document.querySelectorAll('[data-k]').forEach(el => { const k = el.dataset.k; if (el.type === 'checkbox') el.checked = !!S[k]; else el.value = S[k] || ''; });
+  $('project').placeholder = fillTitle(TPL[S.tpl].title);
+  $('subtitle').placeholder = fillTitle(TPL[S.tpl].sub || '') || 'optional';
+  $('covImg').src = S.cover ? S.cover.d : 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="70"><rect width="120" height="70" fill="#e8f2ea"/><text x="60" y="40" font-size="11" text-anchor="middle" fill="#5b6f62">No photo</text></svg>');
+}
+document.querySelectorAll('[data-k]').forEach(el => { el.id = el.id || el.dataset.k; el.addEventListener('input', () => { S[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; if (/roCode|roName/.test(el.dataset.k)) sync(); save(); }); });
+
+/* ---------- sections UI ---------- */
+function renderSecs() {
+  $('secs').innerHTML = S.secs.map((s, i) => {
+    let h = `<div class="sec" data-i="${i}"><div class="top"><span class="num">${i + 1}.</span><input value="${esc(s.title)}" oninput="S.secs[${i}].title=this.value;save()" aria-label="Section title">
+      <button class="btn ghost sm" onclick="mvSec(${i},-1)" title="Move up">▲</button><button class="btn ghost sm" onclick="mvSec(${i},1)" title="Move down">▼</button><button class="btn del sm" onclick="delSec(${i})">✕ Remove</button></div>`;
+    if (s.type === 'table' || s.type === 'exec') {
+      const cols = s.type === 'exec' ? null : s.cols;
+      h += '<div class="tbl"><table><thead><tr>' + (cols ? cols.map((c, j) => `<th><input value="${esc(c)}" oninput="S.secs[${i}].cols[${j}]=this.value;save()" aria-label="Column name"></th>`).join('') + `<th style="width:60px"><button class="btn sm" style="background:#fff;color:#007a3d" onclick="addCol(${i})" title="Add column">＋col</button></th>`
+        : `<th>${esc(fillTitle('{code}_{name}'))} Site Execution Man days</th><th>1st Visit</th><th>Resources Name</th><th></th>`) + '</tr></thead><tbody>' +
+        s.rows.map((r, ri) => '<tr>' + r.map((v, ci) => `<td><input value="${esc(v)}" oninput="S.secs[${i}].rows[${ri}][${ci}]=this.value;save()"></td>`).join('') + `<td class="x"><button class="btn del sm" onclick="delRow(${i},${ri})" title="Delete row">✕</button></td></tr>`).join('') +
+        `</tbody></table></div><div class="opts"><button class="btn ghost sm" onclick="addRow(${i})">＋ Row</button>${cols ? `<button class="btn ghost sm" onclick="delCol(${i})">− Last column</button>
+        <label><input type="checkbox" style="width:auto" ${s.withPhotos ? 'checked' : ''} onchange="S.secs[${i}].withPhotos=this.checked;renderSecs();save()"> Add photos below table</label>` : ''}</div>`;
+    }
+    if (s.type === 'photos' || (s.type === 'table' && s.withPhotos)) {
+      h += `<div class="opts">Photos per slide <select onchange="S.secs[${i}].per=+this.value;save()">${[1, 2, 4, 6].map(n => `<option ${s.per === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <span>${s.photos.length} photo(s)</span>${s.photos.length > 1 ? `<button class="btn ghost sm" onclick="autoCap(${i})">Auto-name CCTV 1, 2…</button>` : ''}</div>
+        <div class="photos">` + s.photos.map((p, pi) => `<div class="ph"><img src="${p.d}" alt="${esc(p.c || 'photo')}"><button class="rm" onclick="delPh(${i},${pi})" title="Remove photo">×</button>
+        <div class="mv"><button onclick="mvPh(${i},${pi},-1)" title="Move left">◀</button><button onclick="mvPh(${i},${pi},1)" title="Move right">▶</button></div>
+        <input value="${esc(p.c || '')}" placeholder="Caption (e.g. DOME CCTV-1)" oninput="S.secs[${i}].photos[${pi}].c=this.value;save()"></div>`).join('') +
+        `</div><label class="drop" data-drop="${i}">📷 Click or drop photos here<input type="file" accept="image/*" multiple hidden onchange="addPh(${i},this.files);this.value=''"></label>`;
+    }
+    return h + '</div>';
+  }).join('');
+  document.querySelectorAll('[data-drop]').forEach(d => { const i = +d.dataset.drop;
+    d.ondragover = e => { e.preventDefault(); d.classList.add('hov'); }; d.ondragleave = () => d.classList.remove('hov');
+    d.ondrop = e => { e.preventDefault(); d.classList.remove('hov'); addPh(i, e.dataTransfer.files); }; });
+}
+function renderAll() { renderTpls(); sync(); renderSecs(); }
+function addSec(t) { S.secs.push(t === 'photos' ? P('NEW SECTION', 2) : t === 'exec' ? X() : T('NEW TABLE', ['COLUMN 1', 'COLUMN 2', 'COLUMN 3'])); renderSecs(); save(); setTimeout(() => document.querySelector('.sec:last-child input').focus(), 50); }
+function delSec(i) { if (S.secs[i].photos?.length && !confirm('Remove "' + S.secs[i].title + '" and its photos?')) return; S.secs.splice(i, 1); renderSecs(); save(); }
+function mvSec(i, d) { const j = i + d; if (j < 0 || j >= S.secs.length) return; [S.secs[i], S.secs[j]] = [S.secs[j], S.secs[i]]; renderSecs(); save(); }
+function addRow(i) { const s = S.secs[i]; s.rows.push(Array((s.cols || [0, 0, 0]).length).fill('')); renderSecs(); save(); }
+function delRow(i, r) { S.secs[i].rows.splice(r, 1); renderSecs(); save(); }
+function addCol(i) { const s = S.secs[i]; s.cols.push('NEW'); s.rows.forEach(r => r.push('')); renderSecs(); save(); }
+function delCol(i) { const s = S.secs[i]; if (s.cols.length < 2) return; s.cols.pop(); s.rows.forEach(r => r.pop()); renderSecs(); save(); }
+function delPh(i, p) { S.secs[i].photos.splice(p, 1); renderSecs(); save(); }
+function mvPh(i, p, d) { const a = S.secs[i].photos, j = p + d; if (j < 0 || j >= a.length) return; [a[p], a[j]] = [a[j], a[p]]; renderSecs(); save(); }
+function autoCap(i) { S.secs[i].photos.forEach((p, k) => p.c = 'CCTV ' + (k + 1)); renderSecs(); save(); }
+function shrink(file, max = 1400) {
+  return new Promise(ok => { const fr = new FileReader(); fr.onload = () => { const im = new Image(); im.onload = () => {
+      const k = Math.min(1, max / Math.max(im.width, im.height)), w = Math.round(im.width * k), h = Math.round(im.height * k);
+      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h);
+      ok({ d: c.toDataURL('image/jpeg', .82), w, h }); }; im.onerror = () => ok(null); im.src = fr.result; }; fr.readAsDataURL(file); });
+}
+async function addPh(i, files) {
+  files = [...files];
+  $('busy').textContent = 'Adding photos…'; $('busy').style.display = 'flex';
+  for (const f of files) { if (!/^image\//.test(f.type)) continue; const p = await shrink(f); if (p) { p.c = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').toUpperCase(); S.secs[i].photos.push(p); } }
+  $('busy').style.display = 'none'; renderSecs(); save();
+}
+async function setCover(inp) { if (!inp.files[0]) return; S.cover = await shrink(inp.files[0], 1600); inp.value = ''; sync(); save(); }
+function newDoc() { if (!confirm('Start a new document? Unsaved work in this browser will be cleared (use 💾 Save project first if needed).')) return; S = JSON.parse(JSON.stringify(DEF)); S.secs = TPL[S.tpl].make(); renderAll(); save(); }
+function fname(ext) { return ((S.roCode || 'SITE') + '_' + (S.roName || TPL[S.tpl].name)).replace(/[^\w-]+/g, '_') + '_' + TPL[S.tpl].name.replace(/\W+/g, '_') + ext; }
+function saveFile() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = fname('.json'); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+function openFile(inp) { const f = inp.files[0]; if (!f) return; const fr = new FileReader(); fr.onload = () => { try { const d = JSON.parse(fr.result); if (!d.secs) throw 0; S = { ...DEF, ...d }; renderAll(); save(); toast('Project opened.'); } catch (e) { alert('This is not a saved project file.'); } }; fr.readAsText(f); inp.value = ''; }
+
+/* ---------- PPT ---------- */
+const PW = 8.5, PH = 11, G = '00B050', GD = '00A04A', L1 = 'C9E4D2', L2 = 'E8F2EA', FONT = 'Calibri';
+const asset = {}; async function loadAsset(n) { if (asset[n]) return asset[n]; const b = await (await fetch(n)).blob(); return asset[n] = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); }
+function waveImg() { const c = document.createElement('canvas'); c.width = 1700; c.height = 320; const x = c.getContext('2d');
+  let g = x.createLinearGradient(0, 0, 1700, 0); g.addColorStop(0, '#0BA84A'); g.addColorStop(1, '#3CF58F'); x.fillStyle = g; x.fillRect(0, 0, 1700, 140);
+  x.fillStyle = '#00A94F'; x.beginPath(); x.moveTo(0, 90); x.bezierCurveTo(500, 200, 900, 40, 1700, 120); x.lineTo(1700, 150); x.bezierCurveTo(1100, 150, 700, 300, 300, 300); x.bezierCurveTo(150, 300, 50, 290, 0, 280); x.closePath(); x.fill();
+  g = x.createLinearGradient(900, 0, 1700, 0); g.addColorStop(0, '#9CC25A'); g.addColorStop(1, '#7A9A3C'); x.fillStyle = g;
+  x.beginPath(); x.moveTo(850, 230); x.bezierCurveTo(1100, 160, 1400, 150, 1700, 150); x.lineTo(1700, 230); x.bezierCurveTo(1500, 290, 1200, 300, 850, 230); x.closePath(); x.fill();
+  return c.toDataURL('image/png'); }
+function chunk(a, n) { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o.length ? o : [[]]; }
+function fit(p, x, y, w, h) { const k = Math.min(w / p.w, h / p.h); const W = p.w * k, H = p.h * k; return { x: x + (w - W) / 2, y: y + (h - H) / 2, w: W, h: H }; }
+const ROWS_PER = 16;
+function plan() { // returns list of {sec, idx, part, kind, rows?, photos?}
+  const out = [];
+  S.secs.forEach((s, i) => {
+    if (s.type === 'exec') { out.push({ s, i, kind: 'exec' }); return; }
+    if (s.type === 'table') {
+      const rc = chunk(s.rows, ROWS_PER); const ph = s.withPhotos ? s.photos : [];
+      rc.forEach((r, k) => out.push({ s, i, kind: 'table', rows: r, off: k * ROWS_PER, part: rc.length > 1 ? k + 1 : 0, photos: k === rc.length - 1 && ph.length && r.length <= 6 ? ph.slice(0, Math.min(2, s.per)) : [] }));
+      const used = out[out.length - 1].photos.length, rest = ph.slice(used);
+      if (rest.length) chunk(rest, s.per).forEach((c, k) => out.push({ s, i, kind: 'photos', photos: c, part: k + 2 }));
+      return;
+    }
+    const c = chunk(s.photos, s.per); c.forEach((p, k) => out.push({ s, i, kind: 'photos', photos: p, part: c.length > 1 ? k + 1 : 0 }));
+  });
+  return out;
+}
+function header(sl, pg, logo) {
+  sl.addText(S.project || fillTitle(TPL[S.tpl].title), { x: .45, y: .3, w: 5.4, h: .45, fontFace: FONT, fontSize: 11, bold: true, color: G, valign: 'middle', fit: 'shrink' });
+  sl.addImage({ data: logo, x: 6.1, y: .2, w: 1.95, h: .64 });
+  sl.addShape('line', { x: .45, y: .88, w: 7.6, h: 0, line: { color: '999999', width: 1 } });
+  sl.addText('PAGE NO. ' + pg, { x: 5.6, y: 10.35, w: 2.45, h: .3, fontFace: FONT, fontSize: 10, color: '8C8C8C', align: 'right' });
+}
+function heading(sl, t, y) { sl.addText(t, { x: .45, y: y || .98, w: 7.6, h: .5, fontFace: FONT, fontSize: 18, color: '262626', valign: 'middle', fit: 'shrink' }); }
+const hdrCell = t => ({ text: String(t), options: { bold: true, color: 'FFFFFF', fill: { color: G }, align: 'center', valign: 'middle' } });
+const bodyRows = (rows, first) => rows.map((r, k) => r.map((v, j) => ({ text: String(v ?? ''), options: { fill: { color: k % 2 ? L2 : L1 }, align: j === 0 && first ? 'left' : 'center', valign: 'middle', bold: true } })));
+async function makePpt() {
+  if (!window.PptxGenJS) return alert('PPT library not loaded – check internet and reload.');
+  $('busy').textContent = 'Generating PPT…'; $('busy').style.display = 'flex';
+  try {
+    const logo = await loadAsset("/site-certificate/logo.jpg"), logoC = logo, wave = waveImg();
+    const pptx = new PptxGenJS(); pptx.defineLayout({ name: 'LETTER_P', width: PW, height: PH }); pptx.layout = 'LETTER_P';
+    pptx.author = 'Aditya Infonet'; pptx.company = 'Aditya Infonet'; pptx.title = S.project || fillTitle(TPL[S.tpl].title);
+    const pl = plan(), first = {}; pl.forEach((p, k) => { if (!(p.i in first)) first[p.i] = k + 4; });
+    const last = {}; pl.forEach((p, k) => last[p.i] = k + 4);
+    const proj = S.project || fillTitle(TPL[S.tpl].title);
+    // cover
+    let sl = pptx.addSlide(); sl.background = { color: 'FFFFFF' };
+    sl.addImage({ data: wave, x: 0, y: 0, w: PW, h: 1.6 });
+    sl.addImage({ data: logoC, x: 2.55, y: 1.75, w: 3.4, h: 1.15 });
+    sl.addText(proj, { x: .5, y: 3.0, w: 7.5, h: .5, fontFace: FONT, fontSize: 18, bold: true, color: G, align: 'center', fit: 'shrink' });
+    const sub = S.subtitle || fillTitle(TPL[S.tpl].sub || '');
+    let y = 3.5; if (sub) { sl.addText(sub, { x: .5, y, w: 7.5, h: .45, fontFace: FONT, fontSize: 13, bold: true, color: '1F3864', align: 'center', fit: 'shrink' }); y += .5; }
+    if (S.address) { sl.addText([{ text: 'ADDRESS', options: { bold: true, breakLine: true } }, { text: S.address, options: { bold: true } }], { x: .9, y, w: 6.7, h: .95, fontFace: FONT, fontSize: 11, align: 'center', valign: 'middle', color: '000000', line: { color: G, width: 1.2 }, fit: 'shrink' }); y += 1.05; }
+    if (S.cover) { const f = fit(S.cover, .6, y + .05, 7.3, 8.75 - y - .1); sl.addImage({ data: S.cover.d, ...f }); }
+    sl.addText([{ text: 'PROJECT EXECUTED BY: M/S. ADITYA INFONET', options: { bold: true, fontSize: 13, color: '1F3864', breakLine: true } },
+      { text: 'Asheervad Building, office No. 3, Ground Floor, near Sion Fort,', options: { fontSize: 11, color: '1F3864', breakLine: true } },
+      { text: 'Opp. VVF (Dalda) Company, Sion East, Mumbai - 400022', options: { fontSize: 11, color: '1F3864' } }], { x: .5, y: 8.8, w: 7.5, h: .9, fontFace: 'Arial', align: 'center' });
+    sl.addImage({ data: wave, x: 0, y: 9.85, w: PW, h: 1.15, flipV: true });
+    // document owner
+    sl = pptx.addSlide(); header(sl, 2, logo);
+    sl.addText('Document Owner', { x: .45, y: 1.2, w: 5, h: .35, fontFace: 'Arial', fontSize: 12, bold: true });
+    sl.addTable([['Document Owner', S.owner], ['Document Author', S.author], ['Version Number', S.version], ['Release Date', S.release]].map((r, k) => [{ text: r[0], options: { bold: true, color: 'FFFFFF', fill: { color: GD } } }, { text: r[1] || '', options: { bold: true, fill: { color: k % 2 ? L2 : L1 } } }]),
+      { x: .5, y: 1.65, w: 7.5, colW: [2.3, 5.2], rowH: .4, fontFace: FONT, fontSize: 11, border: { type: 'solid', color: '000000', pt: 1 }, valign: 'middle' });
+    sl.addText('Document Change History', { x: .45, y: 3.55, w: 5, h: .35, fontFace: 'Arial', fontSize: 12, bold: true });
+    sl.addTable([['Version', 'Date', 'Details of changes', 'Created / Updated by', 'Approved by (RBML)'].map(hdrCell),
+      [S.version, S.release, S.change, S.createdBy, S.approvedBy].map(v => ({ text: v || '', options: { bold: true, align: 'center', fill: { color: 'D6DCE4' } } }))],
+      { x: .5, y: 4.0, w: 7.5, colW: [1.3, 1.3, 1.4, 1.75, 1.75], rowH: [.6, .45], fontFace: FONT, fontSize: 11, border: { type: 'solid', color: '000000', pt: 1 }, valign: 'middle' });
+    // TOC
+    sl = pptx.addSlide(); header(sl, 3, logo); heading(sl, 'Table of Contents');
+    const pn = n => String(n).padStart(2, '0');
+    const toc = [['', 'DOCUMENT OWNER', '02'], ['', 'TABLE OF CONTENTS', '03'], ...S.secs.map((s, i) => [(i + 1) + '.', s.title.toUpperCase(), first[i] == null ? '' : first[i] === last[i] ? pn(first[i]) : pn(first[i]) + '-' + pn(last[i])])];
+    const th = Math.min(.36, 8.6 / (toc.length + 1));
+    sl.addTable([['SR.NO', 'DETAILS', 'PAGE NO'].map(hdrCell), ...toc.map((r, k) => r.map((v, j) => ({ text: v, options: { bold: true, align: j === 1 ? 'left' : 'center', fill: { color: k % 2 ? L2 : L1 } } })))],
+      { x: .9, y: 1.6, w: 6.7, colW: [.95, 4.25, 1.5], rowH: th, fontFace: FONT, fontSize: th < .3 ? 9 : 11, border: { type: 'solid', color: '000000', pt: 1 }, valign: 'middle' });
+    // sections
+    pl.forEach((p, k) => {
+      const pg = k + 4; sl = pptx.addSlide(); header(sl, pg, logo);
+      const t = (p.i + 1) + '. ' + p.s.title + (p.part > 1 ? ' (contd.)' : '');
+      heading(sl, t);
+      let top = 1.6;
+      if (p.kind === 'exec') {
+        const r = p.s.rows; sl.addTable([[{ text: (S.roCode || '') + (S.roName ? '_' + S.roName.toUpperCase() : '') + '\nSite Execution Man days', options: { bold: true, color: 'FFFFFF', fill: { color: G }, align: 'center' } }, hdrCell('1st Visit'), hdrCell('Resources Name')],
+          ...r.map((x, j) => x.map((v, c) => ({ text: v || '', options: { bold: true, fontSize: c === 0 ? 13 : 12, align: 'center', fill: { color: j % 2 ? L2 : L1 } } })))],
+          { x: .55, y: 2.2, w: 7.4, colW: [3.1, 1.8, 2.5], rowH: .45, fontFace: FONT, fontSize: 12, border: { type: 'solid', color: '000000', pt: 1 }, valign: 'middle' });
+        return;
+      }
+      if (p.kind === 'table') {
+        const cols = ['SR NO.', ...p.s.cols], n = cols.length, wts = cols.map((c, j) => j === 0 ? .7 : 1.4), tw = wts.reduce((a, b) => a + b, 0), W = 7.6;
+        const rows = p.rows.map((r, j) => [String(p.off + j + 1) + '.', ...r]);
+        const rh = .42, h = (rows.length + 1) * rh;
+        sl.addTable([cols.map(hdrCell), ...bodyRows(rows)], { x: .45, y: top, w: W, colW: wts.map(v => v * W / tw), rowH: rh, fontFace: FONT, fontSize: n > 6 ? 9 : 10.5, border: { type: 'solid', color: '000000', pt: 1 }, valign: 'middle' });
+        top += h + .35;
+      }
+      const ph = p.photos || []; if (!ph.length) return;
+      const area = { x: .7, y: top, w: 7.1, h: 10.2 - top };
+      const n = ph.length, cols = n <= 2 && (p.kind === 'table' || p.s.per <= 2) ? 1 : 2, rowsN = Math.ceil(n / cols), cw = area.w / cols, chh = area.h / rowsN;
+      ph.forEach((im, j) => {
+        const cx = area.x + (j % cols) * cw, cy = area.y + Math.floor(j / cols) * chh;
+        if (im.c) sl.addText(im.c, { x: cx, y: cy, w: cw, h: .32, fontFace: FONT, fontSize: 11, bold: true, color: 'FF0000', align: 'center', fit: 'shrink' });
+        const fr = fit(im, cx + .12, cy + (im.c ? .36 : .05), cw - .24, chh - (im.c ? .5 : .2));
+        sl.addImage({ data: im.d, ...fr }); sl.addShape('rect', { ...fr, fill: { type: 'none' }, line: { color: '404040', width: .75 } });
+      });
+    });
+    if (S.closing) { sl = pptx.addSlide(); sl.addImage({ data: wave, x: 0, y: 0, w: PW, h: 1.6 }); sl.addImage({ data: logoC, x: 2.55, y: 3.2, w: 3.4, h: 1.15 });
+      sl.addText('Together We Will!', { x: .5, y: 4.8, w: 7.5, h: .9, fontFace: FONT, fontSize: 36, bold: true, italic: true, color: G, align: 'center' });
+      sl.addImage({ data: wave, x: 0, y: 9.85, w: PW, h: 1.15, flipV: true }); }
+    await pptx.writeFile({ fileName: fname('.pptx') });
+    toast('PPT downloaded: ' + (pl.length + 3 + (S.closing ? 1 : 0)) + ' slides.');
+  } catch (e) { console.error(e); alert('Could not generate PPT: ' + e.message); }
+  finally { $('busy').style.display = 'none'; }
+}
+
+/* ---------- start ---------- */
+(async () => {
+  let d = null; try { d = await DB.get('doc'); } catch (e) {}
+  S = d && d.secs ? { ...DEF, ...d } : { ...JSON.parse(JSON.stringify(DEF)), secs: TPL.cstore.make() };
+  renderAll();
+})();
+</script>
+</body></html>
