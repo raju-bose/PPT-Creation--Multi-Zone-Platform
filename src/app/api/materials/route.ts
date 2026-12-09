@@ -36,6 +36,35 @@ export async function POST(req: NextRequest) {
         if (error) throw new Error(error.message);
         return json({ ok: true, updatedBy: s.name, updatedAt: nowMs() });
       }
+      case 'ocr': {
+        const img = String(body.image || '');
+        if (!/^data:image\/(jpeg|png|webp);base64,/.test(img) || img.length > 6_000_000) throw new Error('Bad image.');
+        const token = process.env.AI_GATEWAY_API_KEY || req.headers.get('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN;
+        if (!token) throw new Error('AI reader is not configured.');
+        const hint = String(body.hint || '').slice(0, 200);
+        const prompt = `This photo shows an equipment label${hint ? ' (' + hint + ')' : ''}. Read the SERIAL NUMBER exactly as printed (usually after "S/N", "SN", "Serial No" or "Sr. No"). Copy every character, do not shorten or guess; keep dashes/slashes. If several serial-like codes are visible, list the most likely serial first. Reply ONLY with JSON: {"serials":["..."],"cut":true|false} where cut=true if the serial runs off the edge of the photo or is partly hidden.`;
+        const models = (process.env.OCR_MODELS || 'google/gemini-2.5-flash,anthropic/claude-sonnet-4.5,openai/gpt-4.1-mini').split(',');
+        let last = '';
+        for (const model of models) {
+          try {
+            const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+              body: JSON.stringify({ model: model.trim(), temperature: 0, max_tokens: 300, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: img } }] }] }),
+              signal: AbortSignal.timeout(25000),
+            });
+            const t = await r.text();
+            if (!r.ok) { last = model + ': ' + r.status + ' ' + t.slice(0, 200); continue; }
+            const txt = String(JSON.parse(t)?.choices?.[0]?.message?.content || '');
+            const m = txt.match(/\{[\s\S]*\}/);
+            const o = m ? JSON.parse(m[0]) : {};
+            const serials = (Array.isArray(o.serials) ? o.serials : []).map((x: any) => String(x).trim().toUpperCase().replace(/\s+/g, '')).filter((x: string) => x.length >= 3).slice(0, 6);
+            return json({ ok: true, serials, cut: !!o.cut, model });
+          } catch (e: any) { last = model + ': ' + (e?.message || e); }
+        }
+        console.error('materials ocr failed', last);
+        throw new Error('AI reader failed.');
+      }
       case 'delete': {
         const ro = roOf(body.ro);
         const { error } = await db.from('mat_sites').delete().eq('ro', ro);

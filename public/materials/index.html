@@ -33,7 +33,7 @@ async function load(){try{const j=await api('list');USER=j.user;SITES={};j.sites
 const clean=v=>v==null?'':String(v).replace(/\u00a0/g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
-const VER='v7';let invTry=0;
+const VER='v8';let invTry=0;
 function loadInv(){document.getElementById('inv').textContent='Loading inventory…';fetch('/materials/inventory.json?'+VER,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{INV=j;MAKES=[];buildLists();
  document.getElementById('inv').textContent='Inventory: '+j.rows.length+' rows · '+MAKES.length+' makes · '+VER;if(CUR){document.querySelector('#site h2')?.textContent.startsWith('👁')?preview(CUR):openSite(CUR)}})
  .catch(()=>{document.getElementById('inv').textContent='⚠ Inventory not loaded – retrying…';if(++invTry<6)setTimeout(loadInv,3000*invTry)})}
@@ -174,6 +174,7 @@ async function scan(n){if(!navigator.mediaDevices||!navigator.mediaDevices.getUs
  $('cm-x').onclick=close;$('cm-f').onclick=()=>{close();pickFile(n)};$('cm-sw').onclick=()=>{face=face==='environment'?'user':'environment';start()};
  $('cm-c').onclick=e=>{e.stopPropagation();if(v.readyState<2)return;const c=boxCrop(),f=boxCrop(true);close();readSerial(n,c,[c,f])};
  getWorker().catch(()=>{});await start();live()}
+function shrink(c,M){const k=Math.min(1,M/Math.max(c.width,c.height));if(k>=1)return c.toDataURL('image/jpeg',.9);const d=document.createElement('canvas');d.width=c.width*k;d.height=c.height*k;d.getContext('2d').drawImage(c,0,0,d.width,d.height);return d.toDataURL('image/jpeg',.9)}
 async function readSerial(n,img,ocrSrc,pre){const url=img.toDataURL?img.toDataURL('image/jpeg',.85):URL.createObjectURL(img);const m=document.createElement('div');
  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
  m.innerHTML=`<div class="card" style="max-width:520px;width:100%;max-height:92vh;overflow:auto"><h3 style="margin-top:0">Serial No – ${esc(SITES[CUR].items[n].desc)}</h3><img src="${url}" style="width:100%;max-height:200px;object-fit:contain;background:#eee"><p id="ocr-s">🔍 Reading the label…</p><div id="ocr-c"></div>
@@ -186,6 +187,9 @@ async function readSerial(n,img,ocrSrc,pre){const url=img.toDataURL?img.toDataUR
  let cands=uniq(pre||[]);
  try{if(!cands.length&&'BarcodeDetector' in window){const codes=await new BarcodeDetector().detect(img);cands=uniq(codes.map(c=>c.rawValue.trim()))}}catch(e){}
  show(cands);if(!ocrSrc){$('ocr-s').textContent='✔ Barcode read – check and confirm';return}
+ try{$('ocr-s').textContent='🤖 AI is reading the serial number…';const it=SITES[CUR].items[n];const fr=Array.isArray(ocrSrc)?ocrSrc[ocrSrc.length-1]:ocrSrc;
+  const r=await api('ocr',{image:shrink(fr,1600),hint:[it.desc,it.make,it.model].filter(Boolean).join(' ')});
+  if(r&&r.ok&&r.serials&&r.serials.length){cands=uniq([...cands,...r.serials]);show(cands);$('ocr-s').innerHTML=r.cut?'<b style="color:#c62828">⚠ The serial may be cut off in the photo – step back and 📷 Retake, or correct it below.</b>':'✔ AI read the label – check against the label and confirm';return}}catch(e){}
  try{const sc=await ocrScores(ocrSrc,(k,t)=>$('ocr-s').textContent=`🔍 Reading the label… (${k}/${t})`);
   const cut=sc.__cut;delete sc.__cut;const ocr=Object.keys(sc).sort((a,b)=>sc[b]-sc[a]).slice(0,8);cands=uniq([...cands,...ocr]);show(cands);
   $('ocr-s').innerHTML=!cands.length?'No serial number found – zoom in closer, or type it below.':cut?'<b style="color:#c62828">⚠ The number touches the edge of the green box and may be cut – zoom out a little and 📷 Retake, or correct it below.</b>':'✔ Done – the most likely number is selected; check and confirm'}
