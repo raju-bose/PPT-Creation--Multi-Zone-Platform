@@ -17,7 +17,7 @@ tr.mm{background:#fdecea}input.badip{border:2px solid #c62828}.meta{display:grid
 <main>
 <div class="card" id="home">
  <p>Upload a <b>site dispatch material sheet</b> (Excel). A folder is created for each RO code. Enter the actual quantity received; mismatches show in the next column. Make, model, serial number and IP details come from the East Region NRO Site inventory.</p>
- <input type="file" id="f" accept=".xlsx,.xls" multiple> <span id="msg"></span> <span class="st"></span>
+ <input type="file" id="f" accept=".xlsx,.xls,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" multiple> <span id="msg"></span> <span class="st"></span>
  <h3>Site folders</h3><div class="folders" id="folders"></div>
 </div>
 <div class="card" id="site" hidden></div>
@@ -33,7 +33,7 @@ async function load(){try{const j=await api('list');USER=j.user;SITES={};j.sites
 const clean=v=>v==null?'':String(v).replace(/\u00a0/g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
-const VER='v8';let invTry=0;
+const VER='v9';let invTry=0;
 function loadInv(){document.getElementById('inv').textContent='Loading inventory…';fetch('/materials/inventory.json?'+VER,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{INV=j;MAKES=[];buildLists();
  document.getElementById('inv').textContent='Inventory: '+j.rows.length+' rows · '+MAKES.length+' makes · '+VER;if(CUR){document.querySelector('#site h2')?.textContent.startsWith('👁')?preview(CUR):openSite(CUR)}})
  .catch(()=>{document.getElementById('inv').textContent='⚠ Inventory not loaded – retrying…';if(++invTry<6)setTimeout(loadInv,3000*invTry)})}
@@ -49,10 +49,13 @@ function parse(wb){const out=[];for(const n of wb.SheetNames){const a=XLSX.utils
   else if(site&&g('ct'))site.contact.push(g('ct'));
   if(site&&g('code'))site.items.push({code:g('code'),desc:g('ds'),req:Number(g('q'))||0,uom:g('u'),act:'',ip:'',rem:'',make:'',model:'',serial:''})}}
  return out}
-document.getElementById('f').onchange=async e=>{let n=0;buildLists();for(const file of e.target.files){const wb=XLSX.read(await file.arrayBuffer());
- for(const s of parse(wb)){const old=SITES[s.ro];if(old)s.items.forEach(i=>{const o=old.items.find(x=>x.code===i.code);if(o){Object.assign(i,{act:o.act,ip:o.ip,rem:o.rem,make:o.make||'',model:o.model||'',serial:o.serial||'',_pf:o._pf})}});
-  s.file=file.name;SITES[s.ro]=s;save(s.ro);n++}}
-e.target.value='';document.getElementById('msg').textContent=n?n+' site(s) loaded':'No "Mat.Code" column found';renderFolders()};
+document.getElementById('f').onchange=async e=>{const M=document.getElementById('msg'),files=[...e.target.files];e.target.value='';if(!files.length)return;
+ if(!window.XLSX){M.innerHTML='<b class="bad">Excel reader did not load – check internet and refresh the page.</b>';return}
+ M.textContent='⏳ Reading '+files.length+' file(s)…';let n=0,last='',errs=[];try{buildLists()}catch(x){}
+ for(const file of files){try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const got=parse(wb);if(!got.length){errs.push(file.name+': no "Mat.Code" column found');continue}
+  for(const s of got){const old=SITES[s.ro];if(old)s.items.forEach(i=>{const o=old.items.find(x=>x.code===i.code);if(o){Object.assign(i,{act:o.act,ip:o.ip,rem:o.rem,make:o.make||'',model:o.model||'',serial:o.serial||'',_pf:o._pf})}});
+   s.file=file.name;SITES[s.ro]=s;try{save(s.ro)}catch(x){}n++;last=s.ro}}catch(x){errs.push(file.name+': '+(x&&x.message||x))}}
+ renderFolders();M.innerHTML=(n?'✔ '+n+' site(s) loaded. ':'')+(errs.length?'<b class="bad">'+esc(errs.join(' · '))+'</b>':'');if(n===1)openSite(last)};
 function stats(s){let mm=0,pend=0;s.items.forEach(i=>{if(i.act==='')pend++;else if(diff(i))mm++});return{mm,pend}}
 function renderFolders(){const el=document.getElementById('folders'),k=Object.keys(SITES).sort();
  el.innerHTML=k.length?k.map(ro=>{const s=SITES[ro],t=stats(s);return`<div class="folder" onclick="openSite('${esc(ro)}')"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small>${s.items.length} materials · ${t.mm?`<span class="bad">${t.mm} mismatch</span>`:''} ${t.pend?t.pend+' pending':(t.mm?'':'<span class="ok">all OK</span>')}</small><div style="margin-top:8px;display:flex;gap:6px"><button title="Preview saved data" onclick="event.stopPropagation();preview('${esc(ro)}')" style="border:1px solid #90caf9;background:#e3f2fd;color:#1565c0;border-radius:6px;padding:5px 9px;cursor:pointer;font-weight:600">👁 Preview</button><button title="Delete folder" onclick="event.stopPropagation();delFolder('${esc(ro)}')" style="border:1px solid #ef9a9a;background:#ffebee;color:#c62828;border-radius:6px;padding:5px 9px;cursor:pointer;font-weight:600">🗑 Delete</button></div></div>`}).join(''):'<i>No sites yet. Upload a dispatch sheet.</i>'}
