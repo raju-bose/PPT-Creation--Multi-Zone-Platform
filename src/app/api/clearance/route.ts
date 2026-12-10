@@ -13,7 +13,10 @@ const BUCKET = 'clearance';
 
 export async function POST(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
-  if (!s) return json({ ok: false, error: 'Please sign in again.' }, 401);
+  if (!s) {
+    console.error('[clearance] not signed in (no/expired session cookie)');
+    return json({ ok: false, error: 'Please sign in again.' }, 401);
+  }
   let body: any = {};
   try {
     body = JSON.parse((await req.text()) || '{}');
