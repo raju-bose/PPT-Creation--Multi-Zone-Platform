@@ -62,14 +62,20 @@ const ATG_F=[['dus','No. of DUs'],['gw','Gateway'],['atgip','ATG IP'],['ipcip','
 const ATG_T=[['tanks','Tank details',['TANK NO.','CAPACITY','NET CAPACITY (vol. in ltr)','PROBE WIRE SPEED','PROBE SR. NO.'],'TK 1 | HSD 30 KL | 32850 | 8.970 | 64676-A431-5222'],
  ['devices','Device serial numbers',['DEVICE','SERIAL NO.'],'TK SUMP 1 | 200005780\nINT SENSOR 1 | 210002261\nATG SR. NO. | ELKB01670'],
  ['atgatt','Attachments',['#','ATTACHMENTS','STATUS'],'1 | Inventory Status | Attached\n2 | IPC Status | Attached\n3 | Tanks Status | Attached\n4 | Sensor Status | Attached\n5 | Hooter Event Status | Attached\n6 | Configurations Header Settings | Attached\n7 | ATG Low Level Interlocked Settings | Attached\n8 | Misc. | Attached']];
+const EQH=['EQUIPMENT','MAKE','MODEL','SERIAL NO.','IP ADDRESS'],EQX='NVR | Hikvision | DS-7616NI | ABC123 | 10.249.55.131';
 const FORMS={
  ATG:{exact:1,F:ATG_F,T:ATG_T},AUTOMATION:{exact:1,F:ATG_F,T:ATG_T},
  JIO_AIRFIBER:{exact:1,subject:(ro,nm)=>`Need Private JIO Air - Fiber Link Configuration @ ${ro}_ ${nm} NRO.`,
   F:[['ticket','SDWAN ticket no.'],['cctvgw','CCTV GW'],['nvrip','NVR IP'],['mask','Subnet mask']],
   T:[['router','PETRO Router Details',['Sr. No.','State','City','Site Code','Site Name','Link Type','Model','Vlan','Site Gateway/Subnet mask Format'],'1 | Assam | Kokrajhar | ASF034 | Gosaingaon NRO | Pvt Link (Jio Air Fiber) | C1121X-8P | 10.230.32.71 | 10.230.32.71 / 255.255.255.192']]},
+ CCTV:{F:[['nvrip','NVR IP'],['cctvgw','CCTV GW'],['mask','Subnet mask'],['camcount','No. of cameras']],T:[['eq_CCTV','Equipment details',EQH,EQX]]},
+ OEM_AMS:{F:[['amsip','AMS IP']],T:[['eq_OEM_AMS','Equipment details',EQH,EQX]]},
+ OEM_EPS:{F:[['epsip','EPS IP'],['epscount','No. of EPS']],T:[['eq_OEM_EPS','Equipment details',EQH,EQX]]},
+ OEM_IPC:{F:[['ipcip','IPC IP'],['gw','Gateway']],T:[['eq_OEM_IPC','Equipment details',EQH,EQX]]},
+ OEM_MMS:{F:[['mmsip','MMS IP']],T:[['eq_OEM_MMS','Equipment details',EQH,EQX]]},
  OEM_OPT:{exact:1,subject:(ro,nm)=>`Need OEM validation for OPT installation @ ${ro}_ ${nm} NRO.`,
   F:[['stcode','State code'],['state','State'],['contact','Contact person (name & phone)'],['totalopt','Total OPT'],['optver','Version installed']],T:[]}};
-const V_=k=>{const v=(SITES[CUR].v=SITES[CUR].v||{})[k];if(v!=null&&v!=='')return v;if(k==='atgatt')return ATG_T[2][3];const d=invDefaults(SITES[CUR])[k];return d||''};
+const V_=k=>{const v=(SITES[CUR].v=SITES[CUR].v||{})[k];if(v!=null&&v!=='')return v;if(k==='atgatt')return ATG_T[2][3];if(k.startsWith('eq_'))return eqRows(k.slice(3),SITES[CUR].ro);const d=invDefaults(SITES[CUR])[k];return d||''};
 const rowsOf=k=>V_(k).split('\n').map(l=>l.split(/\s*[|\t]\s*/).map(x=>x.trim())).filter(r=>r.some(Boolean));
 const TB='border="1" cellpadding="4" style="border-collapse:collapse;font-size:10pt"';
 const tbl=(head,rows)=>rows.length?`<table ${TB}><tr>${head.map(h=>`<th style="background:#d9e2f3">${esc(h)}</th>`).join('')}</tr>${rows.map(r=>`<tr>${head.map((_,i)=>`<td>${esc(r[i]||'')}</td>`).join('')}</tr>`).join('')}</table><br>`:'';
@@ -89,9 +95,10 @@ function invDefaults(s){const R=invRows(s.ro);if(!R.length)return{};const one=re
   tanks:probes.filter(x=>ok(x.sn)).map((x,k)=>`TK ${k+1} |  |  |  | ${x.sn}`).join('\n'),
   devices:[].concat(stp.filter(x=>ok(x.sn)).map((x,k)=>`TK SUMP ${k+1} | ${x.sn}`),du.filter(x=>ok(x.sn)).map((x,k)=>`DU SUMP ${k+1} | ${x.sn}`),ints.filter(x=>ok(x.sn)).map((x,k)=>`INT SENSOR ${k+1} | ${x.sn}`),ok(atg.sn)?[`ATG SR. NO. | ${atg.sn}`]:[]).join('\n'),
   router:ok(router.ip)?`1 | ${st} |  | ${s.ro} | ${s.name||(R[0]||{}).name} NRO | Pvt Link (Jio Air Fiber) | ${ok(router.model)?router.model:''} | ${router.ip} | ${router.ip} / 255.255.255.192`:'',
-  stcode:STC[st]||'',state:st,totalopt:opt.length?String(opt.length):'',optver:''}}
+  camcount:String(find(R,/CAMERA/i).length||''),amsip:ok(one(/ACTIVITY MONITORING/i).ip)?one(/ACTIVITY MONITORING/i).ip:'',epsip:ok(one(/PRICE SIGN/i).ip)?one(/PRICE SIGN/i).ip:'',epscount:String(find(R,/PRICE SIGN/i).length||''),mmsip:ok(one(/MMS|Head Count/i).ip)?one(/MMS|Head Count/i).ip:'',stcode:STC[st]||'',state:st,totalopt:opt.length?String(opt.length):'',optver:''}}
 // equipment rows (Make / Model / Serial / IP) for the standard-format clearances
 const EQ={CCTV:/NVR|CAMERA/i,OEM_AMS:/ACTIVITY MONITORING/i,OEM_EPS:/PRICE SIGN/i,OEM_IPC:/INDUSTRIAL PC/i,OEM_MMS:/MMS|Head Count/i,OEM_OPT:/^OPT/i,ATG:/ATG Controller/i,AUTOMATION:/FCC|Forecourt/i,JIO_AIRFIBER:/ISR|ROUTER|MERAKI/i};
+function eqRows(k,ro){const re=EQ[k];if(!re)return'';return find(invRows(ro),re).filter(x=>ok(x.sn)||ok(x.ip)).map(x=>[x.d,ok(x.make)?x.make:'',ok(x.model)?x.model:'',ok(x.sn)?x.sn:'',ok(x.ip)?x.ip:''].join(' | ')).join('\n')}
 function eqTable(k,ro){const re=EQ[k];if(!re)return'';const R=find(invRows(ro),re).filter(x=>ok(x.sn)||ok(x.ip));if(!R.length)return'';
  return tbl(['EQUIPMENT','MAKE','MODEL','SERIAL NO.','IP ADDRESS'],R.map(x=>[x.d,ok(x.make)?x.make:'',ok(x.model)?x.model:'',ok(x.sn)?x.sn:'',ok(x.ip)?x.ip:'']))}
 function bodyOf(t,s,nm){const f=FORMS[t.key],ro=s.ro;
@@ -104,16 +111,16 @@ function bodyOf(t,s,nm){const f=FORMS[t.key],ro=s.ro;
  if(t.key==='OEM_OPT')return `Please check &amp; validate the installation of OPT at ${esc(ro)}_ ${esc(nm)} NRO.<br>We would require an installation clearance for the same.<br>Images are attached for your reference.<br><br>`+
   tbl(['RO CODE','RO NAME','STATE CODE','STATE','CONTACT PERSON','TOTAL OPT','VERSION INSTALL'],[[ro,nm+' NRO',V_('stcode'),V_('state'),V_('contact'),V_('totalopt'),V_('optver')]]);
  return null}
-function formUI(t){const f=FORMS[t.key];if(!f)return '<p style="color:#b26a00">⚠ The original request text for this clearance was hidden in the PDF ("Quoted text hidden"), so a standard format is used. Send me that original mail and I will copy it exactly.</p>';
+function formUI(t){const f=FORMS[t.key]||{F:[],T:[]};
  if(isAtg(t.key)&&PART>1)return '<p style="color:#2e7d32">✔ Same as ASF034 "Mail Part -'+PART+' - Videos" (reply to the Part 1 mail). Upload the videos above.</p>';
- return '<p style="color:#2e7d32">✔ Same format as the ASF034 mail. Every value in the mail tables can be edited here.</p><div class="grid">'+[['name','RO name'],['eng','Engineer'],['phone','Engineer ph. no']].map(([k,l])=>`<div><label>${l}</label><input value="${esc(SITES[CUR][k]||'')}" oninput="SITES[CUR].${k}=this.value;save();prev()"></div>`).join('')+f.F.map(([k,l])=>`<div><label>${esc(l)}</label><input value="${esc(V_(k))}" oninput="SITES[CUR].v=SITES[CUR].v||{};SITES[CUR].v['${k}']=this.value;save();prev()"></div>`).join('')+'</div>'+
+ return '<p style="color:#2e7d32">'+(f.exact?'✔ Same format as the ASF034 mail. ':'')+'Every value in the mail can be edited here – blanks are auto-filled from the site inventory.</p><div class="grid">'+[['name','RO name'],['eng','Engineer'],['phone','Engineer ph. no']].map(([k,l])=>`<div><label>${l}</label><input value="${esc(SITES[CUR][k]||'')}" oninput="SITES[CUR].${k}=this.value;save();prev()"></div>`).join('')+f.F.map(([k,l])=>`<div><label>${esc(l)}</label><input value="${esc(V_(k))}" oninput="SITES[CUR].v=SITES[CUR].v||{};SITES[CUR].v['${k}']=this.value;save();prev()"></div>`).join('')+'</div>'+
   f.T.map(([k,l,cols,ex])=>`<label style="margin-top:8px">${esc(l)} – one row per line, columns: ${esc(cols.join(' | '))} (paste from Excel works)</label><textarea style="min-height:90px" placeholder="${esc(ex)}" oninput="SITES[CUR].v=SITES[CUR].v||{};SITES[CUR].v['${k}']=this.value;save();prev()">${esc(V_(k))}</textarea>`).join('')}
 function prev(){const m=mail(typ(SUB));const d=document.getElementById('mprev');if(d)d.innerHTML=m.html;const sb=document.getElementById('msub');if(sb&&!sb.dataset.edited)sb.value=m.subject}
 function mail(t){const s=SITES[CUR],nm=s.name||'';
  const subject=isAtg(t.key)?`${PART>1?'Re: ':''}Need ATG &amp; Automation Clearance @ ${s.ro} _ ${nm} NRO.`.replace('&amp;','&'):FORMS[t.key]&&FORMS[t.key].subject?FORMS[t.key].subject(s.ro,nm):t.kind==='oem'?`Need OEM validation for ${t.label} installation @ ${s.ro} _ ${nm}.`:t.kind==='cfg'?`Need ${t.label} @ ${s.ro} _ ${nm} NRO.`:`Need ${t.label} Clearance @ ${s.ro} _ ${nm} NRO.`;
  const ask=t.kind==='oem'?`validate the ${t.label} installation and provide the OEM validation`:t.kind==='cfg'?`do the ${t.label}`:`check the configurations and provide the ${t.label} Clearance`;
- const rows=[['RO Code',s.ro],['RO Name',nm]].concat((s.details||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat((SITES[CUR].notes[t.key]||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat([['Site Engineer',s.eng],['Contact No.',s.phone]]).filter(r=>r[1]);
- const ex=bodyOf(t,s,nm);const html=`<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">Dear ${isAtg(t.key)&&PART>2?'All':'Team'},<br><br>${ex!=null?ex:`Kindly ${esc(ask)} for the concerned site.<br>Site related details, documents and photos are attached for your reference.<br><br><table border="1" cellpadding="5" style="border-collapse:collapse">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><br>${eqTable(t.key,s.ro)}`}Thanks &amp; Regards,<br>${esc(SENDERS[FROM][0])}<br>Aditya Infonet</div>`;
+ const rows=[['RO Code',s.ro],['RO Name',nm]].concat((s.details||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat((SITES[CUR].notes[t.key]||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat([['Site Engineer',s.eng],['Contact No.',s.phone]]).filter(r=>r[1]);const SF=FORMS[t.key];if(SF&&!SF.exact)rows.splice(2,0,...SF.F.map(([k,l])=>[l,V_(k)]).filter(r=>r[1]));
+ const ex=bodyOf(t,s,nm);const html=`<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">Dear ${isAtg(t.key)&&PART>2?'All':'Team'},<br><br>${ex!=null?ex:`Kindly ${esc(ask)} for the concerned site.<br>Site related details, documents and photos are attached for your reference.<br><br><table border="1" cellpadding="5" style="border-collapse:collapse">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><br>${SF&&!SF.exact?SF.T.map(([k,l,h])=>tbl(h,rowsOf(k))).join(''):eqTable(t.key,s.ro)}`}Thanks &amp; Regards,<br>${esc(SENDERS[FROM][0])}<br>Aditya Infonet</div>`;
  const cc=[...new Set(COMMON_CC.filter(x=>x.toLowerCase()!==SENDERS[FROM][1]).concat((t.cc||'').split(';'),[s.engMail]).map(x=>(x||'').trim()).filter(Boolean))].join('; ');
  return{from:`${SENDERS[FROM][0]} <${SENDERS[FROM][1]}>`,to:t.to,cc,subject,html}}
 const isAtg=k=>k==='ATG'||k==='AUTOMATION';
@@ -141,7 +148,7 @@ async function buildEml(m){const j=await api('photos',{ro:CUR,type:MK()});const 
   parts.push(`--${B}\r\nContent-Type: ${bl.type||'application/octet-stream'}; name="${nm}"\r\nContent-Disposition: attachment; filename="${nm}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(await bl.arrayBuffer())}\r\n`)}
  const eml=`X-Unsent: 1\r\nFrom: ${one(m.from)}\r\nTo: ${one(m.to)}\r\n`+(one(m.cc)?`Cc: ${one(m.cc)}\r\n`:'')+`Subject: ${encH(one(m.subject))}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${B}"\r\n\r\n`+parts.join('')+`--${B}--\r\n`;
  return{blob:new Blob([eml],{type:'message/rfc822'}),mb:tot/1048576}}
-async function submitDetails(){const S=SITES[CUR],f=FORMS[typ(SUB).key],msg=document.getElementById('smsg');S.v=S.v||{};const miss=[];
+async function submitDetails(){const S=SITES[CUR],f=FORMS[typ(SUB).key]||{F:[],T:[]},msg=document.getElementById('smsg');S.v=S.v||{};const miss=[];
  if(f&&!(isAtg(typ(SUB).key)&&PART>1)){if(!S.name)miss.push('RO name');f.F.forEach(([k,l])=>{const x=V_(k);if(x&&!S.v[k])S.v[k]=x;if(!String(x||'').trim())miss.push(l)});f.T.forEach(([k,l])=>{const x=V_(k);if(x&&!S.v[k])S.v[k]=x;if(!String(x||'').trim())miss.push(l)})}
  if(miss.length&&!confirm('These details are still blank:\n• '+miss.join('\n• ')+'\n\nCreate the mail draft anyway?')){msg.textContent='⚠ Fill: '+miss.join(', ');return}
  msg.textContent='⏳ Saving…';clearTimeout(tm);try{await api('save',{site:S})}catch(e){msg.textContent='⚠ '+e.message;return}
