@@ -177,6 +177,7 @@ function pick(sl){SLOT=sl;const s=SITES[CUR]||{},R=reqList(),l=R.find(x=>slug(x)
  m.innerHTML=`<div style="background:#fff;border-radius:12px 12px 0 0;padding:14px;width:100%;max-width:480px"><b>📁 ${esc(s.ro||'')} – ${esc(l)}</b><p style="font-size:13px;color:#555;margin:4px 0 10px">Add the required photo/video for this folder.</p>
  <button class="btn" style="width:100%;margin:4px 0" onclick="fileIn('camf','image/*',1)">📷 Take photo (camera)</button>
  <button class="btn" style="width:100%;margin:4px 0" onclick="fileIn('slotf','image/*,video/*,application/pdf')">🖼 Choose from gallery / WhatsApp media</button>
+ <button class="btn" style="width:100%;margin:4px 0;background:#075e54" onclick="waFetch()">💬 Fetch / browse from WhatsApp for ${esc(s.ro||'')}</button>
  <button class="btn g" style="width:100%;margin:4px 0;background:#25d366;color:#fff" onclick="openWA()">🟢 Open WhatsApp</button>
  <p style="font-size:12px;color:#666">${MOB?'In WhatsApp: open the photo → Share → <b>Clearance</b> (install this site: browser menu → Add to Home screen). Or save it and use “Choose from gallery” (WhatsApp Images folder).':'WhatsApp Desktop/Web opens in a new window – drag photos from it onto this folder box, or save them and use “Choose from gallery”.'}</p>
  <button class="btn" style="width:100%;background:#eee;color:#333" onclick="closeAdd()">Cancel</button></div>`;document.body.appendChild(m)}
@@ -188,7 +189,37 @@ function dropOn(e,sl){e.preventDefault();e.currentTarget.style.background='';con
 let SHARED=[];async function loadShared(){try{const c=await caches.open('clr-share');for(const k of await c.keys()){const r=await c.match(k),b=await r.blob();SHARED.push(new File([b],decodeURIComponent(r.headers.get('x-name')||'file'),{type:b.type}));await c.delete(k)}}catch(e){}history.replaceState(history.state,'','/clearance');if(SHARED.length)shareBar()}
 function shareBar(){let d=document.getElementById('shb');if(!d){d=document.createElement('div');d.id='shb';d.style.cssText='position:fixed;left:0;right:0;bottom:0;background:#e8f5e9;border-top:2px solid #2e7d32;padding:10px;z-index:98;font-size:14px';document.body.appendChild(d)}
  d.innerHTML=SHARED.length?`📥 <b>${SHARED.length}</b> file(s) received from WhatsApp. Open the RO folder, then tap <b>📥 Put here</b> on the right photo folder. <button class="btn" style="padding:2px 8px;background:#eee;color:#333" onclick="SHARED=[];shareBar()">Discard</button>`:'';if(!SHARED.length)d.remove()}
-function putShared(sl){const f=SHARED;SHARED=[];shareBar();upload(f,sl).then(()=>{if(typeof openSub==='function'&&SUB)openSub(SUB)})}
+// ---- Fetch from WhatsApp: import an exported chat (zip / _chat.txt + media) or a WhatsApp media folder, keep only what mentions this site ----
+function waFetch(){closeAdd();const i=document.createElement('input');i.type='file';i.multiple=true;i.accept='.zip,.txt,image/*,video/*,application/zip';i.onchange=()=>waImport([...i.files]);i.click()}
+function waFolder(){const i=document.createElement('input');i.type='file';i.webkitdirectory=true;i.onchange=()=>waImport([...i.files]);i.click()}
+function jszip(){return window.JSZip?Promise.resolve(JSZip):new Promise((ok,no)=>{const s=document.createElement('script');s.src='/clearance/jszip.min.js';s.onload=()=>ok(JSZip);s.onerror=()=>no(new Error('zip reader did not load – check internet'));document.head.appendChild(s)})}
+const MED=/\.(jpe?g|png|webp|heic|gif|mp4|3gp|mov|pdf)$/i,MT={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',gif:'image/gif',mp4:'video/mp4','3gp':'video/3gpp',mov:'video/quicktime',pdf:'application/pdf'};
+async function waImport(files){let media=[],chat='';try{
+ for(const f of files){if(/\.zip$/i.test(f.name)||f.type==='application/zip'){const Z=await jszip(),z=await Z.loadAsync(f);for(const e of Object.values(z.files)){if(e.dir)continue;const n=e.name.split('/').pop();
+   if(/\.txt$/i.test(n))chat+='\n'+await e.async('string');else if(MED.test(n)){const b=await e.async('blob'),x=n.split('.').pop().toLowerCase();media.push(new File([b],n,{type:MT[x]||''}))}}}
+  else if(/\.txt$/i.test(f.name))chat+='\n'+await f.text();else if(MED.test(f.name)||/^(image|video)\//.test(f.type))media.push(f)}
+ }catch(e){return alert('Could not read the WhatsApp export: '+e.message)}
+ if(!media.length)return alert('No photos/videos found. In WhatsApp: open the site group/chat → ⋮ → More → Export chat → Include media, then pick that zip here.');
+ const s=SITES[CUR]||{},keys=[s.ro,s.name].filter(Boolean).map(k=>k.toLowerCase()),R=reqList();let ctx={},hit=new Set();
+ if(chat){const L=chat.split(/\r?\n/);let cur='';const msgs=[];
+  for(const l of L){if(/^\[?\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4},? /.test(l)){if(cur)msgs.push(cur);cur=l}else cur+='\n'+l}if(cur)msgs.push(cur);
+  msgs.forEach((m,i)=>{const at=m.match(/([\w.-]+\.(?:jpe?g|png|webp|heic|gif|mp4|3gp|mov|pdf))/i);if(!at)return;
+   const AT=/\.(?:jpe?g|png|webp|heic|gif|mp4|3gp|mov|pdf)\b/i,pv=i>0&&!AT.test(msgs[i-1])?msgs[i-1]:'',near=(m+' '+pv).toLowerCase();ctx[at[1]]=m.replace(/^.*?(?:\(file attached\)|>)/s,'').trim()||msgs[i+1]||'';
+   if(keys.some(k=>near.includes(k)))hit.add(at[1])})}
+ const mine=hit.size?media.filter(f=>hit.has(f.name)):media.filter(f=>keys.some(k=>f.name.toLowerCase().includes(k)));const list=mine.length?mine:media;
+ const guess=f=>{const t=((ctx[f.name]||'')+' '+f.name).toLowerCase();let best=SLOT,sc=0;for(const l of R){const w=l.toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>2),n=w.filter(x=>t.includes(x)).length;if(n>sc){sc=n;best=slug(l)}}return best};
+ WAL=list.map(f=>({f,sl:guess(f),on:true,u:URL.createObjectURL(f)}));
+ const m=document.createElement('div');m.id='wam';m.style.cssText='position:fixed;inset:0;background:#0006;z-index:99;overflow:auto;padding:12px';
+ m.innerHTML=`<div style="background:#fff;border-radius:10px;padding:12px;max-width:760px;margin:auto"><b>💬 WhatsApp media for ${esc(s.ro||'')} ${esc(s.name||'')}</b>
+ <p style="font-size:13px;color:#555">${mine.length?`${mine.length} of ${media.length} file(s) mention this site.`:`Nothing mentions ${esc(s.ro||'this site')} by name – showing all ${media.length} file(s).`} Tick the ones to add and choose each photo folder.</p>
+ ${WAL.map((x,i)=>`<div style="display:flex;gap:8px;align-items:center;border-bottom:1px solid #eee;padding:6px 0"><input type="checkbox" checked onchange="WAL[${i}].on=this.checked">
+  ${/^video/.test(x.f.type)?`<video src="${x.u}" style="width:90px;height:70px;object-fit:cover"></video>`:/^image/.test(x.f.type)?`<img src="${x.u}" style="width:90px;height:70px;object-fit:cover">`:'📄'}
+  <div style="flex:1;font-size:12px">${esc(x.f.name)}<br><i>${esc((ctx[x.f.name]||'').slice(0,80))}</i><br><select onchange="WAL[${i}].sl=this.value">${R.map(l=>`<option value="${esc(slug(l))}"${slug(l)===x.sl?' selected':''}>📁 ${esc(l)}</option>`).join('')}</select></div></div>`).join('')}
+ <button class="btn" onclick="waUp()">⬆ Add selected</button> <button class="btn" style="background:#eee;color:#333" onclick="waClose()">Cancel</button>
+ <button class="btn" style="background:#eee;color:#333" onclick="waClose();waFolder()">📂 Browse a WhatsApp folder instead</button></div>`;document.body.appendChild(m)}
+let WAL=[];function waClose(){WAL.forEach(x=>URL.revokeObjectURL(x.u));const m=document.getElementById('wam');if(m)m.remove()}
+async function waUp(){const g={};WAL.filter(x=>x.on).forEach(x=>(g[x.sl]=g[x.sl]||[]).push(x.f));waClose();for(const sl in g){SLOT=sl;await upload(g[sl],sl)}if(SUB)openSub(SUB)}
+function putShared(sl){if(SHARED.some(f=>/\.(zip|txt)$/i.test(f.name))){const f=SHARED;SHARED=[];shareBar();SLOT=sl;return waImport(f)}const f=SHARED;SHARED=[];shareBar();upload(f,sl).then(()=>{if(typeof openSub==='function'&&SUB)openSub(SUB)})}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/clearance/sw.js',{scope:'/clearance'}).catch(()=>{});
 if(/[?&]shared=/.test(location.search))loadShared();
 
