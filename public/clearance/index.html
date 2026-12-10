@@ -69,10 +69,31 @@ const FORMS={
   T:[['router','PETRO Router Details',['Sr. No.','State','City','Site Code','Site Name','Link Type','Model','Vlan','Site Gateway/Subnet mask Format'],'1 | Assam | Kokrajhar | ASF034 | Gosaingaon NRO | Pvt Link (Jio Air Fiber) | C1121X-8P | 10.230.32.71 | 10.230.32.71 / 255.255.255.192']]},
  OEM_OPT:{exact:1,subject:(ro,nm)=>`Need OEM validation for OPT installation @ ${ro}_ ${nm} NRO.`,
   F:[['stcode','State code'],['state','State'],['contact','Contact person (name & phone)'],['totalopt','Total OPT'],['optver','Version installed']],T:[]}};
-const V_=k=>{const v=(SITES[CUR].v=SITES[CUR].v||{})[k];return v!=null?v:(k==='atgatt'?ATG_T[2][3]:'')};
+const V_=k=>{const v=(SITES[CUR].v=SITES[CUR].v||{})[k];if(v!=null&&v!=='')return v;if(k==='atgatt')return ATG_T[2][3];const d=invDefaults(SITES[CUR])[k];return d||''};
 const rowsOf=k=>V_(k).split('\n').map(l=>l.split(/\s*[|\t]\s*/).map(x=>x.trim())).filter(r=>r.some(Boolean));
 const TB='border="1" cellpadding="4" style="border-collapse:collapse;font-size:10pt"';
 const tbl=(head,rows)=>rows.length?`<table ${TB}><tr>${head.map(h=>`<th style="background:#d9e2f3">${esc(h)}</th>`).join('')}</tr>${rows.map(r=>`<tr>${head.map((_,i)=>`<td>${esc(r[i]||'')}</td>`).join('')}</tr>`).join('')}</table><br>`:'';
+
+// ---- Auto-fill from East NRO site inventory (/materials/inventory.json) ----
+let INV=null;fetch('/materials/inventory.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{INV=j;if(SUB)openSub(SUB)}).catch(()=>{});
+const STC={Assam:'AS',Bihar:'BR',Jharkhand:'JH','West Bengal':'WB',Odisha:'OD',Orissa:'OD',Tripura:'TR',Meghalaya:'ML',Manipur:'MN',Nagaland:'NL',Mizoram:'MZ','Arunachal Pradesh':'AR',Sikkim:'SK'};
+const ok=v=>v&&!/^(NA|N\/A|-)$/i.test(String(v).trim());
+function invRows(ro){if(!INV)return[];const c=INV.cols,i=n=>c.indexOf(n);return INV.rows.filter(x=>x[i('RO Code')]===ro).map(x=>({state:x[i('State')],name:x[i('RO Name')],d:x[i('Material Description')]||'',make:x[i('Make')],model:x[i('Model')],sn:x[i('Serial No')],ip:x[i('IP address')]}))}
+const find=(rows,re)=>rows.filter(x=>re.test(x.d));
+function invDefaults(s){const R=invRows(s.ro);if(!R.length)return{};const one=re=>find(R,re)[0]||{};
+ const router=one(/ISR|ROUTER/i),atg=one(/ATG Controller/i),ipc=one(/INDUSTRIAL PC/i),nvr=one(/^NVR/i);
+ const du=find(R,/DU Sump/i),stp=find(R,/STP Sump/i),ints=find(R,/INTERSTITIAL/i),probes=find(R,/ATG PROBE/i),opt=find(R,/^OPT/i);
+ let cctvgw='';if(ok(nvr.ip)){const p=nvr.ip.split('.').map(Number);p[3]=(p[3]&~31)+1;cctvgw=p.join('.')}
+ const PRE={AS:'Assam',BH:'Bihar',BR:'Bihar',JH:'Jharkhand',WB:'West Bengal',OD:'Odisha',OR:'Odisha',TR:'Tripura',ML:'Meghalaya',MN:'Manipur',NL:'Nagaland',MZ:'Mizoram',AR:'Arunachal Pradesh',SK:'Sikkim'};let st=(R[0]||{}).state||'';if(!STC[st])st=PRE[s.ro.slice(0,2)]||st;
+ return{dus:du.length?String(du.length):'',gw:ok(router.ip)?router.ip:'',atgip:ok(atg.ip)?atg.ip:'',ipcip:ok(ipc.ip)?ipc.ip:'',nvrip:ok(nvr.ip)?nvr.ip:'',cctvgw,mask:ok(nvr.ip)?'255.255.255.224':'',
+  tanks:probes.filter(x=>ok(x.sn)).map((x,k)=>`TK ${k+1} |  |  |  | ${x.sn}`).join('\n'),
+  devices:[].concat(stp.filter(x=>ok(x.sn)).map((x,k)=>`TK SUMP ${k+1} | ${x.sn}`),du.filter(x=>ok(x.sn)).map((x,k)=>`DU SUMP ${k+1} | ${x.sn}`),ints.filter(x=>ok(x.sn)).map((x,k)=>`INT SENSOR ${k+1} | ${x.sn}`),ok(atg.sn)?[`ATG SR. NO. | ${atg.sn}`]:[]).join('\n'),
+  router:ok(router.ip)?`1 | ${st} |  | ${s.ro} | ${s.name||(R[0]||{}).name} NRO | Pvt Link (Jio Air Fiber) | ${ok(router.model)?router.model:''} | ${router.ip} | ${router.ip} / 255.255.255.192`:'',
+  stcode:STC[st]||'',state:st,totalopt:opt.length?String(opt.length):'',optver:''}}
+// equipment rows (Make / Model / Serial / IP) for the standard-format clearances
+const EQ={CCTV:/NVR|CAMERA/i,OEM_AMS:/ACTIVITY MONITORING/i,OEM_EPS:/PRICE SIGN/i,OEM_IPC:/INDUSTRIAL PC/i,OEM_MMS:/MMS|Head Count/i,OEM_OPT:/^OPT/i,ATG:/ATG Controller/i,AUTOMATION:/FCC|Forecourt/i,JIO_AIRFIBER:/ISR|ROUTER|MERAKI/i};
+function eqTable(k,ro){const re=EQ[k];if(!re)return'';const R=find(invRows(ro),re).filter(x=>ok(x.sn)||ok(x.ip));if(!R.length)return'';
+ return tbl(['EQUIPMENT','MAKE','MODEL','SERIAL NO.','IP ADDRESS'],R.map(x=>[x.d,ok(x.make)?x.make:'',ok(x.model)?x.model:'',ok(x.sn)?x.sn:'',ok(x.ip)?x.ip:'']))}
 function bodyOf(t,s,nm){const f=FORMS[t.key],ro=s.ro;
  if(t.key==='ATG'||t.key==='AUTOMATION')return `Kindly check the configurations and provide the ATG &amp; Automation Clearance for the concerned site.<br>Site related details, documents and photos are attached for your reference.<br><br><b>EMAIL PART ONE : Photos &amp; Documents</b><br><br>`+
   tbl(['RO CODE','RO NAME','NO OF DUs','GATEWAY','ATG IP','IPC IP','ENGINEER','ENGINEER PH. NO'],[[ro,nm,V_('dus'),V_('gw'),V_('atgip'),V_('ipcip'),s.eng,s.phone]])+
@@ -90,7 +111,7 @@ function mail(t){const s=SITES[CUR],nm=s.name||'';
  const subject=FORMS[t.key]&&FORMS[t.key].subject?FORMS[t.key].subject(s.ro,nm):t.kind==='oem'?`Need OEM validation for ${t.label} installation @ ${s.ro} _ ${nm}.`:t.kind==='cfg'?`Need ${t.label} @ ${s.ro} _ ${nm} NRO.`:`Need ${t.label} Clearance @ ${s.ro} _ ${nm} NRO.`;
  const ask=t.kind==='oem'?`validate the ${t.label} installation and provide the OEM validation`:t.kind==='cfg'?`do the ${t.label}`:`check the configurations and provide the ${t.label} Clearance`;
  const rows=[['RO Code',s.ro],['RO Name',nm]].concat((s.details||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat((SITES[CUR].notes[t.key]||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat([['Site Engineer',s.eng],['Contact No.',s.phone]]).filter(r=>r[1]);
- const ex=bodyOf(t,s,nm);const html=`<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">Dear Team,<br><br>${ex!=null?ex:`Kindly ${esc(ask)} for the concerned site.<br>Site related details, documents and photos are attached for your reference.<br><br><table border="1" cellpadding="5" style="border-collapse:collapse">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><br>`}Thanks &amp; Regards,<br>${esc(SENDERS[FROM][0])}<br>Aditya Infonet</div>`;
+ const ex=bodyOf(t,s,nm);const html=`<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">Dear Team,<br><br>${ex!=null?ex:`Kindly ${esc(ask)} for the concerned site.<br>Site related details, documents and photos are attached for your reference.<br><br><table border="1" cellpadding="5" style="border-collapse:collapse">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><br>${eqTable(t.key,s.ro)}`}Thanks &amp; Regards,<br>${esc(SENDERS[FROM][0])}<br>Aditya Infonet</div>`;
  const cc=[...new Set(COMMON_CC.filter(x=>x.toLowerCase()!==SENDERS[FROM][1]).concat((t.cc||'').split(';'),[s.engMail]).map(x=>(x||'').trim()).filter(Boolean))].join('; ');
  return{from:`${SENDERS[FROM][0]} <${SENDERS[FROM][1]}>`,to:t.to,cc,subject,html}}
 async function openSub(k){SUB=k;const t=typ(k),s=SITES[CUR],m=mail(t);
