@@ -75,8 +75,14 @@ export async function POST(req: NextRequest) {
       case 'uploadurl': {
         // Direct browser upload for videos/PDFs (too large to pass through this function).
         const ro = roOf(body.ro), k = keyOf(body.type);
-        const nm = String(body.name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60) || 'file';
-        if (!ro || !k || !/\.(mp4|mov|3gp|webm|mkv|avi|pdf)$/i.test(nm)) throw new Error('Only videos (mp4, mov, 3gp, webm, mkv, avi) or PDF can be uploaded this way.');
+        let nm = String(body.name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60) || 'file';
+        const mt = String(body.mime || '').toLowerCase();
+        // Phones often hand over gallery videos with no file extension; take it from the MIME type.
+        if (!/\.[A-Za-z0-9]{2,5}$/.test(nm)) {
+          const ext = mt === 'application/pdf' ? 'pdf' : mt === 'video/quicktime' ? 'mov' : mt === 'video/3gpp' ? '3gp' : mt.startsWith('video/') ? (mt.split('/')[1].replace(/[^a-z0-9]/g, '') || 'mp4') : '';
+          if (ext) nm += '.' + ext;
+        }
+        if (!ro || !k || !(mt.startsWith('video/') || mt === 'application/pdf' || /\.(mp4|m4v|mov|3gp|3gpp|webm|mkv|avi|pdf)$/i.test(nm))) throw new Error('Only videos or PDF can be uploaded this way.');
         const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(`${ro}/${k}/${Date.now()}_${nm}`);
         if (error || !data) throw new Error(error?.message || 'Could not prepare upload.');
         return json({ ok: true, url: data.signedUrl });
