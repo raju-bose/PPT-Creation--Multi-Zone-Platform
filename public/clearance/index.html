@@ -212,7 +212,7 @@ function dropOn(e,sl){e.preventDefault();e.currentTarget.style.background='';con
 // files shared from WhatsApp into the installed app (see sw.js)
 let SHARED=[];async function loadShared(){try{const c=await caches.open('clr-share');for(const k of await c.keys()){const r=await c.match(k),b=await r.blob();SHARED.push(new File([b],decodeURIComponent(r.headers.get('x-name')||'file'),{type:b.type}));await c.delete(k)}}catch(e){}history.replaceState(history.state,'','/clearance');if(SHARED.length)shareBar()}
 function shareBar(){let d=document.getElementById('shb');if(!d){d=document.createElement('div');d.id='shb';d.style.cssText='position:fixed;left:0;right:0;bottom:0;background:#e8f5e9;border-top:2px solid #2e7d32;padding:10px;z-index:98;font-size:14px';document.body.appendChild(d)}
- d.innerHTML=SHARED.length?`📥 <b>${SHARED.length}</b> file(s) received from WhatsApp. Open the RO folder and clearance type, then tap <b>🤖 Auto-sort with AI</b> (or <b>📥 Put here</b> on a photo folder). <button class="btn" style="padding:2px 8px;background:#6a1b9a" onclick="aiGo()">🤖 Auto-sort with AI</button> <button class="btn" style="padding:2px 8px;background:#eee;color:#333" onclick="SHARED=[];shareBar()">Discard</button>`:'';if(!SHARED.length)d.remove()}
+ d.innerHTML=SHARED.length?`📥 <b>${SHARED.length}</b> from WhatsApp – open the RO + clearance, then <button class="btn" style="padding:2px 8px;background:#6a1b9a" onclick="aiGo()">🤖 AI sort</button> <button class="btn" style="padding:2px 8px;background:#eee;color:#333" onclick="SHARED=[];shareBar()">Discard</button>`:'';if(!SHARED.length)d.remove()}
 // ---- Fetch from WhatsApp: import an exported chat (zip / _chat.txt + media) or a WhatsApp media folder, keep only what mentions this site ----
 function waFetch(){closeAdd();const i=document.createElement('input');i.type='file';i.multiple=true;i.accept='.zip,.txt,image/*,video/*,application/zip';i.onchange=()=>waImport([...i.files]);i.click()}
 function waFolder(){const i=document.createElement('input');i.type='file';i.webkitdirectory=true;i.onchange=()=>waImport([...i.files]);i.click()}
@@ -244,7 +244,9 @@ async function waImport(files){let media=[],chat='';try{
 function tiny(f){return new Promise(ok=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const k=Math.min(1,768/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.7))};i.onerror=()=>{URL.revokeObjectURL(u);ok(null)};i.src=u})}
 function aiMsg(t,x){let d=document.getElementById('aim');if(!t){if(d)d.remove();return}if(!d){d=document.createElement('div');d.id='aim';d.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:6px;max-width:min(92vw,520px);background:#4a148c;color:#fff;padding:5px 10px;border-radius:16px;z-index:100;font-size:12px;box-shadow:0 1px 4px #0004';document.body.appendChild(d)}d.innerHTML=esc(t)+(x?' <a style="color:#fff;cursor:pointer;margin-left:6px" onclick="AIWA=false;aiMsg(\'\')">✕</a>':'')}
 let AIWA=false,AIT=0;
-function aiStart(){if(MOB)return aiPick();AIWA=true;const st=SITES[CUR]||{},g=/^https:\/\/chat\.whatsapp\.com\/\w+/.test(st.wa||'')?st.wa.trim():'https://web.whatsapp.com/';
+function aiStart(){const st=SITES[CUR]||{},grp=/^https:\/\/chat\.whatsapp\.com\/\w+/.test(st.wa||'')?st.wa.trim():'';
+ if(MOB){try{localStorage.setItem('clr_ai',JSON.stringify({ro:CUR,sub:SUB,part:PART,t:Date.now()}))}catch(e){}api('clientlog',{msg:'aiStart WhatsApp app ro='+CUR+' type='+SUB}).catch(()=>{});aiMsg('In WhatsApp: select photos → Share → Clearance. AI sorts them here.',1);location.href=grp||'whatsapp://';return}
+ AIWA=true;const g=grp||'https://web.whatsapp.com/';
  window.open(g,'whatsapp');aiMsg('WhatsApp Web opened. Right-click a photo → Copy image, come back here, press Ctrl+V. Repeat for more.',1);api('clientlog',{msg:'aiStart WhatsApp Web ro='+CUR+' type='+SUB}).catch(()=>{})}
 function aiPaste(fs){SHARED.push(...fs);aiMsg('📥 '+SHARED.length+' photo(s) – AI starts in 2 s (paste more now)',1);clearTimeout(AIT);AIT=setTimeout(()=>{AIWA=false;aiGo()},2000)}
 function aiPick(){let i=document.getElementById('aif');if(!i){i=document.createElement('input');i.type='file';i.id='aif';i.multiple=true;i.accept='image/*,video/*';i.style.cssText='position:fixed;left:-999px;top:0;opacity:0';document.body.appendChild(i);
@@ -276,7 +278,10 @@ let WAL=[];function waClose(){WAL.forEach(x=>URL.revokeObjectURL(x.u));const m=d
 async function waUp(){const g={};WAL.filter(x=>x.on).forEach(x=>(g[x.sl]=g[x.sl]||[]).push(x.f));waClose();for(const sl in g){SLOT=sl;await upload(g[sl],sl)}if(SUB)openSub(SUB)}
 function putShared(sl){if(SHARED.some(f=>/\.(zip|txt)$/i.test(f.name))){const f=SHARED;SHARED=[];shareBar();SLOT=sl;return waImport(f)}const f=SHARED;SHARED=[];shareBar();upload(f,sl).then(()=>{if(typeof openSub==='function'&&SUB)openSub(SUB)})}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/clearance/sw.js',{scope:'/clearance'}).catch(()=>{});
-if(/[?&]shared=/.test(location.search))loadShared();
+async function aiResume(){let a=null;try{a=JSON.parse(localStorage.getItem('clr_ai')||'null');localStorage.removeItem('clr_ai')}catch(e){}
+ if(!a||!SHARED.length||Date.now()-a.t>3600000)return;for(let i=0;i<40&&!SITES[a.ro];i++)await new Promise(r=>setTimeout(r,250));if(!SITES[a.ro])return;
+ openSite(a.ro);SUB=a.sub;PART=a.part||1;await openSub(a.sub);aiGo()}
+if(/[?&]shared=/.test(location.search))loadShared().then(aiResume);
 
 // ---- GPS location + area name stamped on every photo ----
 function exifGps(buf){try{const v=new DataView(buf);if(v.getUint16(0)!==0xFFD8)return null;let o=2;while(o<v.byteLength-4){const m=v.getUint16(o),L=v.getUint16(o+2);
