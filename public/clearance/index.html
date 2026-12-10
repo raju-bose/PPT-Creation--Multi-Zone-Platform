@@ -115,7 +115,7 @@ function bodyOf(t,s,nm){const f=FORMS[t.key],ro=s.ro;
  return null}
 function formUI(t){const f=FORMS[t.key]||{F:[],T:[]};
  if(isAtg(t.key)&&PART>1)return '<p style="color:#2e7d32">✔ Same as ASF034 "Mail Part -'+PART+' - Videos" (reply to the Part 1 mail). Upload the videos above.</p>';
- return '<p style="color:#2e7d32">'+(f.exact?'✔ Same format as the ASF034 mail. ':'')+'Every value in the mail can be edited here – blanks are auto-filled from the site inventory.</p><div class="grid">'+[['name','RO name'],['eng','Engineer'],['phone','Engineer ph. no']].map(([k,l])=>`<div><label>${l}</label><input value="${esc(SITES[CUR][k]||'')}" oninput="SITES[CUR].${k}=this.value;save();prev()"></div>`).join('')+f.F.map(([k,l])=>`<div><label>${esc(l)}</label><input value="${esc(V_(k))}" oninput="SITES[CUR].v=SITES[CUR].v||{};SITES[CUR].v['${k}']=this.value;save();prev()"></div>`).join('')+'</div>'+
+ return '<p style="color:#2e7d32">'+(f.exact?'✔ Same format as the ASF034 mail. ':'')+'Every value in the mail can be edited here – blanks are auto-filled from the site inventory.</p><div class="grid">'+[['name','RO name'],['eng','Engineer'],['phone','Engineer ph. no'],['wa','WhatsApp group link of this site (chat.whatsapp.com/…)']].map(([k,l])=>`<div><label>${l}</label><input value="${esc(SITES[CUR][k]||'')}" oninput="SITES[CUR].${k}=this.value;save();prev()"></div>`).join('')+f.F.map(([k,l])=>`<div><label>${esc(l)}</label><input value="${esc(V_(k))}" oninput="SITES[CUR].v=SITES[CUR].v||{};SITES[CUR].v['${k}']=this.value;save();prev()"></div>`).join('')+'</div>'+
   f.T.map(([k,l,cols,ex])=>`<label style="margin-top:8px">${esc(l)} – one row per line, columns: ${esc(cols.join(' | '))} (paste from Excel works)</label><textarea style="min-height:90px" placeholder="${esc(ex)}" oninput="SITES[CUR].v=SITES[CUR].v||{};SITES[CUR].v['${k}']=this.value;save();prev()">${esc(V_(k))}</textarea>`).join('')}
 function prev(){const m=mail(typ(SUB));const d=document.getElementById('mprev');if(d)d.innerHTML=m.html;const sb=document.getElementById('msub');if(sb&&!sb.dataset.edited)sb.value=m.subject}
 function mail(t){const s=SITES[CUR],nm=s.name||'';
@@ -182,13 +182,17 @@ function pick(sl){SLOT=sl;const s=SITES[CUR]||{},R=reqList(),l=R.find(x=>slug(x)
  <p style="font-size:12px;color:#666">${MOB?'In WhatsApp: open the photo → Share → <b>Clearance</b> (install this site: browser menu → Add to Home screen). Or save it and use “Choose from gallery” (WhatsApp Images folder).':'WhatsApp Desktop/Web opens in a new window – drag photos from it onto this folder box, or save them and use “Choose from gallery”.'}</p>
  <button class="btn" style="width:100%;background:#eee;color:#333" onclick="closeAdd()">Cancel</button></div>`;document.body.appendChild(m)}
 function closeAdd(){const m=document.getElementById('addm');if(m)m.remove()}
-function openWA(){closeAdd();if(MOB){location.href='whatsapp://send';return}
- const w=window.open('https://web.whatsapp.com/','whatsapp');
+function openWA(){closeAdd();const st=SITES[CUR]||{},q=(st.ro||'')+(st.name?' '+st.name:''),g=/^https:\/\/chat\.whatsapp\.com\/\w+/.test(st.wa||'')?st.wa.trim():'';
+ try{navigator.clipboard.writeText(q).catch(()=>{})}catch(e){}
+ if(MOB){location.href=g||'whatsapp://send';return}
+ const w=window.open(g||'https://web.whatsapp.com/','whatsapp');
  const m=document.createElement('div');m.id='addm';m.style.cssText='position:fixed;inset:0;background:#0006;z-index:99;display:flex;align-items:center;justify-content:center;padding:12px';m.onclick=e=>{if(e.target===m)closeAdd()};
  m.innerHTML=`<div style="background:#fff;border-radius:10px;padding:16px;max-width:520px;font-size:14px;line-height:1.5"><b style="font-size:16px">🟢 WhatsApp Web</b>
  <p>${w?'WhatsApp Web has opened in a new tab of this browser.':'Your browser blocked the new tab. Click the button below to open WhatsApp Web.'} It works in Chrome, Edge and Firefox.</p>
- <a class="btn" style="display:inline-block;background:#25d366;color:#fff;text-decoration:none" href="https://web.whatsapp.com/" target="whatsapp">Open WhatsApp Web</a>
- <button class="btn" style="background:#eee;color:#333" onclick="navigator.clipboard&&navigator.clipboard.writeText('https://web.whatsapp.com/');this.textContent='✔ Link copied'">Copy link (to open in another browser)</button>
+ <div style="background:#e8f5e9;border-radius:8px;padding:8px 10px;margin:8px 0">${g?`<b>The ${esc(st.ro)} group opens directly.</b> If WhatsApp asks, click <b>Continue to chat</b> → <b>use WhatsApp Web</b>.`:`<b>To go straight to the ${esc(q)} chat:</b> in WhatsApp Web press <b>Ctrl + Alt + /</b> (search) and <b>Ctrl + V</b> – the name “${esc(q)}” is already copied. <br><small>Tip: save the site's WhatsApp group link in this site's details (field “WhatsApp group link”), and the group will open directly next time.</small>`}
+ <br><b>To see the photos:</b> click the group name at the top of the chat → <b>Media, links and docs</b> → <b>Media</b>. Drag photos from there onto the photo folder on this page.</div>
+ <a class="btn" style="display:inline-block;background:#25d366;color:#fff;text-decoration:none" href="${esc(g||'https://web.whatsapp.com/')}" target="whatsapp">Open WhatsApp Web</a>
+ <button class="btn" style="background:#eee;color:#333" onclick="try{navigator.clipboard.writeText('https://web.whatsapp.com/').catch(()=>{})}catch(e){};this.textContent='✔ Link copied'">Copy link (to open in another browser)</button>
  <p style="margin-top:12px"><b>If you are not signed in, a QR code is shown. To sign in:</b></p>
  <ol style="padding-left:20px;margin:4px 0"><li>Open WhatsApp on your phone.</li><li>Android: tap <b>⋮ (More options) → Linked devices</b>. iPhone: tap <b>Settings → Linked devices</b>.</li><li>Tap <b>Link a device</b> and unlock your phone if asked.</li><li>Point the phone camera at the QR code on the computer screen.</li></ol>
  <p style="margin:8px 0 4px"><b>If the QR code does not scan:</b></p>
