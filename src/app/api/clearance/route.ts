@@ -72,6 +72,15 @@ export async function POST(req: NextRequest) {
         if (error) throw new Error(error.message);
         return json({ ok: true, path });
       }
+      case 'uploadurl': {
+        // Direct browser upload for videos/PDFs (too large to pass through this function).
+        const ro = roOf(body.ro), k = keyOf(body.type);
+        const nm = String(body.name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60) || 'file';
+        if (!ro || !k || !/\.(mp4|mov|3gp|webm|mkv|avi|pdf)$/i.test(nm)) throw new Error('Only videos (mp4, mov, 3gp, webm, mkv, avi) or PDF can be uploaded this way.');
+        const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(`${ro}/${k}/${Date.now()}_${nm}`);
+        if (error || !data) throw new Error(error?.message || 'Could not prepare upload.');
+        return json({ ok: true, url: data.signedUrl });
+      }
       case 'delphoto': {
         const p = String(body.path || '');
         if (!/^[A-Z0-9_-]+\/[A-Za-z0-9_-]+\/[^/]+$/.test(p)) throw new Error('Bad path.');
