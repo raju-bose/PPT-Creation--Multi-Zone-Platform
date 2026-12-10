@@ -143,3 +143,8 @@ create table if not exists mat_sites (
   updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint
 );
 alter table mat_sites enable row level security;
+
+-- Clearance Mails (/clearance)
+create table if not exists public.clr_sites (ro text primary key, data jsonb not null default '{}', updated_by text, updated_at bigint);
+alter table public.clr_sites enable row level security;
+insert into storage.buckets (id, name, public) values ('clearance','clearance',false) on conflict (id) do nothing;
