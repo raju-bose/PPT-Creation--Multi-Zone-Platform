@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
           const ext = mt === 'application/pdf' ? 'pdf' : mt === 'video/quicktime' ? 'mov' : mt === 'video/3gpp' ? '3gp' : mt.startsWith('video/') ? (mt.split('/')[1].replace(/[^a-z0-9]/g, '') || 'mp4') : '';
           if (ext) nm += '.' + ext;
         }
-        if (!ro || !k || !(mt.startsWith('video/') || mt === 'application/pdf' || /\.(mp4|m4v|mov|3gp|3gpp|webm|mkv|avi|pdf)$/i.test(nm))) throw new Error('Only videos or PDF can be uploaded this way.');
+        if (!ro || !k || !(mt.startsWith('video/') || mt.startsWith('image/') || mt === 'application/pdf' || /\.(jpe?g|png|webp|heic|heif)$/i.test(nm) || /\.(mp4|m4v|mov|3gp|3gpp|webm|mkv|avi|pdf)$/i.test(nm))) throw new Error('Only videos or PDF can be uploaded this way.');
         const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(`${ro}/${k}/${Date.now()}_${nm}`);
         if (error || !data) throw new Error(error?.message || 'Could not prepare upload.');
         return json({ ok: true, url: data.signedUrl });
@@ -94,6 +94,10 @@ export async function POST(req: NextRequest) {
         const { data, error } = await db.storage.from(BUCKET).createSignedUrls(paths, 7 * 24 * 3600);
         if (error) throw new Error(error.message);
         return json({ ok: true, urls: (data || []).map((x: any) => x.signedUrl) });
+      }
+      case 'clientlog': {
+        console.error('[clearance client]', s.name, String(body.msg || '').slice(0, 500));
+        return json({ ok: true });
       }
       case 'delphoto': {
         const p = String(body.path || '');
@@ -133,6 +137,7 @@ export async function POST(req: NextRequest) {
         throw new Error('Unknown action');
     }
   } catch (e: any) {
+    console.error('[clearance]', String(body.action), e?.message || e);
     return json({ ok: false, error: e?.message || 'Error' }, 400);
   }
 }
