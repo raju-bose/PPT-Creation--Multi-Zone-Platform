@@ -22,7 +22,20 @@ const tail = "Augmentation →</a>')" + anchor;
 if (js.includes('id="mat-link"')) log('top-bar link already applied');
 else if (js.split(tail).length !== 2) { log('top-bar anchor not found exactly once. Stopping the build.'); process.exit(1); }
 else {
-  js = js.replace(tail, () => "Augmentation →</a>')+'<a class=\"zb-prj\" id=\"mat-link\" href=\"/materials\" style=\"border-color:#64b5f6;color:#90caf9\">📦 Material Reconciliation →</a>'+'<a class=\"zb-prj\" href=\"/clearance\" style=\"border-color:#ffb74d;color:#ffcc80\">📨 Clearance Mails →</a>'" + anchor);
+  js = js.replace(tail, () => "Augmentation →</a>')+'<a class=\"zb-prj\" id=\"mat-link\" href=\"/materials\" style=\"border-color:#64b5f6;color:#90caf9\">📦 Material Reconciliation →</a>'" + anchor);
   fs.writeFileSync(ap, js);
   log('top-bar Material Reconciliation link added');
+}
+
+// Clearance Mails link right after the Material Reconciliation link (added separately so it applies even when mat-link already exists)
+{
+  let j2 = fs.readFileSync(ap, 'utf8');
+  const mat = "📦 Material Reconciliation →</a>'";
+  if (j2.includes('href="/clearance"')) log('clearance link already applied');
+  else if (j2.split(mat).length < 2) log('clearance link: Material Reconciliation link not found, skipped');
+  else {
+    j2 = j2.split(mat).join(mat + "+'<a class=\"zb-prj\" href=\"/clearance\" style=\"border-color:#ffb74d;color:#ffcc80\">📨 Clearance Mails →</a>'");
+    fs.writeFileSync(ap, j2);
+    log('top-bar Clearance Mails link added');
+  }
 }
