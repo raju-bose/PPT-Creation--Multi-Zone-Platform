@@ -128,32 +128,90 @@ const MK=()=>isAtg(SUB)&&PART>1?SUB+'_P'+PART:SUB;
 function setPart(n){PART=n;openSub(SUB)}
 async function openSub(k){if(k!==SUB)PART=1;SUB=k;const t=typ(k),s=SITES[CUR],m=mail(t);
  V.innerHTML=`<div class="crumb"><a onclick="home()">Sites</a> › <a onclick="openSite(CUR)">${esc(CUR)} – ${esc(s.name)}</a> › <b>${esc(t.kind==='oem'?'OEM validation – '+t.label:t.label)}</b></div>
- ${isAtg(k)?`<div style="margin:6px 0 10px">Mail part: ${[1,2,3,4].map(n=>`<button class="btn ${n===PART?'':'g'}" style="padding:5px 10px;margin-right:4px" onclick="setPart(${n})">${n===1?'Part 1 – Photos &amp; Documents':'Part '+n+' – Videos'}</button>`).join('')}</div>`:''}<h3>📷 Photos / 🎬 Videos ${isAtg(k)?'(Part '+PART+')':''}</h3><input type="file" id="pf" accept="image/*,video/*,application/pdf" multiple onchange="upload(this.files)"> <span id="pmsg"></span><div class="ph" id="ph" style="margin-top:10px">Loading…</div>
+ ${isAtg(k)?`<div style="margin:6px 0 10px">Mail part: ${[1,2,3,4].map(n=>`<button class="btn ${n===PART?'':'g'}" style="padding:5px 10px;margin-right:4px" onclick="setPart(${n})">${n===1?'Part 1 – Photos &amp; Documents':'Part '+n+' – Videos'}</button>`).join('')}</div>`:''}<h3>📷 Required photos / 🎬 videos (GPS + area name stamped automatically; mail kept under 10 MB) ${isAtg(k)?'(Part '+PART+')':''}</h3><input type="file" id="pf" accept="image/*,video/*,application/pdf" multiple onchange="upload(this.files)"> <span id="pmsg"></span><div class="ph" id="ph" style="margin-top:10px">Loading…</div>
  <h3>📝 Mail details</h3>${formUI(t)}<label style="margin-top:12px">Extra details (only used in standard format; one per line (one per line "Label: value")</label><textarea oninput="SITES[CUR].notes[SUB]=this.value;save()">${esc(s.notes[k]||'')}</textarea><div style="margin:12px 0"><button class="btn" style="background:#2e7d32;font-size:15px;padding:9px 18px" onclick="submitDetails()">✅ Submit details &amp; create mail draft</button> <span id="smsg" style="margin-left:8px"></span></div>
  <h3>✉ Mail draft</h3><label>From (sender)</label><select id="mfrom" style="padding:6px;border-radius:6px;margin-bottom:8px" onchange="FROM=+this.value;try{localStorage.setItem('clrFrom',FROM)}catch(e){};openSub(SUB)">${SENDERS.map((x,i)=>`<option value="${i}" ${i===FROM?'selected':''}>${esc(x[0])} &lt;${esc(x[1])}&gt;</option>`).join('')}</select><div class="grid"><div><label>To</label><textarea id="mto">${esc(m.to)}</textarea></div><div><label>Cc</label><textarea id="mcc">${esc(m.cc)}</textarea></div></div>
  <label>Subject</label><input id="msub" value="${esc(m.subject)}" oninput="this.dataset.edited=1"><div id="mprev" style="border:1px solid #ddd;border-radius:6px;padding:10px;margin:8px 0;overflow-x:auto">${m.html}</div>
  <button class="btn" onclick="draft()">📨 Create mail draft (Outlook, photos attached)</button> <button class="btn b" onclick="gmail()">Open in Gmail of sender (no photos)</button>`;
  photos()}
-async function photos(){const j=await api('photos',{ro:CUR,type:MK()});document.getElementById('ph').innerHTML=j.photos.length?j.photos.map(p=>`<div><a href="${esc(p.url)}" target="_blank">${/\.(mp4|mov|3gp|webm|mkv|avi)$/i.test(p.name)?`<video src="${esc(p.url)}" style="width:140px;height:105px;border-radius:6px;background:#000"></video>`:/\.pdf$/i.test(p.name)?`<div style="width:140px;height:105px;display:flex;align-items:center;justify-content:center;border:1px solid #ddd;border-radius:6px">📄 PDF</div>`:`<img src="${esc(p.url)}">`}</a><button title="Delete" onclick="delPhoto('${esc(p.path)}')">✕</button></div>`).join(''):'<i>No photos yet.</i>'}
 async function delPhoto(path){if(!confirm('Delete this photo?'))return;await api('delphoto',{path});photos()}
 function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{const k=Math.min(1,2000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.85))};i.onerror=()=>no(new Error('Not an image: '+file.name));i.src=u})}
-async function upload(files){const msg=document.getElementById('pmsg');let n=0,err='';for(const f of files){try{msg.textContent=`⏳ Uploading ${++n}/${files.length}…`;if(/^image\//.test(f.type))await api('upload',{ro:CUR,type:MK(),name:f.name,image:await shrink(f)});else{if(f.size>49*1024*1024)throw new Error(f.name+' is '+(f.size/1048576).toFixed(0)+' MB – max 49 MB per video. Please trim/compress it (or send via WhatsApp first, then save) and upload again.');const u=await api('uploadurl',{ro:CUR,type:MK(),name:f.name,mime:f.type});const pr=await fetch(u.url,{method:'PUT',headers:{'content-type':f.type||'application/octet-stream','x-upsert':'false'},body:f});if(!pr.ok){let t='';try{t=(await pr.json()).message||''}catch(_){}throw new Error('Upload failed for '+f.name+' ('+pr.status+(t?': '+t:'')+')')}}}catch(e){err=e.message}}msg.textContent=err?'⚠ '+err:'✔ Uploaded';document.getElementById('pf').value='';photos()}
 function cur(){const m=mail(typ(SUB));return{...m,to:document.getElementById('mto').value,cc:document.getElementById('mcc').value,subject:document.getElementById('msub').value}}
 function mark(){SITES[CUR].sent=SITES[CUR].sent||{};SITES[CUR].sent[MK()]=new Date().toLocaleDateString('en-GB');save()}
 const b64=buf=>{let s='',u=new Uint8Array(buf);for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s).replace(/.{76}/g,'$&\r\n')};
 const encH=t=>/^[\x20-\x7e]*$/.test(t)?t:'=?UTF-8?B?'+btoa(unescape(encodeURIComponent(t)))+'?=';
-async function buildEml(m){const j=await api('photos',{ro:CUR,type:MK()});const B='clr_'+Math.random().toString(36).slice(2),one=x=>String(x||'').replace(/[\r\n]+/g,' ').trim();
- let parts=[`--${B}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(new TextEncoder().encode(m.html))}\r\n`],tot=0;
- for(const p of j.photos){st(`⏳ Adding ${p.name}…`);const r=await fetch(p.url);if(!r.ok)continue;const bl=await r.blob();tot+=bl.size;const nm=p.name.replace(/^\d+_/,'');
-  parts.push(`--${B}\r\nContent-Type: ${bl.type||'application/octet-stream'}; name="${nm}"\r\nContent-Disposition: attachment; filename="${nm}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(await bl.arrayBuffer())}\r\n`)}
- const eml=`X-Unsent: 1\r\nFrom: ${one(m.from)}\r\nTo: ${one(m.to)}\r\n`+(one(m.cc)?`Cc: ${one(m.cc)}\r\n`:'')+`Subject: ${encH(one(m.subject))}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${B}"\r\n\r\n`+parts.join('')+`--${B}--\r\n`;
- return{blob:new Blob([eml],{type:'message/rfc822'}),mb:tot/1048576}}
 async function submitDetails(){const S=SITES[CUR],f=FORMS[typ(SUB).key]||{F:[],T:[]},msg=document.getElementById('smsg');S.v=S.v||{};const miss=[];
  if(f&&!(isAtg(typ(SUB).key)&&PART>1)){if(!S.name)miss.push('RO name');f.F.forEach(([k,l])=>{const x=V_(k);if(x&&!S.v[k])S.v[k]=x;if(!String(x||'').trim())miss.push(l)});f.T.forEach(([k,l])=>{const x=V_(k);if(x&&!S.v[k])S.v[k]=x;if(!String(x||'').trim())miss.push(l)})}
  if(miss.length&&!confirm('These details are still blank:\n• '+miss.join('\n• ')+'\n\nCreate the mail draft anyway?')){msg.textContent='⚠ Fill: '+miss.join(', ');return}
  msg.textContent='⏳ Saving…';clearTimeout(tm);try{await api('save',{site:S})}catch(e){msg.textContent='⚠ '+e.message;return}
  msg.textContent='✔ Saved – building draft…';prev();await draft();msg.textContent='✔ Submitted – mail draft downloaded (open the .eml file, check and Send)'}
-async function draft(){st('⏳ Building draft…');const e=await buildEml(cur());if(e.mb>20)alert(`Attachments total ${e.mb.toFixed(1)} MB – most mail servers accept up to about 20–25 MB. Split the videos across Part 2/3/4 if Outlook refuses it.`);const b=e.blob,a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`${CUR}_${MK()}_clearance.eml`;a.click();mark();st('✔ Draft downloaded – open it to edit & send in Outlook')}
+async function draft(){st('⏳ Building draft…');const e=await buildEml(cur());if(e.missing.length&&!confirm('Still missing:\n• '+e.missing.join('\n• ')+'\n\nCreate the draft anyway?')){st('⚠ Add the missing photos first');return}const b=e.blob,a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`${CUR}_${MK()}_clearance.eml`;a.click();mark();st(`✔ Draft downloaded (${e.mb.toFixed(1)} MB${e.links?', '+e.links+' video(s) as links':''}) – open it to edit & send in Outlook`)}
 function gmail(){const m=cur();open('https://mail.google.com/mail/?authuser='+encodeURIComponent(SENDERS[FROM][1])+'&view=cm&fs=1&to='+encodeURIComponent(m.to.replace(/;/g,','))+'&cc='+encodeURIComponent(m.cc.replace(/;/g,','))+'&su='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(document.getElementById('mprev').innerText),'_blank');mark()}
+// ---- Required photo checklist ("folders" named after each photo) ----
+const REQ_DEF={JIO_AIRFIBER:['Air-Fiber ODU installed','Router with LAN connection','Router configuration screen','Speed test'],
+ CCTV:['NVR and rack','NVR view - all cameras','NVR network settings','Switch or Router','Site front with signboard'],
+ OEM_AMS:['AMS cabinet front','AMS cabinet inside wiring','AMS status screen','Sensors installed'],
+ OEM_EPS:['EPS display front with price','EPS controller','EPS cabling'],
+ OEM_IPC:['IPC front','IPC rear connections','IPC status screen'],
+ OEM_MMS:['MMS camera installed','MMS count screen'],
+ OEM_OPT:['OPT installed on DU','OPT screen','OPT serial number label'],
+ _:['Site front with signboard','Equipment installed','Status screen']};
+const slug=n=>String(n).replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,40)||'photo';
+function reqList(){const s=SITES[CUR],own=(s.req||{})[MK()];if(own!=null)return own.split('\n').map(x=>x.trim()).filter(Boolean);
+ if(isAtg(SUB))return PART>1?['Video 1','Video 2','Video 3']:rowsOf('atgatt').map(r=>r[1]).filter(Boolean);return REQ_DEF[SUB]||REQ_DEF._}
+function editReq(){const cur=reqList().join('\n'),v=prompt('Required photos / videos for this mail (one name per line):',cur);if(v==null)return;const s=SITES[CUR];s.req=s.req||{};s.req[MK()]=v;save();photos()}
+const isVid=n=>/\.(mp4|m4v|mov|3gp|3gpp|webm|mkv|avi)$/i.test(n);
+const thumb=p=>`<div><a href="${esc(p.url)}" target="_blank">${isVid(p.name)?`<video src="${esc(p.url)}" style="width:140px;height:105px;border-radius:6px;background:#000"></video>`:/\.pdf$/i.test(p.name)?`<div style="width:140px;height:105px;display:flex;align-items:center;justify-content:center;border:1px solid #ddd;border-radius:6px">📄 PDF</div>`:`<img src="${esc(p.url)}">`}</a><button title="Delete" onclick="delPhoto('${esc(p.path)}')">✕</button></div>`;
+const slotOf=name=>name.replace(/^\d+_/,'').replace(/\.[^.]+$/,'');
+async function photos(){const j=await api('photos',{ro:CUR,type:MK()}),R=reqList(),used=new Set();let done=0;
+ const rows=R.map(l=>{const sl=slug(l),ps=j.photos.filter(p=>slotOf(p.name)===sl);ps.forEach(p=>used.add(p.path));if(ps.length)done++;
+  return `<div style="border:1px solid #ddd;border-radius:8px;padding:8px;margin:6px 0"><b>${ps.length?'✅':'⬜'} 📁 ${esc(l)}</b> <button class="btn g" style="padding:3px 10px;margin-left:8px" onclick="pick('${esc(sl)}')">📷 Add</button><div class="ph" style="margin-top:6px">${ps.map(thumb).join('')}</div></div>`});
+ const other=j.photos.filter(p=>!used.has(p.path));
+ document.getElementById('ph').innerHTML=`<div style="margin-bottom:6px"><b>Required: ${done}/${R.length} done</b> ${done===R.length?'✔ all attached':''} <a style="cursor:pointer;margin-left:8px" onclick="editReq()">✏ edit list</a></div>`+rows.join('')+(other.length?`<div style="border:1px dashed #bbb;border-radius:8px;padding:8px;margin:6px 0"><b>📁 Other files</b><div class="ph" style="margin-top:6px">${other.map(thumb).join('')}</div></div>`:'')}
+let SLOT='';function pick(sl){SLOT=sl;let i=document.getElementById('slotf');if(!i){i=document.createElement('input');i.type='file';i.id='slotf';i.multiple=true;i.accept='image/*,video/*,application/pdf';i.style.display='none';i.onchange=()=>{upload(i.files,SLOT);i.value=''};document.body.appendChild(i)}i.click()}
+
+// ---- GPS location + area name stamped on every photo ----
+function exifGps(buf){try{const v=new DataView(buf);if(v.getUint16(0)!==0xFFD8)return null;let o=2;while(o<v.byteLength-4){const m=v.getUint16(o),L=v.getUint16(o+2);
+ if(m===0xFFE1&&v.getUint32(o+4)===0x45786966){const t=o+10,le=v.getUint16(t)===0x4949,u16=x=>v.getUint16(t+x,le),u32=x=>v.getUint32(t+x,le);
+  const ifd=(off,tag)=>{const n=u16(off);for(let i=0;i<n;i++){const e=off+2+i*12;if(u16(e)===tag)return e}return -1};
+  const g=ifd(u32(4),0x8825);if(g<0)return null;const go=u32(g+8),rat=e=>{const p=u32(e+8);return[0,1,2].map(k=>u32(p+k*8)/u32(p+k*8+4))};
+  const la=ifd(go,2),lo=ifd(go,4),lr=ifd(go,1),lor=ifd(go,3);if(la<0||lo<0)return null;const dm=a=>a[0]+a[1]/60+a[2]/3600;
+  let lat=dm(rat(la)),lon=dm(rat(lo));if(lr>=0&&String.fromCharCode(v.getUint8(t+lr+8))==='S')lat=-lat;if(lor>=0&&String.fromCharCode(v.getUint8(t+lor+8))==='W')lon=-lon;return lat||lon?{lat,lon}:null}
+ o+=2+L}}catch(e){}return null}
+let HERE=null;const here=()=>HERE?Promise.resolve(HERE):new Promise(ok=>{if(!navigator.geolocation)return ok(null);navigator.geolocation.getCurrentPosition(p=>ok(HERE={lat:p.coords.latitude,lon:p.coords.longitude}),()=>ok(null),{enableHighAccuracy:true,timeout:9000,maximumAge:120000})});
+const AREA={};async function areaOf(g){const k=g.lat.toFixed(4)+','+g.lon.toFixed(4);if(AREA[k])return AREA[k];try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=16&lat=${g.lat}&lon=${g.lon}`);const j=await r.json(),a=j.address||{};
+ return AREA[k]=[a.suburb||a.neighbourhood||a.hamlet,a.village||a.town||a.city,a.state_district||a.county,a.state,a.postcode].filter(Boolean).filter((x,i,A)=>A.indexOf(x)===i).join(', ')}catch(e){return ''}}
+async function stamped(file,label){const buf=await file.arrayBuffer();let g=exifGps(buf),src='photo';if(!g){g=await here();src='phone'}const area=g?await areaOf(g):'';
+ const img=await new Promise((ok,no)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{ok(i);URL.revokeObjectURL(u)};i.onerror=()=>no(new Error('Not an image: '+file.name));i.src=u});
+ const k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);
+ const d=new Date(file.lastModified||Date.now()),S=SITES[CUR],fs=Math.max(14,Math.round(c.width/45));
+ const L=[`${CUR} – ${S.name||''}${label?' | '+label:''}`,area||'Area: not available',g?`Lat ${g.lat.toFixed(6)}°  Long ${g.lon.toFixed(6)}°${src==='phone'?' (phone GPS)':''}`:'GPS: not available – turn on location / camera geo-tag',d.toLocaleString('en-IN')];
+ const h=L.length*fs*1.35+fs*.6;x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,c.height-h,c.width,h);x.fillStyle='#fff';x.font=`${fs}px Arial`;L.forEach((t,i)=>x.fillText(t,fs*.5,c.height-h+fs*(1.2+i*1.35),c.width-fs));
+ return c.toDataURL('image/jpeg',.82)}
+
+// ---- Upload into the chosen photo folder ----
+async function upload(files,slot){const msg=document.getElementById('pmsg');let n=0,err='';const R=reqList(),label=slot?R.find(l=>slug(l)===slot)||'':'';
+ for(const f of files){try{msg.textContent=`⏳ Uploading ${++n}/${files.length}…`;const ext=(f.name.match(/\.[A-Za-z0-9]{2,5}$/)||[''])[0];const nm=slot?slot+ext:f.name;
+  if(/^image\//.test(f.type)){msg.textContent=`⏳ Adding GPS & area to ${n}/${files.length}…`;await api('upload',{ro:CUR,type:MK(),name:slot||f.name,image:await stamped(f,label)})}
+  else{if(f.size>49*1024*1024)throw new Error(f.name+' is '+(f.size/1048576).toFixed(0)+' MB – max 49 MB per video.');const u=await api('uploadurl',{ro:CUR,type:MK(),name:nm,mime:f.type});const pr=await fetch(u.url,{method:'PUT',headers:{'content-type':f.type||'application/octet-stream','x-upsert':'false'},body:f});if(!pr.ok){let t='';try{t=(await pr.json()).message||''}catch(_){}throw new Error('Upload failed for '+f.name+' ('+pr.status+(t?': '+t:'')+')')}}}catch(e){err=e.message}}
+ msg.textContent=err?'⚠ '+err:'✔ Uploaded';const pf=document.getElementById('pf');if(pf)pf.value='';photos()}
+
+// ---- Mail max 10 MB: photos recompressed to fit, big videos sent as links ----
+const MAILMAX=10*1048576,RAWMAX=Math.floor(MAILMAX/1.37)-60000;
+async function squeeze(bl,target){if(bl.size<=target)return bl;const img=await new Promise(ok=>{const u=URL.createObjectURL(bl),i=new Image();i.onload=()=>ok(i);i.src=u});let s=1,q=.8,out=bl;
+ for(let t=0;t<8&&out.size>target;t++){const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);out=await new Promise(ok=>c.toBlob(ok,'image/jpeg',q));if(q>.5)q-=.1;else s*=.8}return out}
+async function buildEml(m){const j=await api('photos',{ro:CUR,type:MK()});const B='clr_'+Math.random().toString(36).slice(2),one=x=>String(x||'').replace(/[\r\n]+/g,' ').trim();
+ const R=reqList(),lab={};R.forEach(l=>lab[slug(l)]=l);const cnt={};let files=[];
+ for(const p of j.photos){st(`⏳ Adding ${p.name}…`);const r=await fetch(p.url);if(!r.ok)continue;const bl=await r.blob(),ext=(p.name.match(/\.[A-Za-z0-9]+$/)||[''])[0],sl=slotOf(p.name),base=lab[sl]||sl;cnt[base]=(cnt[base]||0)+1;
+  files.push({p,bl,img:/^image\//.test(bl.type)||/\.(jpe?g|png|webp)$/i.test(ext),nm:(cnt[base]>1?`${base} (${cnt[base]})`:base)+ext})}
+ const links=[];let other=files.filter(f=>!f.img).reduce((a,f)=>a+f.bl.size,0);
+ for(const f of files.filter(f=>!f.img&&isVid(f.nm)).sort((a,b)=>b.bl.size-a.bl.size)){if(other<=RAWMAX*.6)break;links.push(f);other-=f.bl.size}
+ files=files.filter(f=>!links.includes(f));const imgs=files.filter(f=>f.img),itot=imgs.reduce((a,f)=>a+f.bl.size,0),budget=Math.max(RAWMAX-other,imgs.length*60000);
+ if(itot>budget)for(const f of imgs){st(`⏳ Compressing ${f.nm}…`);f.bl=await squeeze(f.bl,Math.floor(budget*f.bl.size/itot))}
+ let html=m.html;if(links.length){const L=await api('links',{paths:links.map(f=>f.p.path)});html=html.replace('Thanks &amp; Regards',`<b>Videos (too large to attach – download links valid 7 days):</b><br>${links.map((f,i)=>`<a href="${esc(L.urls[i])}">${esc(f.nm)}</a>`).join('<br>')}<br><br>Thanks &amp; Regards`)}
+ let parts=[`--${B}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(new TextEncoder().encode(html))}\r\n`],tot=0;
+ for(const f of files){tot+=f.bl.size;parts.push(`--${B}\r\nContent-Type: ${f.bl.type||'application/octet-stream'}; name="${f.nm}"\r\nContent-Disposition: attachment; filename="${f.nm}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(await f.bl.arrayBuffer())}\r\n`)}
+ const eml=`X-Unsent: 1\r\nFrom: ${one(m.from)}\r\nTo: ${one(m.to)}\r\n`+(one(m.cc)?`Cc: ${one(m.cc)}\r\n`:'')+`Subject: ${encH(one(m.subject))}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${B}"\r\n\r\n`+parts.join('')+`--${B}--\r\n`;
+ const blob=new Blob([eml],{type:'message/rfc822'});return{blob,mb:blob.size/1048576,links:links.length,missing:R.filter(l=>!files.concat(links).some(f=>slotOf(f.p.name)===slug(l)))}}
 load().catch(()=>{});
 </script></body></html>
