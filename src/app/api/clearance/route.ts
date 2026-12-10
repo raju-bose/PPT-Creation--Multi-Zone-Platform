@@ -87,6 +87,14 @@ export async function POST(req: NextRequest) {
         if (error || !data) throw new Error(error?.message || 'Could not prepare upload.');
         return json({ ok: true, url: data.signedUrl });
       }
+      case 'links': {
+        // 7-day download links for videos too large to attach (mail is kept under 10 MB).
+        const paths = (Array.isArray(body.paths) ? body.paths : []).map(String).filter((p: string) => /^[A-Z0-9_-]+\/[A-Za-z0-9_-]+\/[^/]+$/.test(p)).slice(0, 20);
+        if (!paths.length) return json({ ok: true, urls: [] });
+        const { data, error } = await db.storage.from(BUCKET).createSignedUrls(paths, 7 * 24 * 3600);
+        if (error) throw new Error(error.message);
+        return json({ ok: true, urls: (data || []).map((x: any) => x.signedUrl) });
+      }
       case 'delphoto': {
         const p = String(body.path || '');
         if (!/^[A-Z0-9_-]+\/[A-Za-z0-9_-]+\/[^/]+$/.test(p)) throw new Error('Bad path.');
