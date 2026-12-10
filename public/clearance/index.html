@@ -29,7 +29,7 @@ const TYPES=[
  {key:'OEM_IPC',label:'IPC',kind:'oem',to:'vishaln@dynalogindia.com; asg-support@dynalogindia.com; ipcsupport@dynalogindia.com',cc:''},
  {key:'OEM_MMS',label:'MMS',kind:'oem',to:'rbml.mmssupport@jiobp.com; Aakash3.Bhatnagar@jiobp.com',cc:''},
  {key:'OEM_OPT',label:'OPT',kind:'oem',to:'vivin.mathew@gilbarco.com; ajay.solanki@gilbarco.com; nilesh.acharya@invenco.com',cc:'Prathmesh.Panvelkar@jiobp.com'}];
-const SENDERS=[['Raju Bose','rajubose.adityainfonet@gmail.com'],['Gaurav Srivastava','gauravsrivastava.adityainfonet@gmail.com'],['Yugandhar Kanekar','yugandhar.adityainfonet@gmail.com'],['Promis Koli','promiskoli.adityainfonet@gmail.com']];
+const VERC='v2';const SENDERS=[['Raju Bose','rajubose.adityainfonet@gmail.com'],['Gaurav Srivastava','gauravsrivastava.adityainfonet@gmail.com'],['Yugandhar Kanekar','yugandhar.adityainfonet@gmail.com'],['Promis Koli','promiskoli.adityainfonet@gmail.com']];
 let FROM=(()=>{try{return +localStorage.getItem('clrFrom')||0}catch(e){return 0}})();
 let SITES={},USER='',CUR=null,SUB=null;const V=document.getElementById('view');
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -56,19 +56,49 @@ function openSite(ro){CUR=ro;SUB=null;const s=SITES[ro];
 function addType(){const label=prompt('Clearance name (e.g. DU Clearance)');if(!label)return;const to=prompt('To (emails separated by ;)')||'';const s=SITES[CUR];s.custom=s.custom||[];
  s.custom.push({key:'C_'+label.toUpperCase().replace(/[^A-Z0-9]+/g,'_').slice(0,30),label,kind:'clr',to,cc:''});save();openSite(CUR)}
 const typ=k=>types(SITES[CUR]).find(t=>t.key===k);
+
+// Exact mail formats copied from the ASF034 clearance mails (PDF). F = single fields, T = tables (one row per line, columns split by | or Tab).
+const ATG_F=[['dus','No. of DUs'],['gw','Gateway'],['atgip','ATG IP'],['ipcip','IPC IP']];
+const ATG_T=[['tanks','Tank details',['TANK NO.','CAPACITY','NET CAPACITY (vol. in ltr)','PROBE WIRE SPEED','PROBE SR. NO.'],'TK 1 | HSD 30 KL | 32850 | 8.970 | 64676-A431-5222'],
+ ['devices','Device serial numbers',['DEVICE','SERIAL NO.'],'TK SUMP 1 | 200005780\nINT SENSOR 1 | 210002261\nATG SR. NO. | ELKB01670'],
+ ['atgatt','Attachments',['#','ATTACHMENTS','STATUS'],'1 | Inventory Status | Attached\n2 | IPC Status | Attached\n3 | Tanks Status | Attached\n4 | Sensor Status | Attached\n5 | Hooter Event Status | Attached\n6 | Configurations Header Settings | Attached\n7 | ATG Low Level Interlocked Settings | Attached\n8 | Misc. | Attached']];
+const FORMS={
+ ATG:{exact:1,F:ATG_F,T:ATG_T},AUTOMATION:{exact:1,F:ATG_F,T:ATG_T},
+ JIO_AIRFIBER:{exact:1,subject:(ro,nm)=>`Need Private JIO Air - Fiber Link Configuration @ ${ro}_ ${nm} NRO.`,
+  F:[['ticket','SDWAN ticket no.'],['cctvgw','CCTV GW'],['nvrip','NVR IP'],['mask','Subnet mask']],
+  T:[['router','PETRO Router Details',['Sr. No.','State','City','Site Code','Site Name','Link Type','Model','Vlan','Site Gateway/Subnet mask Format'],'1 | Assam | Kokrajhar | ASF034 | Gosaingaon NRO | Pvt Link (Jio Air Fiber) | C1121X-8P | 10.230.32.71 | 10.230.32.71 / 255.255.255.192']]},
+ OEM_OPT:{exact:1,subject:(ro,nm)=>`Need OEM validation for OPT installation @ ${ro}_ ${nm} NRO.`,
+  F:[['stcode','State code'],['state','State'],['contact','Contact person (name & phone)'],['totalopt','Total OPT'],['optver','Version installed']],T:[]}};
+const V_=k=>{const v=(SITES[CUR].v=SITES[CUR].v||{})[k];return v!=null?v:(k==='atgatt'?ATG_T[2][3]:'')};
+const rowsOf=k=>V_(k).split('\n').map(l=>l.split(/\s*[|\t]\s*/).map(x=>x.trim())).filter(r=>r.some(Boolean));
+const TB='border="1" cellpadding="4" style="border-collapse:collapse;font-size:10pt"';
+const tbl=(head,rows)=>rows.length?`<table ${TB}><tr>${head.map(h=>`<th style="background:#d9e2f3">${esc(h)}</th>`).join('')}</tr>${rows.map(r=>`<tr>${head.map((_,i)=>`<td>${esc(r[i]||'')}</td>`).join('')}</tr>`).join('')}</table><br>`:'';
+function bodyOf(t,s,nm){const f=FORMS[t.key],ro=s.ro;
+ if(t.key==='ATG'||t.key==='AUTOMATION')return `Kindly check the configurations and provide the ATG &amp; Automation Clearance for the concerned site.<br>Site related details, documents and photos are attached for your reference.<br><br><b>EMAIL PART ONE : Photos &amp; Documents</b><br><br>`+
+  tbl(['RO CODE','RO NAME','NO OF DUs','GATEWAY','ATG IP','IPC IP','ENGINEER','ENGINEER PH. NO'],[[ro,nm,V_('dus'),V_('gw'),V_('atgip'),V_('ipcip'),s.eng,s.phone]])+
+  tbl(ATG_T[0][2],rowsOf('tanks'))+tbl(ATG_T[1][2],rowsOf('devices'))+tbl(['#','ATTACHMENTS',ro],rowsOf('atgatt'));
+ if(t.key==='JIO_AIRFIBER')return `We have raised a ticket no:- ${esc(V_('ticket'))} for SDWAN at subjected site<br>Please help the site team in configuration of JIO Air - Fiber Link at site.<br><br>Our Engineer Mr. ${esc(s.eng)} - ${esc(s.phone)} is available at the site.<br><br>Kindly find the switch details mentioned below for your reference.<br><br>`+
+  tbl(['RO CODE','RO NAME','CCTV GW','NVR IP','SUBNET MASK','ENGINEER','ENG. CONTACT'],[[ro,nm,V_('cctvgw'),V_('nvrip'),V_('mask'),s.eng,s.phone]])+'<b>PETRO Router Details</b><br><br>'+tbl(f.T[0][2],rowsOf('router'));
+ if(t.key==='OEM_OPT')return `Please check &amp; validate the installation of OPT at ${esc(ro)}_ ${esc(nm)} NRO.<br>We would require an installation clearance for the same.<br>Images are attached for your reference.<br><br>`+
+  tbl(['RO CODE','RO NAME','STATE CODE','STATE','CONTACT PERSON','TOTAL OPT','VERSION INSTALL'],[[ro,nm+' NRO',V_('stcode'),V_('state'),V_('contact'),V_('totalopt'),V_('optver')]]);
+ return null}
+function formUI(t){const f=FORMS[t.key];if(!f)return '<p style="color:#b26a00">⚠ The original request text for this clearance was hidden in the PDF ("Quoted text hidden"), so a standard format is used. Send me that original mail and I will copy it exactly.</p>';
+ return '<p style="color:#2e7d32">✔ Same format as the ASF034 mail.</p><div class="grid">'+f.F.map(([k,l])=>`<div><label>${esc(l)}</label><input value="${esc(V_(k))}" oninput="SITES[CUR].v=SITES[CUR].v||{};SITES[CUR].v['${k}']=this.value;save();prev()"></div>`).join('')+'</div>'+
+  f.T.map(([k,l,cols,ex])=>`<label style="margin-top:8px">${esc(l)} – one row per line, columns: ${esc(cols.join(' | '))} (paste from Excel works)</label><textarea style="min-height:90px" placeholder="${esc(ex)}" oninput="SITES[CUR].v=SITES[CUR].v||{};SITES[CUR].v['${k}']=this.value;save();prev()">${esc(V_(k))}</textarea>`).join('')}
+function prev(){const m=mail(typ(SUB));const d=document.getElementById('mprev');if(d)d.innerHTML=m.html;const sb=document.getElementById('msub');if(sb&&!sb.dataset.edited)sb.value=m.subject}
 function mail(t){const s=SITES[CUR],nm=s.name||'';
- const subject=t.kind==='oem'?`Need OEM validation for ${t.label} installation @ ${s.ro} _ ${nm}.`:t.kind==='cfg'?`Need ${t.label} @ ${s.ro} _ ${nm} NRO.`:`Need ${t.label} Clearance @ ${s.ro} _ ${nm} NRO.`;
+ const subject=FORMS[t.key]&&FORMS[t.key].subject?FORMS[t.key].subject(s.ro,nm):t.kind==='oem'?`Need OEM validation for ${t.label} installation @ ${s.ro} _ ${nm}.`:t.kind==='cfg'?`Need ${t.label} @ ${s.ro} _ ${nm} NRO.`:`Need ${t.label} Clearance @ ${s.ro} _ ${nm} NRO.`;
  const ask=t.kind==='oem'?`validate the ${t.label} installation and provide the OEM validation`:t.kind==='cfg'?`do the ${t.label}`:`check the configurations and provide the ${t.label} Clearance`;
  const rows=[['RO Code',s.ro],['RO Name',nm]].concat((s.details||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat((SITES[CUR].notes[t.key]||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat([['Site Engineer',s.eng],['Contact No.',s.phone]]).filter(r=>r[1]);
- const html=`<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">Dear Team,<br><br>Kindly ${esc(ask)} for the concerned site.<br>Site related details, documents and photos are attached for your reference.<br><br><table border="1" cellpadding="5" style="border-collapse:collapse">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><br>Thanks &amp; Regards,<br>${esc(SENDERS[FROM][0])}<br>Aditya Infonet</div>`;
+ const ex=bodyOf(t,s,nm);const html=`<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">Dear Team,<br><br>${ex!=null?ex:`Kindly ${esc(ask)} for the concerned site.<br>Site related details, documents and photos are attached for your reference.<br><br><table border="1" cellpadding="5" style="border-collapse:collapse">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><br>`}Thanks &amp; Regards,<br>${esc(SENDERS[FROM][0])}<br>Aditya Infonet</div>`;
  const cc=[...new Set(COMMON_CC.filter(x=>x.toLowerCase()!==SENDERS[FROM][1]).concat((t.cc||'').split(';'),[s.engMail]).map(x=>(x||'').trim()).filter(Boolean))].join('; ');
  return{from:`${SENDERS[FROM][0]} <${SENDERS[FROM][1]}>`,to:t.to,cc,subject,html}}
 async function openSub(k){SUB=k;const t=typ(k),s=SITES[CUR],m=mail(t);
  V.innerHTML=`<div class="crumb"><a onclick="home()">Sites</a> › <a onclick="openSite(CUR)">${esc(CUR)} – ${esc(s.name)}</a> › <b>${esc(t.kind==='oem'?'OEM validation – '+t.label:t.label)}</b></div>
  <h3>📷 Photos</h3><input type="file" id="pf" accept="image/*" multiple onchange="upload(this.files)"> <span id="pmsg"></span><div class="ph" id="ph" style="margin-top:10px">Loading…</div>
- <label style="margin-top:12px">Extra details only for this mail (one per line "Label: value")</label><textarea oninput="SITES[CUR].notes[SUB]=this.value;save()">${esc(s.notes[k]||'')}</textarea>
+ <h3>📝 Mail details</h3>${formUI(t)}<label style="margin-top:12px">Extra details (only used in standard format; one per line (one per line "Label: value")</label><textarea oninput="SITES[CUR].notes[SUB]=this.value;save()">${esc(s.notes[k]||'')}</textarea>
  <h3>✉ Mail draft</h3><label>From (sender)</label><select id="mfrom" style="padding:6px;border-radius:6px;margin-bottom:8px" onchange="FROM=+this.value;try{localStorage.setItem('clrFrom',FROM)}catch(e){};openSub(SUB)">${SENDERS.map((x,i)=>`<option value="${i}" ${i===FROM?'selected':''}>${esc(x[0])} &lt;${esc(x[1])}&gt;</option>`).join('')}</select><div class="grid"><div><label>To</label><textarea id="mto">${esc(m.to)}</textarea></div><div><label>Cc</label><textarea id="mcc">${esc(m.cc)}</textarea></div></div>
- <label>Subject</label><input id="msub" value="${esc(m.subject)}"><div style="border:1px solid #ddd;border-radius:6px;padding:10px;margin:8px 0">${m.html}</div>
+ <label>Subject</label><input id="msub" value="${esc(m.subject)}" oninput="this.dataset.edited=1"><div id="mprev" style="border:1px solid #ddd;border-radius:6px;padding:10px;margin:8px 0;overflow-x:auto">${m.html}</div>
  <button class="btn" onclick="draft()">📨 Create mail draft (Outlook, photos attached)</button> <button class="btn b" onclick="gmail()">Open in Gmail of sender (no photos)</button>`;
  photos()}
 async function photos(){const j=await api('photos',{ro:CUR,type:SUB});document.getElementById('ph').innerHTML=j.photos.length?j.photos.map(p=>`<div><a href="${esc(p.url)}" target="_blank"><img src="${esc(p.url)}"></a><button title="Delete" onclick="delPhoto('${esc(p.path)}')">✕</button></div>`).join(''):'<i>No photos yet.</i>'}
@@ -78,6 +108,6 @@ async function upload(files){const msg=document.getElementById('pmsg');let n=0;f
 function cur(){const m=mail(typ(SUB));return{...m,to:document.getElementById('mto').value,cc:document.getElementById('mcc').value,subject:document.getElementById('msub').value}}
 function mark(){SITES[CUR].sent=SITES[CUR].sent||{};SITES[CUR].sent[SUB]=new Date().toLocaleDateString('en-GB');save()}
 async function draft(){st('⏳ Building draft…');const r=await api('eml',{ro:CUR,type:SUB,mail:cur()},true);const b=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`${CUR}_${SUB}_clearance.eml`;a.click();mark();st('✔ Draft downloaded – open it to edit & send in Outlook')}
-function gmail(){const m=cur();open('https://mail.google.com/mail/?authuser='+encodeURIComponent(SENDERS[FROM][1])+'&view=cm&fs=1&to='+encodeURIComponent(m.to.replace(/;/g,','))+'&cc='+encodeURIComponent(m.cc.replace(/;/g,','))+'&su='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(document.querySelector('#view div[style*="Calibri"]').innerText),'_blank');mark()}
+function gmail(){const m=cur();open('https://mail.google.com/mail/?authuser='+encodeURIComponent(SENDERS[FROM][1])+'&view=cm&fs=1&to='+encodeURIComponent(m.to.replace(/;/g,','))+'&cc='+encodeURIComponent(m.cc.replace(/;/g,','))+'&su='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(document.getElementById('mprev').innerText),'_blank');mark()}
 load().catch(()=>{});
 </script></body></html>
