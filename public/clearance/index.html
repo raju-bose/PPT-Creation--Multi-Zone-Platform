@@ -126,7 +126,7 @@ function mail(t){const s=SITES[CUR],nm=s.name||'';
 const isAtg=k=>k==='ATG'||k==='AUTOMATION';
 const MK=()=>isAtg(SUB)&&PART>1?SUB+'_P'+PART:SUB;
 function setPart(n){PART=n;openSub(SUB)}
-async function openSub(k){if(k!==SUB)PART=1;SUB=k;const t=typ(k),s=SITES[CUR],m=mail(t);
+async function openSub(k){here();if(k!==SUB)PART=1;SUB=k;const t=typ(k),s=SITES[CUR],m=mail(t);
  V.innerHTML=`<div class="crumb"><a onclick="home()">Sites</a> › <a onclick="openSite(CUR)">${esc(CUR)} – ${esc(s.name)}</a> › <b>${esc(t.kind==='oem'?'OEM validation – '+t.label:t.label)}</b></div>
  ${isAtg(k)?`<div style="margin:6px 0 10px">Mail part: ${[1,2,3,4].map(n=>`<button class="btn ${n===PART?'':'g'}" style="padding:5px 10px;margin-right:4px" onclick="setPart(${n})">${n===1?'Part 1 – Photos &amp; Documents':'Part '+n+' – Videos'}</button>`).join('')}</div>`:''}<h3>📷 Required photos / 🎬 videos (GPS + area name stamped automatically; mail kept under 10 MB) ${isAtg(k)?'(Part '+PART+')':''}</h3><input type="file" id="pf" accept="image/*,video/*,application/pdf" multiple onchange="upload(this.files)"> <span id="pmsg"></span><div class="ph" id="ph" style="margin-top:10px">Loading…</div>
  <h3>📝 Mail details</h3>${formUI(t)}<label style="margin-top:12px">Extra details (only used in standard format; one per line (one per line "Label: value")</label><textarea oninput="SITES[CUR].notes[SUB]=this.value;save()">${esc(s.notes[k]||'')}</textarea><div style="margin:12px 0"><button class="btn" style="background:#2e7d32;font-size:15px;padding:9px 18px" onclick="submitDetails()">✅ Submit details &amp; create mail draft</button> <span id="smsg" style="margin-left:8px"></span></div>
@@ -178,8 +178,9 @@ function exifGps(buf){try{const v=new DataView(buf);if(v.getUint16(0)!==0xFFD8)r
   const la=ifd(go,2),lo=ifd(go,4),lr=ifd(go,1),lor=ifd(go,3);if(la<0||lo<0)return null;const dm=a=>a[0]+a[1]/60+a[2]/3600;
   let lat=dm(rat(la)),lon=dm(rat(lo));if(lr>=0&&String.fromCharCode(v.getUint8(t+lr+8))==='S')lat=-lat;if(lor>=0&&String.fromCharCode(v.getUint8(t+lor+8))==='W')lon=-lon;return lat||lon?{lat,lon}:null}
  o+=2+L}}catch(e){}return null}
-let HERE=null;const here=()=>HERE?Promise.resolve(HERE):new Promise(ok=>{if(!navigator.geolocation)return ok(null);navigator.geolocation.getCurrentPosition(p=>ok(HERE={lat:p.coords.latitude,lon:p.coords.longitude}),()=>ok(null),{enableHighAccuracy:true,timeout:9000,maximumAge:120000})});
-const AREA={};async function areaOf(g){const k=g.lat.toFixed(4)+','+g.lon.toFixed(4);if(AREA[k])return AREA[k];try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=16&lat=${g.lat}&lon=${g.lon}`);const j=await r.json(),a=j.address||{};
+const within=(pr,ms,dflt)=>Promise.race([pr.catch(()=>dflt),new Promise(ok=>setTimeout(()=>ok(dflt),ms))]);
+let HERE=null;const here=()=>HERE?Promise.resolve(HERE):within(new Promise(ok=>{if(!navigator.geolocation)return ok(null);navigator.geolocation.getCurrentPosition(p=>ok(HERE={lat:p.coords.latitude,lon:p.coords.longitude}),()=>ok(null),{enableHighAccuracy:true,timeout:8000,maximumAge:300000})}),9000,null);
+const AREA={};async function areaOf(g){const k=g.lat.toFixed(4)+','+g.lon.toFixed(4);if(AREA[k])return AREA[k];try{const ac=new AbortController();setTimeout(()=>ac.abort(),6000);const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=16&lat=${g.lat}&lon=${g.lon}`,{signal:ac.signal});const j=await r.json(),a=j.address||{};
  return AREA[k]=[a.suburb||a.neighbourhood||a.hamlet,a.village||a.town||a.city,a.state_district||a.county,a.state,a.postcode].filter(Boolean).filter((x,i,A)=>A.indexOf(x)===i).join(', ')}catch(e){return ''}}
 async function stamped(file,label){const buf=await file.arrayBuffer();let g=exifGps(buf),src='photo';if(!g){g=await here();src='phone'}const area=g?await areaOf(g):'';
  const img=await new Promise((ok,no)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{ok(i);URL.revokeObjectURL(u)};i.onerror=()=>no(new Error('Not an image: '+file.name));i.src=u});
@@ -192,7 +193,7 @@ async function stamped(file,label){const buf=await file.arrayBuffer();let g=exif
 // ---- Upload into the chosen photo folder ----
 async function upload(files,slot){const msg=document.getElementById('pmsg');let n=0,err='';const R=reqList(),label=slot?R.find(l=>slug(l)===slot)||'':'';
  for(const f of files){try{msg.textContent=`⏳ Uploading ${++n}/${files.length}…`;const ext=(f.name.match(/\.[A-Za-z0-9]{2,5}$/)||[''])[0];const nm=slot?slot+ext:f.name;
-  if(/^image\//.test(f.type)){msg.textContent=`⏳ Adding GPS & area to ${n}/${files.length}…`;await api('upload',{ro:CUR,type:MK(),name:slot||f.name,image:await stamped(f,label)})}
+  if(/^image\//.test(f.type)){msg.textContent=`⏳ Adding GPS & area to ${n}/${files.length}…`;await api('upload',{ro:CUR,type:MK(),name:slot||f.name,image:await stamped(f,label).catch(()=>shrink(f))})}
   else{if(f.size>49*1024*1024)throw new Error(f.name+' is '+(f.size/1048576).toFixed(0)+' MB – max 49 MB per video.');const u=await api('uploadurl',{ro:CUR,type:MK(),name:nm,mime:f.type});const pr=await fetch(u.url,{method:'PUT',headers:{'content-type':f.type||'application/octet-stream','x-upsert':'false'},body:f});if(!pr.ok){let t='';try{t=(await pr.json()).message||''}catch(_){}throw new Error('Upload failed for '+f.name+' ('+pr.status+(t?': '+t:'')+')')}}}catch(e){err=e.message}}
  msg.textContent=err?'⚠ '+err:'✔ Uploaded';const pf=document.getElementById('pf');if(pf)pf.value='';photos()}
 
