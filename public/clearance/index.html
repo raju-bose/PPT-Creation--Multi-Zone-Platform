@@ -29,6 +29,8 @@ const TYPES=[
  {key:'OEM_IPC',label:'IPC',kind:'oem',to:'vishaln@dynalogindia.com; asg-support@dynalogindia.com; ipcsupport@dynalogindia.com',cc:''},
  {key:'OEM_MMS',label:'MMS',kind:'oem',to:'rbml.mmssupport@jiobp.com; Aakash3.Bhatnagar@jiobp.com',cc:''},
  {key:'OEM_OPT',label:'OPT',kind:'oem',to:'vivin.mathew@gilbarco.com; ajay.solanki@gilbarco.com; nilesh.acharya@invenco.com',cc:'Prathmesh.Panvelkar@jiobp.com'}];
+const SENDERS=[['Raju Bose','rajubose.adityainfonet@gmail.com'],['Gaurav Srivastava','gauravsrivastava.adityainfonet@gmail.com'],['Yugandhar Kanekar','yugandhar.adityainfonet@gmail.com'],['Promis Koli','promiskoli.adityainfonet@gmail.com']];
+let FROM=(()=>{try{return +localStorage.getItem('clrFrom')||0}catch(e){return 0}})();
 let SITES={},USER='',CUR=null,SUB=null;const V=document.getElementById('view');
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const st=t=>document.getElementById('st').textContent=t;
@@ -58,16 +60,16 @@ function mail(t){const s=SITES[CUR],nm=s.name||'';
  const subject=t.kind==='oem'?`Need OEM validation for ${t.label} installation @ ${s.ro} _ ${nm}.`:t.kind==='cfg'?`Need ${t.label} @ ${s.ro} _ ${nm} NRO.`:`Need ${t.label} Clearance @ ${s.ro} _ ${nm} NRO.`;
  const ask=t.kind==='oem'?`validate the ${t.label} installation and provide the OEM validation`:t.kind==='cfg'?`do the ${t.label}`:`check the configurations and provide the ${t.label} Clearance`;
  const rows=[['RO Code',s.ro],['RO Name',nm]].concat((s.details||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat((SITES[CUR].notes[t.key]||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat([['Site Engineer',s.eng],['Contact No.',s.phone]]).filter(r=>r[1]);
- const html=`<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">Dear Team,<br><br>Kindly ${esc(ask)} for the concerned site.<br>Site related details, documents and photos are attached for your reference.<br><br><table border="1" cellpadding="5" style="border-collapse:collapse">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><br>Thanks &amp; Regards,<br>${esc(USER)}<br>Aditya Infonet</div>`;
- const cc=[...new Set(COMMON_CC.concat((t.cc||'').split(';'),[s.engMail]).map(x=>(x||'').trim()).filter(Boolean))].join('; ');
- return{to:t.to,cc,subject,html}}
+ const html=`<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">Dear Team,<br><br>Kindly ${esc(ask)} for the concerned site.<br>Site related details, documents and photos are attached for your reference.<br><br><table border="1" cellpadding="5" style="border-collapse:collapse">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><br>Thanks &amp; Regards,<br>${esc(SENDERS[FROM][0])}<br>Aditya Infonet</div>`;
+ const cc=[...new Set(COMMON_CC.filter(x=>x.toLowerCase()!==SENDERS[FROM][1]).concat((t.cc||'').split(';'),[s.engMail]).map(x=>(x||'').trim()).filter(Boolean))].join('; ');
+ return{from:`${SENDERS[FROM][0]} <${SENDERS[FROM][1]}>`,to:t.to,cc,subject,html}}
 async function openSub(k){SUB=k;const t=typ(k),s=SITES[CUR],m=mail(t);
  V.innerHTML=`<div class="crumb"><a onclick="home()">Sites</a> › <a onclick="openSite(CUR)">${esc(CUR)} – ${esc(s.name)}</a> › <b>${esc(t.kind==='oem'?'OEM validation – '+t.label:t.label)}</b></div>
  <h3>📷 Photos</h3><input type="file" id="pf" accept="image/*" multiple onchange="upload(this.files)"> <span id="pmsg"></span><div class="ph" id="ph" style="margin-top:10px">Loading…</div>
  <label style="margin-top:12px">Extra details only for this mail (one per line "Label: value")</label><textarea oninput="SITES[CUR].notes[SUB]=this.value;save()">${esc(s.notes[k]||'')}</textarea>
- <h3>✉ Mail draft</h3><div class="grid"><div><label>To</label><textarea id="mto">${esc(m.to)}</textarea></div><div><label>Cc</label><textarea id="mcc">${esc(m.cc)}</textarea></div></div>
+ <h3>✉ Mail draft</h3><label>From (sender)</label><select id="mfrom" style="padding:6px;border-radius:6px;margin-bottom:8px" onchange="FROM=+this.value;try{localStorage.setItem('clrFrom',FROM)}catch(e){};openSub(SUB)">${SENDERS.map((x,i)=>`<option value="${i}" ${i===FROM?'selected':''}>${esc(x[0])} &lt;${esc(x[1])}&gt;</option>`).join('')}</select><div class="grid"><div><label>To</label><textarea id="mto">${esc(m.to)}</textarea></div><div><label>Cc</label><textarea id="mcc">${esc(m.cc)}</textarea></div></div>
  <label>Subject</label><input id="msub" value="${esc(m.subject)}"><div style="border:1px solid #ddd;border-radius:6px;padding:10px;margin:8px 0">${m.html}</div>
- <button class="btn" onclick="draft()">📨 Create mail draft (Outlook, photos attached)</button> <button class="btn b" onclick="gmail()">Open in Gmail (no photos)</button>`;
+ <button class="btn" onclick="draft()">📨 Create mail draft (Outlook, photos attached)</button> <button class="btn b" onclick="gmail()">Open in Gmail of sender (no photos)</button>`;
  photos()}
 async function photos(){const j=await api('photos',{ro:CUR,type:SUB});document.getElementById('ph').innerHTML=j.photos.length?j.photos.map(p=>`<div><a href="${esc(p.url)}" target="_blank"><img src="${esc(p.url)}"></a><button title="Delete" onclick="delPhoto('${esc(p.path)}')">✕</button></div>`).join(''):'<i>No photos yet.</i>'}
 async function delPhoto(path){if(!confirm('Delete this photo?'))return;await api('delphoto',{path});photos()}
@@ -76,6 +78,6 @@ async function upload(files){const msg=document.getElementById('pmsg');let n=0;f
 function cur(){const m=mail(typ(SUB));return{...m,to:document.getElementById('mto').value,cc:document.getElementById('mcc').value,subject:document.getElementById('msub').value}}
 function mark(){SITES[CUR].sent=SITES[CUR].sent||{};SITES[CUR].sent[SUB]=new Date().toLocaleDateString('en-GB');save()}
 async function draft(){st('⏳ Building draft…');const r=await api('eml',{ro:CUR,type:SUB,mail:cur()},true);const b=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`${CUR}_${SUB}_clearance.eml`;a.click();mark();st('✔ Draft downloaded – open it to edit & send in Outlook')}
-function gmail(){const m=cur();open('https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(m.to.replace(/;/g,','))+'&cc='+encodeURIComponent(m.cc.replace(/;/g,','))+'&su='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(document.querySelector('#view div[style*="Calibri"]').innerText),'_blank');mark()}
+function gmail(){const m=cur();open('https://mail.google.com/mail/?authuser='+encodeURIComponent(SENDERS[FROM][1])+'&view=cm&fs=1&to='+encodeURIComponent(m.to.replace(/;/g,','))+'&cc='+encodeURIComponent(m.cc.replace(/;/g,','))+'&su='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(document.querySelector('#view div[style*="Calibri"]').innerText),'_blank');mark()}
 load().catch(()=>{});
 </script></body></html>

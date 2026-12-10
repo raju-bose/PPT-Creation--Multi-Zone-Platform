@@ -101,7 +101,7 @@ export async function POST(req: NextRequest) {
           parts.push(`--${boundary}\r\nContent-Type: ${blob.type || 'image/jpeg'}; name="${nm}"\r\nContent-Disposition: attachment; filename="${nm}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(buf)}\r\n`);
         }
         const eml =
-          `X-Unsent: 1\r\nTo: ${clean(m.to)}\r\n` + (clean(m.cc) ? `Cc: ${clean(m.cc)}\r\n` : '') +
+          `X-Unsent: 1\r\n` + (/^[^<>\r\n]*<[^@\s<>]+@[^\s<>]+>$/.test(clean(m.from)) ? `From: ${clean(m.from)}\r\n` : '') + `To: ${clean(m.to)}\r\n` + (clean(m.cc) ? `Cc: ${clean(m.cc)}\r\n` : '') +
           `Subject: ${enc(clean(m.subject))}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n` +
           parts.join('') + `--${boundary}--\r\n`;
         return new NextResponse(eml, { headers: { 'content-type': 'message/rfc822', 'content-disposition': `attachment; filename="${ro}_${k}_clearance.eml"` } });
