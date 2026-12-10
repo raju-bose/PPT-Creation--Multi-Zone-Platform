@@ -182,8 +182,19 @@ function pick(sl){SLOT=sl;const s=SITES[CUR]||{},R=reqList(),l=R.find(x=>slug(x)
  <p style="font-size:12px;color:#666">${MOB?'In WhatsApp: open the photo → Share → <b>Clearance</b> (install this site: browser menu → Add to Home screen). Or save it and use “Choose from gallery” (WhatsApp Images folder).':'WhatsApp Desktop/Web opens in a new window – drag photos from it onto this folder box, or save them and use “Choose from gallery”.'}</p>
  <button class="btn" style="width:100%;background:#eee;color:#333" onclick="closeAdd()">Cancel</button></div>`;document.body.appendChild(m)}
 function closeAdd(){const m=document.getElementById('addm');if(m)m.remove()}
-function openWA(){closeAdd();if(MOB){location.href='whatsapp://send';return}let gone=false;const b=()=>gone=true;addEventListener('blur',b,{once:true});
- const f=document.createElement('iframe');f.style.display='none';f.src='whatsapp://send';document.body.appendChild(f);setTimeout(()=>{f.remove();if(!gone)window.open('https://web.whatsapp.com/','whatsapp')},1200)}
+function openWA(){closeAdd();if(MOB){location.href='whatsapp://send';return}
+ const w=window.open('https://web.whatsapp.com/','whatsapp');
+ const m=document.createElement('div');m.id='addm';m.style.cssText='position:fixed;inset:0;background:#0006;z-index:99;display:flex;align-items:center;justify-content:center;padding:12px';m.onclick=e=>{if(e.target===m)closeAdd()};
+ m.innerHTML=`<div style="background:#fff;border-radius:10px;padding:16px;max-width:520px;font-size:14px;line-height:1.5"><b style="font-size:16px">🟢 WhatsApp Web</b>
+ <p>${w?'WhatsApp Web has opened in a new tab of this browser.':'Your browser blocked the new tab. Click the button below to open WhatsApp Web.'} It works in Chrome, Edge and Firefox.</p>
+ <a class="btn" style="display:inline-block;background:#25d366;color:#fff;text-decoration:none" href="https://web.whatsapp.com/" target="whatsapp">Open WhatsApp Web</a>
+ <button class="btn" style="background:#eee;color:#333" onclick="navigator.clipboard&&navigator.clipboard.writeText('https://web.whatsapp.com/');this.textContent='✔ Link copied'">Copy link (to open in another browser)</button>
+ <p style="margin-top:12px"><b>If you are not signed in, a QR code is shown. To sign in:</b></p>
+ <ol style="padding-left:20px;margin:4px 0"><li>Open WhatsApp on your phone.</li><li>Android: tap <b>⋮ (More options) → Linked devices</b>. iPhone: tap <b>Settings → Linked devices</b>.</li><li>Tap <b>Link a device</b> and unlock your phone if asked.</li><li>Point the phone camera at the QR code on the computer screen.</li></ol>
+ <p style="margin:8px 0 4px"><b>If the QR code does not scan:</b></p>
+ <ul style="padding-left:20px;margin:4px 0"><li>Make the QR code bigger: press <b>Ctrl</b> and <b>+</b> on the keyboard, and turn up screen brightness.</li><li>The QR code changes every 20 seconds. If it is greyed out, click <b>Click to reload the QR code</b>.</li><li>To sign in with a phone number instead: below the QR code, click <b>Log in with phone number</b>, enter your number with country code (+91), and click <b>Next</b>. An 8-character code appears on the computer. On your phone, open <b>Linked devices → Link a device → Link with phone number instead</b>, and type that code.</li><li>Your phone must be connected to the internet and use the same WhatsApp number.</li></ul>
+ <p style="color:#555">After signing in, open the site chat, then drag the photos from WhatsApp Web onto the photo folder on this page. You can also download them and use <b>Choose from gallery</b>.</p>
+ <button class="btn" style="background:#eee;color:#333" onclick="closeAdd()">Close</button></div>`;document.body.appendChild(m)}
 function dropOn(e,sl){e.preventDefault();e.currentTarget.style.background='';const fs=e.dataTransfer&&e.dataTransfer.files;if(fs&&fs.length){SLOT=sl;upload(fs,sl)}}
 // files shared from WhatsApp into the installed app (see sw.js)
 let SHARED=[];async function loadShared(){try{const c=await caches.open('clr-share');for(const k of await c.keys()){const r=await c.match(k),b=await r.blob();SHARED.push(new File([b],decodeURIComponent(r.headers.get('x-name')||'file'),{type:b.type}));await c.delete(k)}}catch(e){}history.replaceState(history.state,'','/clearance');if(SHARED.length)shareBar()}
