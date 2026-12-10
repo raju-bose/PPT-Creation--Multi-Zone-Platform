@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="/clearance/manifest.json"><meta name="theme-color" content="#1976d2">
 <title>Clearance with Email Automation</title>
 <style>
 body{margin:0;font:14px system-ui,sans-serif;background:#f4f6f8;color:#1b2430}
@@ -44,7 +44,9 @@ function home(){CUR=SUB=null;nav();const k=Object.keys(SITES).sort();
  V.innerHTML=`<p>One <b>folder per site</b> (RO code). Inside each site there is a <b>subfolder per clearance</b> (ATG, Automation, CCTV, Jio Air-Fiber, OEM validations…). Upload photos into the subfolder, then click <b>Create mail draft</b> – the mail opens in Outlook with the right To/Cc, subject, body and the photos attached.</p>
  <div class="grid" style="max-width:640px"><div><label>RO code</label><input id="nro" placeholder="ASF034"></div><div><label>Site name</label><input id="nname" placeholder="Gossaigaon"></div><div style="align-self:end"><button class="btn" onclick="newSite()">➕ Create site folder</button></div></div>
  <h3>Site folders</h3><div class="folders">${k.length?k.map(ro=>{const s=SITES[ro],d=Object.keys(s.sent||{}).length;return`<div class="folder" onclick="openSite('${esc(ro)}')"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small>${d}/${types(s).length} mails drafted</small><div style="margin-top:6px"><button class="btn r" style="padding:4px 8px" onclick="event.stopPropagation();delSite('${esc(ro)}')">🗑 Delete</button></div></div>`}).join(''):'<i>No sites yet.</i>'}</div>`}
-function newSite(){const ro=document.getElementById('nro').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g,''),name=document.getElementById('nname').value.trim();
+function roCheck(ro){if(!/^[A-Z]{3}\d{3}$/.test(ro))return{bad:'RO code must be 3 letters + 3 digits, e.g. ASF034'};const r=invRows(ro);return r.length?{name:r[0].name}:{warn:'RO code '+ro+' is not in the site inventory.'}}
+function newSite(){const ro=document.getElementById('nro').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'');let name=document.getElementById('nname').value.trim();
+if(ro&&!SITES[ro]){const c=roCheck(ro);if(c.bad)return alert('❌ '+c.bad);if(c.warn&&INV&&!confirm('⚠ '+c.warn+'\nCreate the folder anyway?'))return;if(c.name&&!name)name=c.name}
  if(!ro)return alert('Enter the RO code');if(SITES[ro])return openSite(ro);SITES[ro]={ro,name,eng:'',phone:'',engMail:'',details:'',notes:{},sent:{},custom:[]};CUR=ro;save();openSite(ro)}
 async function delSite(ro){if(!confirm('Delete folder '+ro+' and all its photos?'))return;await api('delete',{ro});delete SITES[ro];home()}
 function openSite(ro){CUR=ro;SUB=null;PART=1;nav();const s=SITES[ro];
@@ -165,10 +167,30 @@ const thumb=p=>`<div><a href="${esc(p.url)}" target="_blank">${isVid(p.name)?`<v
 const slotOf=name=>name.replace(/^\d+_/,'').replace(/\.[^.]+$/,'');
 async function photos(){const j=await api('photos',{ro:CUR,type:MK()}),R=reqList(),used=new Set();let done=0;
  const rows=R.map(l=>{const sl=slug(l),ps=j.photos.filter(p=>slotOf(p.name)===sl);ps.forEach(p=>used.add(p.path));if(ps.length)done++;
-  return `<div style="border:1px solid #ddd;border-radius:8px;padding:8px;margin:6px 0"><b>${ps.length?'✅':'⬜'} 📁 ${esc(l)}</b> <button class="btn g" style="padding:3px 10px;margin-left:8px" onclick="pick('${esc(sl)}')">📷 Add</button><div class="ph" style="margin-top:6px">${ps.map(thumb).join('')}</div></div>`});
+  return `<div style="border:1px solid #ddd;border-radius:8px;padding:8px;margin:6px 0" ondragover="event.preventDefault();this.style.background='#e3f2fd'" ondragleave="this.style.background=''" ondrop="dropOn(event,'${esc(sl)}')"><b>${ps.length?'✅':'⬜'} 📁 ${esc(l)}</b> <button class="btn g" style="padding:3px 10px;margin-left:8px" onclick="pick('${esc(sl)}')">📷 Add</button>${SHARED.length?` <button class="btn" style="padding:3px 10px;background:#2e7d32" onclick="putShared('${esc(sl)}')">📥 Put here</button>`:''}<div class="ph" style="margin-top:6px">${ps.map(thumb).join('')}</div></div>`});
  const other=j.photos.filter(p=>!used.has(p.path));
  document.getElementById('ph').innerHTML=`<div style="margin-bottom:6px"><b>Required: ${done}/${R.length} done</b> ${done===R.length?'✔ all attached':''} <a style="cursor:pointer;margin-left:8px" onclick="editReq()">✏ edit list</a></div>`+rows.join('')+(other.length?`<div style="border:1px dashed #bbb;border-radius:8px;padding:8px;margin:6px 0"><b>📁 Other files</b><div class="ph" style="margin-top:6px">${other.map(thumb).join('')}</div></div>`:'')}
-let SLOT='';function pick(sl){SLOT=sl;let i=document.getElementById('slotf');if(!i){i=document.createElement('input');i.type='file';i.id='slotf';i.multiple=true;i.accept='image/*,video/*,application/pdf';i.style.display='none';i.onchange=()=>{upload(i.files,SLOT);i.value=''};document.body.appendChild(i)}i.click()}
+let SLOT='';const MOB=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+function fileIn(id,acc,cap){let i=document.getElementById(id);if(!i){i=document.createElement('input');i.type='file';i.id=id;i.multiple=!cap;i.accept=acc;if(cap)i.setAttribute('capture','environment');i.style.display='none';i.onchange=()=>{upload(i.files,SLOT);i.value=''};document.body.appendChild(i)}i.click()}
+function pick(sl){SLOT=sl;const s=SITES[CUR]||{},R=reqList(),l=R.find(x=>slug(x)===sl)||sl;closeAdd();
+ const m=document.createElement('div');m.id='addm';m.style.cssText='position:fixed;inset:0;background:#0006;z-index:99;display:flex;align-items:flex-end;justify-content:center';m.onclick=e=>{if(e.target===m)closeAdd()};
+ m.innerHTML=`<div style="background:#fff;border-radius:12px 12px 0 0;padding:14px;width:100%;max-width:480px"><b>📁 ${esc(s.ro||'')} – ${esc(l)}</b><p style="font-size:13px;color:#555;margin:4px 0 10px">Add the required photo/video for this folder.</p>
+ <button class="btn" style="width:100%;margin:4px 0" onclick="fileIn('camf','image/*',1)">📷 Take photo (camera)</button>
+ <button class="btn" style="width:100%;margin:4px 0" onclick="fileIn('slotf','image/*,video/*,application/pdf')">🖼 Choose from gallery / WhatsApp media</button>
+ <button class="btn g" style="width:100%;margin:4px 0;background:#25d366;color:#fff" onclick="openWA()">🟢 Open WhatsApp</button>
+ <p style="font-size:12px;color:#666">${MOB?'In WhatsApp: open the photo → Share → <b>Clearance</b> (install this site: browser menu → Add to Home screen). Or save it and use “Choose from gallery” (WhatsApp Images folder).':'WhatsApp Desktop/Web opens in a new window – drag photos from it onto this folder box, or save them and use “Choose from gallery”.'}</p>
+ <button class="btn" style="width:100%;background:#eee;color:#333" onclick="closeAdd()">Cancel</button></div>`;document.body.appendChild(m)}
+function closeAdd(){const m=document.getElementById('addm');if(m)m.remove()}
+function openWA(){closeAdd();if(MOB){location.href='whatsapp://send';return}let gone=false;const b=()=>gone=true;addEventListener('blur',b,{once:true});
+ const f=document.createElement('iframe');f.style.display='none';f.src='whatsapp://send';document.body.appendChild(f);setTimeout(()=>{f.remove();if(!gone)window.open('https://web.whatsapp.com/','whatsapp')},1200)}
+function dropOn(e,sl){e.preventDefault();e.currentTarget.style.background='';const fs=e.dataTransfer&&e.dataTransfer.files;if(fs&&fs.length){SLOT=sl;upload(fs,sl)}}
+// files shared from WhatsApp into the installed app (see sw.js)
+let SHARED=[];async function loadShared(){try{const c=await caches.open('clr-share');for(const k of await c.keys()){const r=await c.match(k),b=await r.blob();SHARED.push(new File([b],decodeURIComponent(r.headers.get('x-name')||'file'),{type:b.type}));await c.delete(k)}}catch(e){}history.replaceState(history.state,'','/clearance');if(SHARED.length)shareBar()}
+function shareBar(){let d=document.getElementById('shb');if(!d){d=document.createElement('div');d.id='shb';d.style.cssText='position:fixed;left:0;right:0;bottom:0;background:#e8f5e9;border-top:2px solid #2e7d32;padding:10px;z-index:98;font-size:14px';document.body.appendChild(d)}
+ d.innerHTML=SHARED.length?`📥 <b>${SHARED.length}</b> file(s) received from WhatsApp. Open the RO folder, then tap <b>📥 Put here</b> on the right photo folder. <button class="btn" style="padding:2px 8px;background:#eee;color:#333" onclick="SHARED=[];shareBar()">Discard</button>`:'';if(!SHARED.length)d.remove()}
+function putShared(sl){const f=SHARED;SHARED=[];shareBar();upload(f,sl).then(()=>{if(typeof openSub==='function'&&SUB)openSub(SUB)})}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/clearance/sw.js',{scope:'/clearance'}).catch(()=>{});
+if(/[?&]shared=/.test(location.search))loadShared();
 
 // ---- GPS location + area name stamped on every photo ----
 function exifGps(buf){try{const v=new DataView(buf);if(v.getUint16(0)!==0xFFD8)return null;let o=2;while(o<v.byteLength-4){const m=v.getUint16(o),L=v.getUint16(o+2);
