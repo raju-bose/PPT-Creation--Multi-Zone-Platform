@@ -210,7 +210,7 @@ function dropOn(e,sl){e.preventDefault();e.currentTarget.style.background='';con
 // files shared from WhatsApp into the installed app (see sw.js)
 let SHARED=[];async function loadShared(){try{const c=await caches.open('clr-share');for(const k of await c.keys()){const r=await c.match(k),b=await r.blob();SHARED.push(new File([b],decodeURIComponent(r.headers.get('x-name')||'file'),{type:b.type}));await c.delete(k)}}catch(e){}history.replaceState(history.state,'','/clearance');if(SHARED.length)shareBar()}
 function shareBar(){let d=document.getElementById('shb');if(!d){d=document.createElement('div');d.id='shb';d.style.cssText='position:fixed;left:0;right:0;bottom:0;background:#e8f5e9;border-top:2px solid #2e7d32;padding:10px;z-index:98;font-size:14px';document.body.appendChild(d)}
- d.innerHTML=SHARED.length?`📥 <b>${SHARED.length}</b> file(s) received from WhatsApp. Open the RO folder, then tap <b>📥 Put here</b> on the right photo folder. <button class="btn" style="padding:2px 8px;background:#eee;color:#333" onclick="SHARED=[];shareBar()">Discard</button>`:'';if(!SHARED.length)d.remove()}
+ d.innerHTML=SHARED.length?`📥 <b>${SHARED.length}</b> file(s) received from WhatsApp. Open the RO folder and clearance type, then tap <b>🤖 Auto-sort with AI</b> (or <b>📥 Put here</b> on a photo folder). <button class="btn" style="padding:2px 8px;background:#6a1b9a" onclick="aiSort()">🤖 Auto-sort with AI</button> <button class="btn" style="padding:2px 8px;background:#eee;color:#333" onclick="SHARED=[];shareBar()">Discard</button>`:'';if(!SHARED.length)d.remove()}
 // ---- Fetch from WhatsApp: import an exported chat (zip / _chat.txt + media) or a WhatsApp media folder, keep only what mentions this site ----
 function waFetch(){closeAdd();const i=document.createElement('input');i.type='file';i.multiple=true;i.accept='.zip,.txt,image/*,video/*,application/zip';i.onchange=()=>waImport([...i.files]);i.click()}
 function waFolder(){const i=document.createElement('input');i.type='file';i.webkitdirectory=true;i.onchange=()=>waImport([...i.files]);i.click()}
@@ -239,6 +239,28 @@ async function waImport(files){let media=[],chat='';try{
   <div style="flex:1;font-size:12px">${esc(x.f.name)}<br><i>${esc((ctx[x.f.name]||'').slice(0,80))}</i><br><select onchange="WAL[${i}].sl=this.value">${R.map(l=>`<option value="${esc(slug(l))}"${slug(l)===x.sl?' selected':''}>📁 ${esc(l)}</option>`).join('')}</select></div></div>`).join('')}
  <button class="btn" onclick="waUp()">⬆ Add selected</button> <button class="btn" style="background:#eee;color:#333" onclick="waClose()">Cancel</button>
  <button class="btn" style="background:#eee;color:#333" onclick="waClose();waFolder()">📂 Browse a WhatsApp folder instead</button></div>`;document.body.appendChild(m)}
+function tiny(f){return new Promise(ok=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const k=Math.min(1,768/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.7))};i.onerror=()=>{URL.revokeObjectURL(u);ok(null)};i.src=u})}
+async function aiSort(){if(!CUR||!SUB){alert('First open the RO folder and the clearance type (e.g. JHF100 → CCTV), then tap 🤖 Auto-sort with AI.');return}
+ const files=SHARED.filter(f=>!/\.(zip|txt)$/i.test(f.name));if(!files.length){alert('No shared photos to sort.');return}
+ const R=reqList(),s=SITES[CUR]||{},bar=document.getElementById('shb');let done=0;
+ const res=new Array(files.length);
+ const one=async i=>{const f=files[i];let r={sl:'',conf:0,why:'',ro:''};
+  if(/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name)){const img=await tiny(f);
+   if(img)try{const j=await api('classify',{image:img,slots:R,type:(typ(SUB)||{}).label||SUB,ro:s.ro||CUR});if(j.slot>=0&&j.slot<R.length)r={sl:slug(R[j.slot]),conf:j.conf||0,why:j.why||'',ro:j.ro||''};else r.why=j.why||'AI not sure'}catch(e){r.why='AI error: '+e.message}
+   else r.why='Photo format not readable here'}else r.why='Video – choose the folder';
+  res[i]=r;if(bar)bar.innerHTML=`🤖 AI is sorting photos… ${++done}/${files.length}`};
+ let k=0;await Promise.all([0,1,2].map(async()=>{while(k<files.length)await one(k++)}));
+ SHARED=SHARED.filter(f=>!files.includes(f));shareBar();
+ const firstEmpty=slug(R[0]||'photo');
+ WAL=files.map((f,i)=>({f,sl:res[i].sl||firstEmpty,on:!!res[i].sl,sure:res[i].sl&&res[i].conf>=.6,why:res[i].why,ro:res[i].ro,u:URL.createObjectURL(f)}));
+ const ok=WAL.filter(x=>x.sure).length,bad=WAL.length-ok;
+ const m=document.createElement('div');m.id='wam';m.style.cssText='position:fixed;inset:0;background:#0006;z-index:99;overflow:auto;padding:12px';
+ m.innerHTML=`<div style="background:#fff;border-radius:10px;padding:12px;max-width:760px;margin:auto"><b>🤖 AI sorted ${WAL.length} file(s) for ${esc(s.ro||CUR)} ${esc(s.name||'')}</b>
+ <p style="font-size:13px;color:#555">✅ ${ok} placed with confidence · ⚠ ${bad} need your check (marked yellow). Change a folder if it is wrong, untick to skip, then tap ⬆ Add.</p>
+ ${WAL.map((x,i)=>{const wrongRo=x.ro&&s.ro&&x.ro.toUpperCase()!==String(s.ro).toUpperCase();return `<div style="display:flex;gap:8px;align-items:center;border-bottom:1px solid #eee;padding:6px 0;${x.sure&&!wrongRo?'':'background:#fff8e1'}"><input type="checkbox" ${x.on?'checked':''} onchange="WAL[${i}].on=this.checked">
+  ${/^video/.test(x.f.type)?`<video src="${x.u}" style="width:90px;height:70px;object-fit:cover"></video>`:`<img src="${x.u}" style="width:90px;height:70px;object-fit:cover">`}
+  <div style="flex:1;font-size:12px">${x.sure?'✅':'⚠'} ${esc(x.why||'')}${wrongRo?`<br><b style="color:#c62828">Photo shows RO ${esc(x.ro)}, not ${esc(s.ro)}</b>`:''}<br><select onchange="WAL[${i}].sl=this.value;WAL[${i}].on=true;this.closest('div').parentNode.querySelector('input').checked=true">${R.map(l=>`<option value="${esc(slug(l))}"${slug(l)===x.sl?' selected':''}>📁 ${esc(l)}</option>`).join('')}</select></div></div>`}).join('')}
+ <button class="btn" onclick="waUp()">⬆ Add ticked</button> <button class="btn" style="background:#eee;color:#333" onclick="SHARED=WAL.map(x=>x.f).concat(SHARED);waClose();shareBar()">Cancel</button></div>`;document.body.appendChild(m)}
 let WAL=[];function waClose(){WAL.forEach(x=>URL.revokeObjectURL(x.u));const m=document.getElementById('wam');if(m)m.remove()}
 async function waUp(){const g={};WAL.filter(x=>x.on).forEach(x=>(g[x.sl]=g[x.sl]||[]).push(x.f));waClose();for(const sl in g){SLOT=sl;await upload(g[sl],sl)}if(SUB)openSub(SUB)}
 function putShared(sl){if(SHARED.some(f=>/\.(zip|txt)$/i.test(f.name))){const f=SHARED;SHARED=[];shareBar();SLOT=sl;return waImport(f)}const f=SHARED;SHARED=[];shareBar();upload(f,sl).then(()=>{if(typeof openSub==='function'&&SUB)openSub(SUB)})}
