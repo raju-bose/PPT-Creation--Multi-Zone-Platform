@@ -40,15 +40,15 @@ async function api(action,p={},raw){const r=await fetch('/api/clearance',{method
 const types=s=>TYPES.concat(s.custom||[]);
 let tm;function save(){const s=SITES[CUR];clearTimeout(tm);st('Saving…');tm=setTimeout(()=>api('save',{site:s}).then(()=>st('✔ Saved')).catch(()=>{}),600)}
 async function load(){const j=await api('list');USER=j.user;document.getElementById('who').textContent='👷 '+USER;SITES={};j.sites.forEach(x=>SITES[x.ro]=x);home()}
-function home(){CUR=SUB=null;const k=Object.keys(SITES).sort();
+function home(){CUR=SUB=null;nav();const k=Object.keys(SITES).sort();
  V.innerHTML=`<p>One <b>folder per site</b> (RO code). Inside each site there is a <b>subfolder per clearance</b> (ATG, Automation, CCTV, Jio Air-Fiber, OEM validations…). Upload photos into the subfolder, then click <b>Create mail draft</b> – the mail opens in Outlook with the right To/Cc, subject, body and the photos attached.</p>
  <div class="grid" style="max-width:640px"><div><label>RO code</label><input id="nro" placeholder="ASF034"></div><div><label>Site name</label><input id="nname" placeholder="Gossaigaon"></div><div style="align-self:end"><button class="btn" onclick="newSite()">➕ Create site folder</button></div></div>
  <h3>Site folders</h3><div class="folders">${k.length?k.map(ro=>{const s=SITES[ro],d=Object.keys(s.sent||{}).length;return`<div class="folder" onclick="openSite('${esc(ro)}')"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small>${d}/${types(s).length} mails drafted</small><div style="margin-top:6px"><button class="btn r" style="padding:4px 8px" onclick="event.stopPropagation();delSite('${esc(ro)}')">🗑 Delete</button></div></div>`}).join(''):'<i>No sites yet.</i>'}</div>`}
 function newSite(){const ro=document.getElementById('nro').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g,''),name=document.getElementById('nname').value.trim();
  if(!ro)return alert('Enter the RO code');if(SITES[ro])return openSite(ro);SITES[ro]={ro,name,eng:'',phone:'',engMail:'',details:'',notes:{},sent:{},custom:[]};CUR=ro;save();openSite(ro)}
 async function delSite(ro){if(!confirm('Delete folder '+ro+' and all its photos?'))return;await api('delete',{ro});delete SITES[ro];home()}
-function openSite(ro){CUR=ro;SUB=null;PART=1;const s=SITES[ro];
- V.innerHTML=`<div class="crumb"><a onclick="home()">Sites</a> › <b>${esc(ro)} – ${esc(s.name)}</b></div>
+function openSite(ro){CUR=ro;SUB=null;PART=1;nav();const s=SITES[ro];
+ V.innerHTML=`<div class="crumb"><button class="btn g" style="padding:5px 12px;margin-right:8px" onclick="home()">← Back</button><a onclick="home()">Sites</a> › <b>${esc(ro)} – ${esc(s.name)}</b></div>
  <div class="grid">${[['name','Site name'],['eng','Site engineer'],['phone','Engineer phone'],['engMail','Engineer email (Cc)']].map(([f,l])=>`<div><label>${l}</label><input value="${esc(s[f])}" oninput="SITES[CUR].${f}=this.value;save()"></div>`).join('')}</div>
  <label style="margin-top:8px">Site details for every mail (IPs, MAC, etc. – one per line as "Label: value")</label><textarea oninput="SITES[CUR].details=this.value;save()">${esc(s.details)}</textarea>
  <h3>Clearance subfolders</h3><div class="folders">${types(s).map(t=>`<div class="folder sub ${s.sent&&s.sent[t.key]?'done':''}" onclick="openSub('${t.key}')"><b>📂 ${esc(t.kind==='oem'?'OEM validation – '+t.label:t.label)}</b><small>${s.sent&&s.sent[t.key]?'✔ draft made '+esc(s.sent[t.key]):'pending'}</small></div>`).join('')}</div>
@@ -126,8 +126,8 @@ function mail(t){const s=SITES[CUR],nm=s.name||'';
 const isAtg=k=>k==='ATG'||k==='AUTOMATION';
 const MK=()=>isAtg(SUB)&&PART>1?SUB+'_P'+PART:SUB;
 function setPart(n){PART=n;openSub(SUB)}
-async function openSub(k){here();if(k!==SUB)PART=1;SUB=k;const t=typ(k),s=SITES[CUR],m=mail(t);
- V.innerHTML=`<div class="crumb"><a onclick="home()">Sites</a> › <a onclick="openSite(CUR)">${esc(CUR)} – ${esc(s.name)}</a> › <b>${esc(t.kind==='oem'?'OEM validation – '+t.label:t.label)}</b></div>
+async function openSub(k){NAVK='s|'+CUR+'|'+k;nav(1);here();if(k!==SUB)PART=1;SUB=k;const t=typ(k),s=SITES[CUR],m=mail(t);
+ V.innerHTML=`<div class="crumb"><button class="btn g" style="padding:5px 12px;margin-right:8px" onclick="openSite(CUR)">← Back</button><a onclick="home()">Sites</a> › <a onclick="openSite(CUR)">${esc(CUR)} – ${esc(s.name)}</a> › <b>${esc(t.kind==='oem'?'OEM validation – '+t.label:t.label)}</b></div>
  ${isAtg(k)?`<div style="margin:6px 0 10px">Mail part: ${[1,2,3,4].map(n=>`<button class="btn ${n===PART?'':'g'}" style="padding:5px 10px;margin-right:4px" onclick="setPart(${n})">${n===1?'Part 1 – Photos &amp; Documents':'Part '+n+' – Videos'}</button>`).join('')}</div>`:''}<h3>📷 Required photos / 🎬 videos (GPS + area name stamped automatically; mail kept under 10 MB) ${isAtg(k)?'(Part '+PART+')':''}</h3><input type="file" id="pf" accept="image/*,video/*,application/pdf" multiple onchange="upload(this.files)"> <span id="pmsg"></span><div class="ph" id="ph" style="margin-top:10px">Loading…</div>
  <h3>📝 Mail details</h3>${formUI(t)}<label style="margin-top:12px">Extra details (only used in standard format; one per line (one per line "Label: value")</label><textarea oninput="SITES[CUR].notes[SUB]=this.value;save()">${esc(s.notes[k]||'')}</textarea><div style="margin:12px 0"><button class="btn" style="background:#2e7d32;font-size:15px;padding:9px 18px" onclick="submitDetails()">✅ Submit details &amp; create mail draft</button> <span id="smsg" style="margin-left:8px"></span></div>
  <h3>✉ Mail draft</h3><label>From (sender)</label><select id="mfrom" style="padding:6px;border-radius:6px;margin-bottom:8px" onchange="FROM=+this.value;try{localStorage.setItem('clrFrom',FROM)}catch(e){};openSub(SUB)">${SENDERS.map((x,i)=>`<option value="${i}" ${i===FROM?'selected':''}>${esc(x[0])} &lt;${esc(x[1])}&gt;</option>`).join('')}</select><div class="grid"><div><label>To</label><textarea id="mto">${esc(m.to)}</textarea></div><div><label>Cc</label><textarea id="mcc">${esc(m.cc)}</textarea></div></div>
@@ -215,5 +215,8 @@ async function buildEml(m){const j=await api('photos',{ro:CUR,type:MK()});const 
  for(const f of files){tot+=f.bl.size;parts.push(`--${B}\r\nContent-Type: ${f.bl.type||'application/octet-stream'}; name="${f.nm}"\r\nContent-Disposition: attachment; filename="${f.nm}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(await f.bl.arrayBuffer())}\r\n`)}
  const eml=`X-Unsent: 1\r\nFrom: ${one(m.from)}\r\nTo: ${one(m.to)}\r\n`+(one(m.cc)?`Cc: ${one(m.cc)}\r\n`:'')+`Subject: ${encH(one(m.subject))}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${B}"\r\n\r\n`+parts.join('')+`--${B}--\r\n`;
  const blob=new Blob([eml],{type:'message/rfc822'});return{blob,mb:blob.size/1048576,links:links.length,missing:R.filter(l=>!files.concat(links).some(f=>slotOf(f.p.name)===slug(l)))}}
+
+let NAVK='',NAVLAST='';function nav(sub){const k=sub?NAVK:(CUR?'r|'+CUR:'h');if(k===NAVLAST)return;try{if(!NAVLAST)history.replaceState({k},'');else history.pushState({k},'')}catch(e){}NAVLAST=k}
+addEventListener('popstate',e=>{const k=(e.state&&e.state.k)||'h',[t,ro,sub]=k.split('|');NAVLAST=k;if(t==='s'&&SITES[ro]){CUR=ro;openSub(sub)}else if(t==='r'&&SITES[ro])openSite(ro);else home()});
 load().catch(()=>{});
 </script></body></html>
