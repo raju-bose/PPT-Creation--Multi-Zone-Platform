@@ -34,7 +34,7 @@ else {
   if (j2.includes('href="/clearance"')) log('clearance link already applied');
   else if (j2.split(mat).length < 2) log('clearance link: Material Reconciliation link not found, skipped');
   else {
-    j2 = j2.split(mat).join(mat + "+'<a class=\"zb-prj\" href=\"/clearance\" style=\"border-color:#ffb74d;color:#ffcc80\">📨 Clearance Mails →</a>'");
+    j2 = j2.split(mat).join(mat + "+'<a class=\"zb-prj\" id=\"clr-link\" href=\"/clearance\" style=\"margin-left:6px;border-color:#ffb74d;color:#ffcc80\">📨 Clearance with Email Automation →</a>'");
     fs.writeFileSync(ap, j2);
     log('top-bar Clearance Mails link added');
   }
