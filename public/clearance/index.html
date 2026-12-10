@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clearance Mails</title>
+<style>
+body{margin:0;font:14px system-ui,sans-serif;background:#f4f6f8;color:#1b2430}
+header{background:#ef6c00;color:#fff;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header a{color:#fff;text-decoration:none;font-weight:600}h1{font-size:18px;margin:0;flex:1}
+main{padding:16px;max-width:1300px;margin:auto}.card{background:#fff;border-radius:10px;padding:14px;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.btn{background:#ef6c00;color:#fff;border:0;border-radius:6px;padding:8px 12px;font-weight:600;cursor:pointer}.btn.g{background:#5b6573}.btn.r{background:#c62828}.btn.b{background:#1565c0}
+.folders{display:flex;flex-wrap:wrap;gap:10px}.folder{background:#fffbe6;border:1px solid #f0d77a;border-radius:8px;padding:10px 12px;cursor:pointer;min-width:180px}
+.folder b{display:block}.folder small{color:#666}.sub{background:#fff3e0;border-color:#ffcc80}.sub.done{background:#e8f5e9;border-color:#a5d6a7}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 14px}label{display:block;font-size:12px;color:#555}
+input,textarea{width:100%;box-sizing:border-box;padding:6px;border:1px solid #c8cfd8;border-radius:6px;font:inherit}textarea{min-height:60px}
+.ph{display:flex;flex-wrap:wrap;gap:8px}.ph div{position:relative}.ph img{width:140px;height:105px;object-fit:cover;border-radius:6px;border:1px solid #ddd}
+.ph button{position:absolute;top:2px;right:2px;background:#c62828;color:#fff;border:0;border-radius:4px;cursor:pointer}
+.crumb{margin-bottom:10px}.crumb a{color:#ef6c00;cursor:pointer;font-weight:600}#st{margin-left:8px;color:#555}
+</style></head><body>
+<header><a href="/">← Home</a><h1>📨 Clearance Mails – Site Folders</h1><span id="who"></span><span id="st"></span></header>
+<main><div class="card" id="view"></div></main>
+<script>
+const COMMON_CC=['Samad.Sultan@jiobp.com','yugandhar.adityainfonet@gmail.com','pooja.adityainfonet@gmail.com','promiskoli.adityainfonet@gmail.com','rajubose.adityainfonet@gmail.com','Chandan.Deka@jiobp.com','Pranjit1.Medhi@jiobp.com','Dibyajyoti.Borah@jiobp.com','Amit.Kum.Das@jiobp.com','Pallab4.Das@jiobp.com'];
+// Recipients taken from the ASF034 clearance mails.
+const TYPES=[
+ {key:'JIO_AIRFIBER',label:'Private JIO Air-Fiber Link Configuration',kind:'cfg',to:'Zaheer.Mulla@ril.com; Akhila.Minoy@ril.com; WANNOC.Operation@ril.com; Anudeep.Raju@ril.com; Aishwarya.Mahadik@ril.com; Athi.Manikandan@ril.com; Tauheed.Mulla@ril.com; Rohit.Karande@ril.com; Rajendra5.Jadhav@ril.com',cc:'Ravindra.Ghume@jiobp.com; Vikram2.Shinde@ril.com; Shamim.Siddique@jiobp.com'},
+ {key:'ATG',label:'ATG',kind:'clr',to:'Shrikant.Kharat@jiobp.com; Imran95.Khan@Jiobp.Com; Prathmesh.Panvelkar@jiobp.com; Shankar1.Desai@Jiobp.Com',cc:'Vinay.Ambre@jiobp.com; Mihirkumar.Dave@jiobp.com; Vinayak1.Tatkare@ril.com'},
+ {key:'AUTOMATION',label:'Automation',kind:'clr',to:'Shrikant.Kharat@jiobp.com; Imran95.Khan@Jiobp.Com; Prathmesh.Panvelkar@jiobp.com; Shankar1.Desai@Jiobp.Com',cc:'Vinay.Ambre@jiobp.com; Mihirkumar.Dave@jiobp.com; Vinayak1.Tatkare@ril.com'},
+ {key:'CCTV',label:'CCTV',kind:'clr',to:'Nilesh5.Shinde@Jiobp.Com; Pavan.Pilkhwal@jiobp.com; Nikhil2.Kate@ril.com',cc:''},
+ {key:'OEM_AMS',label:'AMS',kind:'oem',to:'support@senergy.net.in; Sandeep.G.Shinde@jiobp.com',cc:'Rajbir.Kadiyan@jiobp.com'},
+ {key:'OEM_EPS',label:'EPS',kind:'oem',to:'Prathmesh.Salve@ril.com; parth.patel@relconsystems.com; Shailesh3.Kamble@ril.com; alkesh.panchal@relconsystems.com; dhaval.rajput@relconsystems.com',cc:'Kumar.Abhinav@jiobp.com; Sayantan.Dhar@jiobp.com; Surendrakumar.Singh@jiobp.com; Shamim.Siddique@jiobp.com'},
+ {key:'OEM_IPC',label:'IPC',kind:'oem',to:'vishaln@dynalogindia.com; asg-support@dynalogindia.com; ipcsupport@dynalogindia.com',cc:''},
+ {key:'OEM_MMS',label:'MMS',kind:'oem',to:'rbml.mmssupport@jiobp.com; Aakash3.Bhatnagar@jiobp.com',cc:''},
+ {key:'OEM_OPT',label:'OPT',kind:'oem',to:'vivin.mathew@gilbarco.com; ajay.solanki@gilbarco.com; nilesh.acharya@invenco.com',cc:'Prathmesh.Panvelkar@jiobp.com'}];
+let SITES={},USER='',CUR=null,SUB=null;const V=document.getElementById('view');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const st=t=>document.getElementById('st').textContent=t;
+async function api(action,p={},raw){const r=await fetch('/api/clearance',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({action,...p})});
+ if(raw&&r.ok&&!/json/.test(r.headers.get('content-type')||''))return r;const j=await r.json().catch(()=>({ok:false,error:'Server error'}));
+ if(r.status===401){V.innerHTML='<p>Please <a href="/">sign in on the home page</a> first, then come back.</p>';throw new Error(j.error)}if(!j.ok){st('⚠ '+j.error);alert(j.error);throw new Error(j.error)}return j}
+const types=s=>TYPES.concat(s.custom||[]);
+let tm;function save(){const s=SITES[CUR];clearTimeout(tm);st('Saving…');tm=setTimeout(()=>api('save',{site:s}).then(()=>st('✔ Saved')).catch(()=>{}),600)}
+async function load(){const j=await api('list');USER=j.user;document.getElementById('who').textContent='👷 '+USER;SITES={};j.sites.forEach(x=>SITES[x.ro]=x);home()}
+function home(){CUR=SUB=null;const k=Object.keys(SITES).sort();
+ V.innerHTML=`<p>One <b>folder per site</b> (RO code). Inside each site there is a <b>subfolder per clearance</b> (ATG, Automation, CCTV, Jio Air-Fiber, OEM validations…). Upload photos into the subfolder, then click <b>Create mail draft</b> – the mail opens in Outlook with the right To/Cc, subject, body and the photos attached.</p>
+ <div class="grid" style="max-width:640px"><div><label>RO code</label><input id="nro" placeholder="ASF034"></div><div><label>Site name</label><input id="nname" placeholder="Gossaigaon"></div><div style="align-self:end"><button class="btn" onclick="newSite()">➕ Create site folder</button></div></div>
+ <h3>Site folders</h3><div class="folders">${k.length?k.map(ro=>{const s=SITES[ro],d=Object.keys(s.sent||{}).length;return`<div class="folder" onclick="openSite('${esc(ro)}')"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small>${d}/${types(s).length} mails drafted</small><div style="margin-top:6px"><button class="btn r" style="padding:4px 8px" onclick="event.stopPropagation();delSite('${esc(ro)}')">🗑 Delete</button></div></div>`}).join(''):'<i>No sites yet.</i>'}</div>`}
+function newSite(){const ro=document.getElementById('nro').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g,''),name=document.getElementById('nname').value.trim();
+ if(!ro)return alert('Enter the RO code');if(SITES[ro])return openSite(ro);SITES[ro]={ro,name,eng:'',phone:'',engMail:'',details:'',notes:{},sent:{},custom:[]};CUR=ro;save();openSite(ro)}
+async function delSite(ro){if(!confirm('Delete folder '+ro+' and all its photos?'))return;await api('delete',{ro});delete SITES[ro];home()}
+function openSite(ro){CUR=ro;SUB=null;const s=SITES[ro];
+ V.innerHTML=`<div class="crumb"><a onclick="home()">Sites</a> › <b>${esc(ro)} – ${esc(s.name)}</b></div>
+ <div class="grid">${[['name','Site name'],['eng','Site engineer'],['phone','Engineer phone'],['engMail','Engineer email (Cc)']].map(([f,l])=>`<div><label>${l}</label><input value="${esc(s[f])}" oninput="SITES[CUR].${f}=this.value;save()"></div>`).join('')}</div>
+ <label style="margin-top:8px">Site details for every mail (IPs, MAC, etc. – one per line as "Label: value")</label><textarea oninput="SITES[CUR].details=this.value;save()">${esc(s.details)}</textarea>
+ <h3>Clearance subfolders</h3><div class="folders">${types(s).map(t=>`<div class="folder sub ${s.sent&&s.sent[t.key]?'done':''}" onclick="openSub('${t.key}')"><b>📂 ${esc(t.kind==='oem'?'OEM validation – '+t.label:t.label)}</b><small>${s.sent&&s.sent[t.key]?'✔ draft made '+esc(s.sent[t.key]):'pending'}</small></div>`).join('')}</div>
+ <p><button class="btn g" onclick="addType()">➕ Add another clearance subfolder</button></p>`}
+function addType(){const label=prompt('Clearance name (e.g. DU Clearance)');if(!label)return;const to=prompt('To (emails separated by ;)')||'';const s=SITES[CUR];s.custom=s.custom||[];
+ s.custom.push({key:'C_'+label.toUpperCase().replace(/[^A-Z0-9]+/g,'_').slice(0,30),label,kind:'clr',to,cc:''});save();openSite(CUR)}
+const typ=k=>types(SITES[CUR]).find(t=>t.key===k);
+function mail(t){const s=SITES[CUR],nm=s.name||'';
+ const subject=t.kind==='oem'?`Need OEM validation for ${t.label} installation @ ${s.ro} _ ${nm}.`:t.kind==='cfg'?`Need ${t.label} @ ${s.ro} _ ${nm} NRO.`:`Need ${t.label} Clearance @ ${s.ro} _ ${nm} NRO.`;
+ const ask=t.kind==='oem'?`validate the ${t.label} installation and provide the OEM validation`:t.kind==='cfg'?`do the ${t.label}`:`check the configurations and provide the ${t.label} Clearance`;
+ const rows=[['RO Code',s.ro],['RO Name',nm]].concat((s.details||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat((SITES[CUR].notes[t.key]||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat([['Site Engineer',s.eng],['Contact No.',s.phone]]).filter(r=>r[1]);
+ const html=`<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">Dear Team,<br><br>Kindly ${esc(ask)} for the concerned site.<br>Site related details, documents and photos are attached for your reference.<br><br><table border="1" cellpadding="5" style="border-collapse:collapse">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><br>Thanks &amp; Regards,<br>${esc(USER)}<br>Aditya Infonet</div>`;
+ const cc=[...new Set(COMMON_CC.concat((t.cc||'').split(';'),[s.engMail]).map(x=>(x||'').trim()).filter(Boolean))].join('; ');
+ return{to:t.to,cc,subject,html}}
+async function openSub(k){SUB=k;const t=typ(k),s=SITES[CUR],m=mail(t);
+ V.innerHTML=`<div class="crumb"><a onclick="home()">Sites</a> › <a onclick="openSite(CUR)">${esc(CUR)} – ${esc(s.name)}</a> › <b>${esc(t.kind==='oem'?'OEM validation – '+t.label:t.label)}</b></div>
+ <h3>📷 Photos</h3><input type="file" id="pf" accept="image/*" multiple onchange="upload(this.files)"> <span id="pmsg"></span><div class="ph" id="ph" style="margin-top:10px">Loading…</div>
+ <label style="margin-top:12px">Extra details only for this mail (one per line "Label: value")</label><textarea oninput="SITES[CUR].notes[SUB]=this.value;save()">${esc(s.notes[k]||'')}</textarea>
+ <h3>✉ Mail draft</h3><div class="grid"><div><label>To</label><textarea id="mto">${esc(m.to)}</textarea></div><div><label>Cc</label><textarea id="mcc">${esc(m.cc)}</textarea></div></div>
+ <label>Subject</label><input id="msub" value="${esc(m.subject)}"><div style="border:1px solid #ddd;border-radius:6px;padding:10px;margin:8px 0">${m.html}</div>
+ <button class="btn" onclick="draft()">📨 Create mail draft (Outlook, photos attached)</button> <button class="btn b" onclick="gmail()">Open in Gmail (no photos)</button>`;
+ photos()}
+async function photos(){const j=await api('photos',{ro:CUR,type:SUB});document.getElementById('ph').innerHTML=j.photos.length?j.photos.map(p=>`<div><a href="${esc(p.url)}" target="_blank"><img src="${esc(p.url)}"></a><button title="Delete" onclick="delPhoto('${esc(p.path)}')">✕</button></div>`).join(''):'<i>No photos yet.</i>'}
+async function delPhoto(path){if(!confirm('Delete this photo?'))return;await api('delphoto',{path});photos()}
+function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{const k=Math.min(1,2000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.85))};i.onerror=()=>no(new Error('Not an image: '+file.name));i.src=u})}
+async function upload(files){const msg=document.getElementById('pmsg');let n=0;for(const f of files){try{msg.textContent=`⏳ Uploading ${++n}/${files.length}…`;await api('upload',{ro:CUR,type:SUB,name:f.name,image:await shrink(f)})}catch(e){msg.textContent='⚠ '+e.message}}msg.textContent='✔ Uploaded';document.getElementById('pf').value='';photos()}
+function cur(){const m=mail(typ(SUB));return{...m,to:document.getElementById('mto').value,cc:document.getElementById('mcc').value,subject:document.getElementById('msub').value}}
+function mark(){SITES[CUR].sent=SITES[CUR].sent||{};SITES[CUR].sent[SUB]=new Date().toLocaleDateString('en-GB');save()}
+async function draft(){st('⏳ Building draft…');const r=await api('eml',{ro:CUR,type:SUB,mail:cur()},true);const b=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`${CUR}_${SUB}_clearance.eml`;a.click();mark();st('✔ Draft downloaded – open it to edit & send in Outlook')}
+function gmail(){const m=cur();open('https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(m.to.replace(/;/g,','))+'&cc='+encodeURIComponent(m.cc.replace(/;/g,','))+'&su='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(document.querySelector('#view div[style*="Calibri"]').innerText),'_blank');mark()}
+load().catch(()=>{});
+</script></body></html>

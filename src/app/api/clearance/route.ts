@@ -1,0 +1,115 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { APP_COOKIE, nowMs, sb, verifySession } from '@/lib/core';
+
+/** Clearance Mails (/clearance): site folders (clr_sites) → clearance subfolders → photos (bucket "clearance") → .eml draft. */
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+const json = (data: any, status = 200) => NextResponse.json(data, { status });
+const roOf = (v: unknown) => String(v == null ? '' : v).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20);
+const keyOf = (v: unknown) => String(v == null ? '' : v).trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+const BUCKET = 'clearance';
+
+export async function POST(req: NextRequest) {
+  const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
+  if (!s) return json({ ok: false, error: 'Please sign in again.' }, 401);
+  let body: any = {};
+  try {
+    body = JSON.parse((await req.text()) || '{}');
+  } catch {
+    return json({ ok: false, error: 'Bad request' }, 400);
+  }
+  const db = sb();
+  try {
+    switch (String(body.action || '')) {
+      case 'list': {
+        const { data, error } = await db.from('clr_sites').select('*').order('ro');
+        if (error) throw new Error(error.message);
+        return json({ ok: true, user: s.name, sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
+      }
+      case 'save': {
+        const site = body.site || {};
+        const ro = roOf(site.ro);
+        if (!ro) throw new Error('RO code missing.');
+        const data = { ...site, ro };
+        if (JSON.stringify(data).length > 300000) throw new Error('Too much data for one site.');
+        const { error } = await db.from('clr_sites').upsert({ ro, data, updated_by: s.name, updated_at: nowMs() }, { onConflict: 'ro' });
+        if (error) throw new Error(error.message);
+        return json({ ok: true, updatedBy: s.name, updatedAt: nowMs() });
+      }
+      case 'delete': {
+        const ro = roOf(body.ro);
+        const { data: files } = await db.storage.from(BUCKET).list(ro, { limit: 1000 });
+        for (const f of files || []) {
+          const { data: sub } = await db.storage.from(BUCKET).list(`${ro}/${f.name}`, { limit: 1000 });
+          if (sub?.length) await db.storage.from(BUCKET).remove(sub.map((x) => `${ro}/${f.name}/${x.name}`));
+        }
+        const { error } = await db.from('clr_sites').delete().eq('ro', ro);
+        if (error) throw new Error(error.message);
+        return json({ ok: true });
+      }
+      case 'photos': {
+        const ro = roOf(body.ro), k = keyOf(body.type);
+        const { data, error } = await db.storage.from(BUCKET).list(`${ro}/${k}`, { limit: 200, sortBy: { column: 'name', order: 'asc' } });
+        if (error) throw new Error(error.message);
+        const names = (data || []).filter((f) => f.name && !f.name.startsWith('.')).map((f) => `${ro}/${k}/${f.name}`);
+        if (!names.length) return json({ ok: true, photos: [] });
+        const { data: signed, error: e2 } = await db.storage.from(BUCKET).createSignedUrls(names, 3600);
+        if (e2) throw new Error(e2.message);
+        return json({ ok: true, photos: (signed || []).map((x: any, i: number) => ({ path: names[i], name: names[i].split('/').pop(), url: x.signedUrl })) });
+      }
+      case 'upload': {
+        const ro = roOf(body.ro), k = keyOf(body.type);
+        const m = String(body.image || '').match(/^data:(image\/(?:jpeg|png|webp));base64,(.*)$/);
+        if (!ro || !k || !m) throw new Error('Bad image.');
+        const buf = Buffer.from(m[2], 'base64');
+        if (buf.length > 5_000_000) throw new Error('Image too large.');
+        const base = String(body.name || 'photo').replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 40) || 'photo';
+        const ext = m[1] === 'image/png' ? 'png' : m[1] === 'image/webp' ? 'webp' : 'jpg';
+        const path = `${ro}/${k}/${Date.now()}_${base}.${ext}`;
+        const { error } = await db.storage.from(BUCKET).upload(path, buf, { contentType: m[1], upsert: false });
+        if (error) throw new Error(error.message);
+        return json({ ok: true, path });
+      }
+      case 'delphoto': {
+        const p = String(body.path || '');
+        if (!/^[A-Z0-9_-]+\/[A-Za-z0-9_-]+\/[^/]+$/.test(p)) throw new Error('Bad path.');
+        const { error } = await db.storage.from(BUCKET).remove([p]);
+        if (error) throw new Error(error.message);
+        return json({ ok: true });
+      }
+      case 'eml': {
+        // Builds an Outlook-ready unsent draft (.eml, X-Unsent: 1) with the subfolder photos attached.
+        const ro = roOf(body.ro), k = keyOf(body.type);
+        const m = body.mail || {};
+        const clean = (v: unknown) => String(v || '').replace(/[\r\n]+/g, ' ').trim();
+        const enc = (t: string) => (/^[\x20-\x7e]*$/.test(t) ? t : `=?UTF-8?B?${Buffer.from(t).toString('base64')}?=`);
+        const b64 = (b: Buffer) => b.toString('base64').replace(/.{76}/g, '$&\r\n');
+        const { data: files } = await db.storage.from(BUCKET).list(`${ro}/${k}`, { limit: 200 });
+        const boundary = 'clr_' + Math.random().toString(36).slice(2);
+        const parts: string[] = [];
+        parts.push(`--${boundary}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(Buffer.from(String(m.html || '')))}\r\n`);
+        let total = 0;
+        for (const f of (files || []).filter((f) => f.name && !f.name.startsWith('.'))) {
+          const { data: blob } = await db.storage.from(BUCKET).download(`${ro}/${k}/${f.name}`);
+          if (!blob) continue;
+          const buf = Buffer.from(await blob.arrayBuffer());
+          total += buf.length;
+          if (total > 20_000_000) break;
+          const nm = f.name.replace(/^\d+_/, '');
+          parts.push(`--${boundary}\r\nContent-Type: ${blob.type || 'image/jpeg'}; name="${nm}"\r\nContent-Disposition: attachment; filename="${nm}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(buf)}\r\n`);
+        }
+        const eml =
+          `X-Unsent: 1\r\nTo: ${clean(m.to)}\r\n` + (clean(m.cc) ? `Cc: ${clean(m.cc)}\r\n` : '') +
+          `Subject: ${enc(clean(m.subject))}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n` +
+          parts.join('') + `--${boundary}--\r\n`;
+        return new NextResponse(eml, { headers: { 'content-type': 'message/rfc822', 'content-disposition': `attachment; filename="${ro}_${k}_clearance.eml"` } });
+      }
+      default:
+        throw new Error('Unknown action');
+    }
+  } catch (e: any) {
+    return json({ ok: false, error: e?.message || 'Error' }, 400);
+  }
+}

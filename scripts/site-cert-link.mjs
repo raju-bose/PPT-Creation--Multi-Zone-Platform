@@ -22,7 +22,7 @@ const tail = "Augmentation →</a>')" + anchor;
 if (js.includes('id="mat-link"')) log('top-bar link already applied');
 else if (js.split(tail).length !== 2) { log('top-bar anchor not found exactly once. Stopping the build.'); process.exit(1); }
 else {
-  js = js.replace(tail, () => "Augmentation →</a>')+'<a class=\"zb-prj\" id=\"mat-link\" href=\"/materials\" style=\"border-color:#64b5f6;color:#90caf9\">📦 Material Reconciliation →</a>'" + anchor);
+  js = js.replace(tail, () => "Augmentation →</a>')+'<a class=\"zb-prj\" id=\"mat-link\" href=\"/materials\" style=\"border-color:#64b5f6;color:#90caf9\">📦 Material Reconciliation →</a>'+'<a class=\"zb-prj\" href=\"/clearance\" style=\"border-color:#ffb74d;color:#ffcc80\">📨 Clearance Mails →</a>'" + anchor);
   fs.writeFileSync(ap, js);
   log('top-bar Material Reconciliation link added');
 }
