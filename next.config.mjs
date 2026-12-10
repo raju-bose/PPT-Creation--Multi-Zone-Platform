@@ -2,7 +2,7 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   async headers() {
-    return [{ source: '/assets/:path*', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }, { source: '/', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }, { source: '/platform.html', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }, { source: '/projects', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }, { source: '/projects.html', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }, { source: '/clearance/:path*', headers: [{ key: 'Cache-Control', value: 'no-store, must-revalidate' }] }, { source: '/clearance', headers: [{ key: 'Cache-Control', value: 'no-store, must-revalidate' }] }];
+    return [{ source: '/assets/:path*', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }, { source: '/', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }, { source: '/platform.html', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }, { source: '/projects', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }, { source: '/projects.html', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }, { source: '/clearance/:path*', headers: [{ key: 'Cache-Control', value: 'no-store, must-revalidate' }] }, { source: '/clearance/sw.js', headers: [{ key: 'Cache-Control', value: 'no-store, must-revalidate' }, { key: 'Service-Worker-Allowed', value: '/clearance' }] }, { source: '/clearance', headers: [{ key: 'Cache-Control', value: 'no-store, must-revalidate' }] }];
   },
   async rewrites() {
     return [

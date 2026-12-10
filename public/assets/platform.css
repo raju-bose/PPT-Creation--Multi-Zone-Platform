@@ -899,6 +899,7 @@ button.af-pick-go:hover {
   color: var(--accent);
   border: 1px solid currentColor;
 }
+.zb-prj { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .zb-prj:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
 /* PPT Projects page (same app as NRO, project data): hide the NRO serial-number Excel readiness panel */
