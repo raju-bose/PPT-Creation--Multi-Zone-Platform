@@ -98,6 +98,42 @@ export async function POST(req: NextRequest) {
         if (error) throw new Error(error.message);
         return json({ ok: true, urls: (data || []).map((x: any) => x.signedUrl) });
       }
+      case 'classify': {
+        const img = String(body.image || '');
+        if (!/^data:image\/(jpeg|png|webp);base64,/.test(img) || img.length > 3_000_000) throw new Error('Bad image.');
+        const slots = (Array.isArray(body.slots) ? body.slots : []).map((x: any) => String(x).slice(0, 80)).slice(0, 40);
+        if (!slots.length) throw new Error('No photo folders.');
+        const gkey = process.env.GEMINI_API_KEY;
+        if (!gkey) throw new Error('AI is not configured (GEMINI_API_KEY missing).');
+        const type = String(body.type || '').slice(0, 60), ro = roOf(body.ro);
+        const prompt = `You sort site-clearance photos from fuel retail outlets (petrol pumps) in India for a "${type}" clearance of outlet ${ro}.
+Pick the ONE photo folder this photo belongs to. Folders (index: name):
+${slots.map((l: string, i: number) => i + ': ' + l).join('\n')}
+If the photo fits none of them, use -1. Also read any retail outlet code printed or written in the photo (3 letters + 3-4 digits, e.g. JHF100), else "".
+Reply ONLY with JSON: {"slot": <index or -1>, "conf": <0..1 how sure>, "why": "<max 8 words: what the photo shows>", "ro": "<code or empty>"}`;
+        const [, mime, b64] = img.match(/^data:(image\/\w+);base64,(.*)$/) || [];
+        let last = '';
+        for (const gm of (process.env.GEMINI_MODELS || 'gemini-2.5-flash,gemini-2.0-flash,gemini-2.5-flash-lite').split(',')) {
+          try {
+            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'x-goog-api-key': gkey },
+              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }),
+              signal: AbortSignal.timeout(25000),
+            });
+            const t = await r.text();
+            if (!r.ok) { last += ' | ' + gm + ': ' + r.status + ' ' + t.slice(0, 200); continue; }
+            const txt = (JSON.parse(t)?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
+            const m = txt.match(/\{[\s\S]*\}/);
+            const o = m ? JSON.parse(m[0]) : {};
+            const slot = Number.isInteger(o.slot) && o.slot >= 0 && o.slot < slots.length ? o.slot : -1;
+            const conf = Math.max(0, Math.min(1, Number(o.conf) || 0));
+            return json({ ok: true, slot, conf, why: String(o.why || '').slice(0, 80), ro: roOf(o.ro), model: gm });
+          } catch (e: any) { last += ' | ' + gm + ': ' + (e?.message || e); }
+        }
+        console.error('[clearance] classify failed', last);
+        throw new Error('AI sorter failed.');
+      }
       case 'clientlog': {
         console.error('[clearance client]', s.name, String(body.msg || '').slice(0, 500));
         return json({ ok: true });
