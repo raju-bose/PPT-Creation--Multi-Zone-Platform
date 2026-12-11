@@ -28,45 +28,65 @@ export async function POST(req: NextRequest) {
     .filter((m: any) => m.parts[0].text.trim());
   if (!hist.length || hist[hist.length - 1].role !== 'user') return json({ ok: false, error: 'Please type a question.' }, 400);
   let last = '';
-  const deadline = Date.now() + 52000;
+  const t00 = Date.now();
+  const deadline = t00 + 54000;
   const steps: string[] = [];
   const sys = { parts: [{ text: SYSTEM + `\nThe user is ${s.name}.` }] };
   const tools = [{ functionDeclarations: SUPPORT_TOOLS }];
-  for (const gm of (await geminiModels(gkey))) {
-    const contents: any[] = [...hist];
-    try {
-      for (let step = 0; step < 5; step++) {
-        const left = deadline - Date.now();
-        const t0 = Date.now();
-        if (left < 3000) throw new Error('out of time');
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-goog-api-key': gkey },
-          body: JSON.stringify({ systemInstruction: sys, contents, tools, generationConfig: { temperature: 0.3, maxOutputTokens: 4000, ...(/gemini-[3-9]/.test(gm) ? { thinkingConfig: { thinkingLevel: 'LOW' } } : {}) } }),
-          signal: AbortSignal.timeout(Math.min(30000, left)),
-        });
-        const t = await r.text();
-        steps.push(gm + '#' + step + ' ' + (Date.now() - t0) + 'ms');
-        if (!r.ok) throw new Error(r.status + ' ' + t.slice(0, 200));
-        const content = JSON.parse(t)?.candidates?.[0]?.content;
-        const parts: any[] = content?.parts || [];
-        const calls = parts.filter((p) => p.functionCall);
-        if (calls.length) {
-          contents.push({ role: 'model', parts });
-          const tt = Date.now();
-          const results = await Promise.all(calls.map((p) => runSupportTool(p.functionCall.name, p.functionCall.args || {})));
-          steps.push('tools ' + calls.map((p) => p.functionCall.name).join('+') + ' ' + (Date.now() - tt) + 'ms');
-          contents.push({ role: 'user', parts: calls.map((p, i) => ({ functionResponse: { ...(p.functionCall.id ? { id: p.functionCall.id } : {}), name: p.functionCall.name, response: { result: results[i] } } })) });
-          continue;
-        }
-        const txt = parts.map((p: any) => (p.thought ? '' : p.text || '')).join('').trim();
-        if (!txt) throw new Error('empty');
-        console.log('[support] ok', steps.join(', '));
-        return json({ ok: true, answer: txt });
+
+  // One Gemini call. Returns the reply parts or throws.
+  const ask = async (gm: string, contents: any[], signal: AbortSignal) => {
+    const t0 = Date.now();
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': gkey },
+      body: JSON.stringify({ systemInstruction: sys, contents, tools, generationConfig: { temperature: 0.3, maxOutputTokens: 4000, ...(/gemini-[3-9]/.test(gm) ? { thinkingConfig: { thinkingLevel: /lite/.test(gm) ? 'MINIMAL' : 'LOW' } } : {}) } }),
+      signal,
+    });
+    const t = await r.text();
+    steps.push(gm + ' ' + (Date.now() - t0) + 'ms' + (r.ok ? '' : ' ' + r.status));
+    if (!r.ok) throw new Error(gm + ': ' + r.status + ' ' + t.slice(0, 200));
+    return (JSON.parse(t)?.candidates?.[0]?.content?.parts || []) as any[];
+  };
+
+  // Race models (flash-lite and flash) at the same time and keep going with whichever answers first:
+  // the newest flash models can take 25s+ on a busy day, the lite one usually answers in a few seconds.
+  const models = (await geminiModels(gkey)).map((m) => m.trim());
+  let pool = models.slice(0, 3);
+  const contents: any[] = [...hist];
+  try {
+    for (let step = 0; step < 5; step++) {
+      const left = deadline - Date.now();
+      if (left < 3000) throw new Error('out of time');
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), left);
+      let won: { gm: string; parts: any[] };
+      try {
+        won = await Promise.any(pool.map((gm) => ask(gm, contents, ctl.signal).then((parts) => ({ gm, parts }))));
+      } catch (e: any) {
+        const errs = (e?.errors || [e]).map((x: any) => x?.message || String(x));
+        throw new Error(errs.join(' | '));
+      } finally {
+        clearTimeout(timer);
+        ctl.abort();
       }
-      throw new Error('too many tool steps');
-    } catch (e: any) { last += ' | ' + gm + ': ' + (e?.message || e); steps.push(gm + ' failed after ' + (Date.now() - (deadline - 52000)) + 'ms'); }
-  }
-  console.error('[support] failed', last, '| steps:', steps.join(', '));
+      pool = [won.gm];
+      const calls = won.parts.filter((p) => p.functionCall);
+      if (calls.length) {
+        contents.push({ role: 'model', parts: won.parts });
+        const tt = Date.now();
+        const results = await Promise.all(calls.map((p) => runSupportTool(p.functionCall.name, p.functionCall.args || {})));
+        steps.push('tools ' + calls.map((p) => p.functionCall.name).join('+') + ' ' + (Date.now() - tt) + 'ms');
+        contents.push({ role: 'user', parts: calls.map((p) => p.functionCall).map((fc, i) => ({ functionResponse: { ...(fc.id ? { id: fc.id } : {}), name: fc.name, response: { result: results[i] } } })) });
+        continue;
+      }
+      const txt = won.parts.map((p: any) => (p.thought ? '' : p.text || '')).join('').trim();
+      if (!txt) throw new Error(won.gm + ': empty');
+      console.log('[support] ok in ' + (Date.now() - t00) + 'ms', steps.join(', '));
+      return json({ ok: true, answer: txt });
+    }
+    throw new Error('too many tool steps');
+  } catch (e: any) { last = String(e?.message || e); }
+  console.error('[support] failed after ' + (Date.now() - t00) + 'ms', last, '| steps:', steps.join(', '));
   return json({ ok: false, error: 'PPT Support could not answer right now. Please try again.' }, 502);
 }
