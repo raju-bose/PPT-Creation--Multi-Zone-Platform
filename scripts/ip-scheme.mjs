@@ -177,3 +177,10 @@ rep('    if(el.k==="dimg") return \'<div', '    if(el.k==="tbl") return \'<table
 rep(`'<div class="af-card-btns"><button type="button" class="btn" data-af-site="'+esc(s.id)+'">Open</button>'`, `'<div class="af-card-btns"><button type="button" class="btn" data-af-site="'+esc(s.id)+'">Open</button><button type="button" class="btn" data-ip-site="'+esc(s.id)+'" style="border-color:#1565c0;color:#1565c0">🌐 IP Scheme</button>'`);
 fs.writeFileSync(ap, js);
 log('added');
+
+// PPT Support chat panel on the generated pages
+for (const f of ['platform.html', 'projects.html']) {
+  const fp = new URL('../public/' + f, import.meta.url);
+  let h = fs.readFileSync(fp, 'utf8');
+  if (!h.includes('/assets/support.js')) { h = h.replace('</body>', '<script src="/assets/support.js" defer></script>\n</body>'); fs.writeFileSync(fp, h); }
+}
