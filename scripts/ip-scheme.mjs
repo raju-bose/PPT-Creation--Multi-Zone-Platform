@@ -28,14 +28,20 @@ function ipGen(rows,net,cfg){
   if(((st&mk)>>>0)!==base) throw new Error((net==="cctv"?"CCTV":"Main")+" network: start IP is not in the gateway's subnet");
   let n=st; rows.filter(r=>r.net===net).forEach(r=>{ while(n===gw||n===base) n++; if(n>=bc) throw new Error((net==="cctv"?"CCTV":"Main")+" network: subnet is full – use a bigger subnet"); r.ip=n2ip(n); r.gw=cfg.gw; r.mask=cfg.mask; n++; });
 }
-function ipDevicesFromRows(rows){
+function ipDevicesFromRows(rows,all){
   const out=[]; let hi=-1, ni=-1, qi=-1;
-  for(let i=0;i<Math.min(rows.length,30);i++){ const r=rows[i].map(v=>String(v).toLowerCase());
-    const a=r.findIndex(c=>/material|description|item|equipment|particular|device/.test(c)), b=r.findIndex(c=>/qty|quantity|nos|count/.test(c));
-    if(a>=0){ hi=i; ni=a; qi=b; break; } }
+  const isNum=x=>/^\d+(\.\d+)?$/.test(String(x).trim());
+  for(let i=0;i<Math.min(rows.length,40);i++){ const r=rows[i].map(v=>String(v).toLowerCase().trim());
+    const pick=re=>r.findIndex(c=>re.test(c));
+    let a=pick(/description|desc\b/); if(a<0) a=pick(/material|equipment|particular|device|item name|product|\bitem\b|name/);
+    const b=pick(/qty|quantity|\bnos\b|count|\bunits?\b/);
+    if(a>=0 && r.filter(Boolean).length>=2){ hi=i; ni=a; qi=b; break; } }
+  if(ni>=0){ // if the chosen column is mostly codes, use the column with the most device-like text
+    const col=k=>rows.slice(hi+1).map(r=>String(r[k]||"")); const score=k=>col(k).filter(x=>IP_DEV.test(x)).length;
+    const w=(rows[hi]||[]).length; let best=ni; for(let k=0;k<w;k++) if(score(k)>score(best)) best=k; ni=best; }
   rows.slice(hi+1).forEach(r=>{ const c=r.map(v=>String(v).replace(/\s+/g," ").trim());
-    const name=ni>=0? c[ni] : c.find(x=>x&&!/^\d+(\.\d+)?$/.test(x)); if(!name||!IP_DEV.test(name)) return;
-    let q=qi>=0? parseFloat(c[qi]) : parseFloat(c.find(x=>/^\d+(\.\d+)?$/.test(x))||"1"); if(!(q>=0)) q=1; q=Math.min(Math.round(q),200); if(q===0) return;
+    const name=ni>=0? c[ni] : c.find(x=>x&&!isNum(x)&&x.length>2); if(!name||isNum(name)) return; if(!all && !IP_DEV.test(name)) return;
+    let q=qi>=0? parseFloat(c[qi]) : parseFloat(c.find(isNum)||"1"); if(isNaN(q)) q=1; q=Math.min(Math.round(q),200); if(q<=0) return;
     for(let k=1;k<=q;k++) out.push({name:q>1? name+" "+k : name, net:IP_CCTV.test(name)?"cctv":"main", ip:"", gw:"", mask:"", port:""}); });
   return out;
 }
@@ -73,11 +79,13 @@ function ipScheme(){
     if(a==="add"){ const nm=prompt("Device name (e.g. CCTV Camera 5, BOS PC)"); if(nm){ st.rows.push({name:nm.trim(),net:IP_CCTV.test(nm)?"cctv":"main",ip:"",gw:"",mask:"",port:""}); draw(); } return; }
     if(a==="gen"){ try{ ["main","cctv"].forEach(n=>{ if(st.rows.some(r=>r.net===n)) ipGen(st.rows,n,st[n]); }); draw(); toast("IPs generated – check and Save"); }catch(err){ alert(err.message); } return; }
     if(a==="save"){ try{ await call("setIpScheme",{id:site.id,scheme:{main:st.main,cctv:st.cctv,rows:st.rows}}); site.ipScheme=Object.assign({main:st.main,cctv:st.cctv,rows:st.rows},{by:S.myName||"",at:Date.now()}); toast("IP scheme saved"); }catch(err){ toast("Could not save: "+errText(err)); } return; }
-    if(a==="sheet"){ const f=document.createElement("input"); f.type="file"; f.accept=".xlsx,.xls,.csv"; f.style.display="none"; document.body.appendChild(f);
+    if(a==="sheet"){ const f=document.createElement("input"); f.type="file"; f.accept=".xlsx,.xls,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.ms-excel.sheet.macroEnabled.12,text/csv"; f.style.display="none"; document.body.appendChild(f);
       f.onchange=async()=>{ const file=f.files&&f.files[0]; f.remove(); if(!file) return;
-        try{ await loadScript(LIB.xlsx); const X=window.XLSX; const wb=X.read(new Uint8Array(await file.arrayBuffer()),{type:"array"}); let devs=[];
-          wb.SheetNames.forEach(n=>{ devs=devs.concat(ipDevicesFromRows(X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:""}))); });
-          if(!devs.length){ alert("No network devices (CCTV, NVR, PC, FCC, ATG, router, switch, UPS …) found in "+file.name); return; }
+        try{ await loadScript(LIB.xlsx); const X=window.XLSX; const wb=X.read(new Uint8Array(await file.arrayBuffer()),{type:"array"}); let devs=[]; const sheets=wb.SheetNames.map(n=>X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:""}));
+          sheets.forEach(rs=>{ devs=devs.concat(ipDevicesFromRows(rs)); });
+          if(!devs.length){ let allD=[]; sheets.forEach(rs=>{ allD=allD.concat(ipDevicesFromRows(rs,true)); });
+            if(!allD.length){ alert("Could not find any items in "+file.name+". Check that the sheet has a Material/Description column and a Qty column."); return; }
+            if(!confirm("No known network devices (CCTV, NVR, PC, FCC, ATG, router, switch …) were recognised in "+file.name+".\n\nLoad all "+allD.length+" items anyway? You can remove the ones that need no IP with ✕.")) return; devs=allD; }
           if(st.rows.length && !confirm("Replace the "+st.rows.length+" devices in the list with "+devs.length+" devices from "+file.name+"?")) return;
           st.rows=devs; try{ ["main","cctv"].forEach(n=>{ if(st[n].start&&st[n].gw&&st.rows.some(r=>r.net===n)) ipGen(st.rows,n,st[n]); }); }catch(_){}
           draw(); toast(devs.length+" devices loaded"); }catch(err){ toast("Could not read the sheet: "+errText(err)); } };
