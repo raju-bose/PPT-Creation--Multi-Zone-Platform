@@ -1,6 +1,9 @@
 /**
- * Runs after the other front-end steps. Adds green / yellow / red work-status buttons to every site folder card
- * and a LIVE strip at the top of "Site folders" listing the sites where work is going on (yellow).
+ * Runs after the other front-end steps. Adds work-status lights to every site folder card (Site folders and
+ * Dashboard) and a LIVE strip on top of both pages.
+ *  red    = not working (no status set; the default)
+ *  green  = work going on (set by tapping green; kept fresh by photo uploads to that site)
+ *  yellow = paused: green was set but nothing happened on the site for 30 minutes (automatic), or set by hand
  * Status is saved with the 'setWork' API action; the app's 20-second refresh keeps every viewer up to date.
  */
 import fs from 'node:fs';
@@ -10,23 +13,33 @@ const p = path.join(process.cwd(), 'public', 'assets', 'app.js');
 const log = (...a) => console.log('[work-status]', ...a);
 let js = fs.readFileSync(p, 'utf8');
 if (js.includes('function wkLive(')) { log('already applied'); process.exit(0); }
-if (!/function cardBtns\(/.test(js)) { log('cardBtns not found. Stopping the build.'); process.exit(1); }
 const A = 'function cardBtns(s,st){\n  return \'<div class="card-btns">';
 if (!js.includes(A)) { log('cardBtns start not found. Stopping the build.'); process.exit(1); }
-const CODE = "const WK={green:['\ud83d\udfe2','Done','#2e7d32'],yellow:['\ud83d\udfe1','Work going on','#f9a825'],red:['\ud83d\udd34','Stopped / issue','#c62828']};\nfunction wkAgo(t){if(!t)return'';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}\nfunction wkBtns(s){return '<div class=\"wk-btns\" style=\"display:flex;gap:6px;margin:6px 0 2px;align-items:center;flex-wrap:wrap\">'+['green','yellow','red'].map(k=>'<button type=\"button\" data-wk=\"'+k+'\" data-wk-site=\"'+esc(s.id)+'\" title=\"'+WK[k][1]+'\" style=\"border:2px solid '+(s.workStatus===k?'#111':'transparent')+';background:'+WK[k][2]+';color:#fff;border-radius:14px;padding:3px 10px;font-size:12px;cursor:pointer;opacity:'+(s.workStatus&&s.workStatus!==k?.45:1)+'\">'+WK[k][1]+'</button>').join('')+(s.workStatus?'<span style=\"font-size:11px;color:var(--ink-3)\">'+esc(s.workBy||'')+' \u00b7 '+wkAgo(s.workAt)+'</span>':'')+'</div>'}\nfunction wkLive(){let d=document.getElementById('wk-live');const host=document.getElementById('folders-body');if(!host)return;\n const on=(S.sites||[]).filter(s=>s.workStatus==='yellow').sort((a,b)=>(b.workAt||0)-(a.workAt||0)),red=(S.sites||[]).filter(s=>s.workStatus==='red');\n if(!d){d=document.createElement('div');d.id='wk-live';d.style.cssText='margin:0 0 12px;padding:8px 12px;border-radius:10px;background:#fff8e1;border:1px solid #f9a825;font-size:13px'}\n if(host.firstChild!==d)host.insertBefore(d,host.firstChild);\n d.innerHTML='<b>\ud83d\udd34 LIVE</b> \u00b7 '+(on.length?'Work going on: '+on.map(s=>'<button class=\"link\" data-open-site=\"'+esc(s.id)+'\">\ud83d\udfe1 '+esc(s.code+' '+s.name)+'</button> <span style=\"color:var(--ink-3)\">('+esc(s.workBy||'')+', '+wkAgo(s.workAt)+')</span>').join(' \u00b7 '):'No folder marked \u201cwork going on\u201d right now.')+(red.length?'<br>Stopped / issue: '+red.map(s=>'<button class=\"link\" data-open-site=\"'+esc(s.id)+'\">\ud83d\udd34 '+esc(s.code)+'</button>').join(' '):'')}\ndocument.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-wk]');if(!b)return;e.preventDefault();e.stopPropagation();\n const s=(S.sites||[]).find(x=>x.id===b.dataset.wkSite);if(!s)return;const k=s.workStatus===b.dataset.wk?'':b.dataset.wk;\n try{const r=await fetch('/api/app',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'setWork',payload:{id:s.id,status:k}})});const j=await r.json();if(!j.ok)throw new Error(j.error||'Failed');\n  s.workStatus=k;s.workBy=j.by;s.workAt=j.at;renderAll()}catch(err){alert('Could not save status: '+err.message)}},true);\nsetInterval(()=>{try{if(S.view==='folders'&&!S.siteId)wkLive()}catch(e){}},1000);\n";
-// Dashboard: the same buttons on each "PPT status by site" card, and the LIVE strip on top of the Dashboard.
 const B = '\'<div class="af-card-btns">';
 if (!js.includes(B)) { log('dashboard card buttons not found. Stopping the build.'); process.exit(1); }
+
+const CODE = String.raw`/* work status lights + live strip */
+const WK={red:['Not working','#c62828'],yellow:['Paused','#f9a825'],green:['Work going on','#2e7d32']},WK_IDLE=30*60000;
+function wkAgo(t){if(!t)return'';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}
+function wkLast(s){let t=Number(s.workAt)||0;for(const p of (S.photos||[]))if(p.siteId===s.id&&p.uploadedAt>t)t=p.uploadedAt;return t}
+function wkEff(s){const k=s.workStatus;if(k==='green')return Date.now()-wkLast(s)>WK_IDLE?'yellow':'green';return k==='yellow'?'yellow':'red'}
+function wkBtns(s){const e=wkEff(s),auto=e==='yellow'&&s.workStatus==='green';return '<div class="wk-btns wk-on-'+e+'" style="display:flex;gap:10px;margin:8px 0 4px;align-items:center;flex-wrap:wrap">'+['red','yellow','green'].map(k=>{const on=e===k;return '<button type="button" data-wk="'+k+'" data-wk-site="'+esc(s.id)+'" title="'+WK[k][0]+'" aria-label="'+WK[k][0]+'" aria-pressed="'+on+'" style="width:30px;height:30px;border-radius:50%;padding:0;cursor:pointer;background:'+WK[k][1]+';border:3px solid '+(on?'#fff':'transparent')+';box-shadow:'+(on?'0 0 0 3px '+WK[k][1]+',0 0 14px '+WK[k][1]:'none')+';opacity:'+(on?1:.3)+';transform:scale('+(on?1.15:1)+')"></button>'}).join('')+'<span style="font-size:12px;font-weight:600;color:'+WK[e][1]+'">'+WK[e][0]+(auto?' · no work for 30 min':'')+'</span>'+(s.workStatus?'<span style="font-size:11px;color:var(--ink-3)">'+esc(s.workBy||'')+' · '+wkAgo(wkLast(s))+'</span>':'')+'</div>'}
+window.wkBtns=wkBtns;
+(function(){const st=document.createElement('style');st.textContent=['green','yellow','red'].map(k=>'.card:has(.wk-on-'+k+'),.af-card:has(.wk-on-'+k+'){box-shadow:0 0 0 3px '+WK[k][1]+'!important}').join('');document.head.appendChild(st)})();
+function wkLive(h){const host=document.getElementById(h);if(!host)return;let d=document.getElementById('wk-live');
+ const ss=(S.sites||[]).slice().sort((a,b)=>wkLast(b)-wkLast(a)),on=ss.filter(s=>wkEff(s)==='green'),pa=ss.filter(s=>wkEff(s)==='yellow');
+ if(!d){d=document.createElement('div');d.id='wk-live';d.style.cssText='margin:0 0 12px;padding:8px 12px;border-radius:10px;background:#f1f8e9;border:1px solid #2e7d32;font-size:13px'}
+ if(host.firstChild!==d)host.insertBefore(d,host.firstChild);
+ const lk=(s,c)=>'<button class="link" data-open-site="'+esc(s.id)+'">'+c+' '+esc(s.code+' '+s.name)+'</button> <span style="color:var(--ink-3)">('+esc(s.workBy||'')+', '+wkAgo(wkLast(s))+')</span>';
+ const html='<b>🔴 LIVE</b> · '+(on.length?'Work going on: '+on.map(s=>lk(s,'🟢')).join(' · '):'No folder with work going on right now.')+(pa.length?'<br>Paused: '+pa.map(s=>lk(s,'🟡')).join(' · '):'');
+ if(d.__h!==html){d.innerHTML=html;d.__h=html}}
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-wk]');if(!b)return;e.preventDefault();e.stopPropagation();
+ const s=(S.sites||[]).find(x=>x.id===b.dataset.wkSite);if(!s)return;const k=b.dataset.wk==='red'?'':b.dataset.wk;
+ try{const r=await fetch('/api/app',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'setWork',payload:{id:s.id,status:k}})});const j=await r.json();if(!j.ok)throw new Error(j.error||'Failed');
+  s.workStatus=k;s.workBy=j.by;s.workAt=j.at;renderAll()}catch(err){alert('Could not save status: '+err.message)}},true);
+let wkTick=0;setInterval(()=>{try{if(S.view==='folders'&&!S.siteId)wkLive('folders-body');else if(S.view==='dash')wkLive('dash-main');if(++wkTick%30===0)renderAll()}catch(e){}},1000);
+`;
 js = js.replace(B, "(window.wkBtns?window.wkBtns(s):'')+" + B);
-js = js.replace(A, '/* work status (green / yellow / red) + live strip */\n' + CODE + A.replace("return '", "return wkBtns(s)+'"));
-js = js.replace("setInterval(()=>{try{if(S.view==='folders'&&!S.siteId)wkLive()}catch(e){}},1000);",
-  "window.wkBtns=wkBtns;\nsetInterval(()=>{try{if(S.view==='folders'&&!S.siteId)wkLive('folders-body');else if(S.view==='dash')wkLive('dash-main')}catch(e){}},1000);");
-js = js.replace("function wkLive(){let d=document.getElementById('wk-live');const host=document.getElementById('folders-body');",
-  "function wkLive(h){const host=document.getElementById(h||'folders-body');let d=document.getElementById('wk-live');");
-if (!js.includes("wkLive('dash-main')") || !js.includes('function wkLive(h)')) { log('dashboard LIVE strip not wired. Stopping the build.'); process.exit(1); }
-// Round red / yellow / green buttons; the chosen one is lit and the whole card is outlined in its colour.
-const DOTS = "function wkBtns(s){const o=['red','yellow','green'];return '<div class=\"wk-btns wk-on-'+(s.workStatus||'none')+'\" style=\"display:flex;gap:10px;margin:8px 0 4px;align-items:center;flex-wrap:wrap\">'+o.map(k=>{const on=s.workStatus===k;return '<button type=\"button\" data-wk=\"'+k+'\" data-wk-site=\"'+esc(s.id)+'\" title=\"'+WK[k][1]+'\" aria-label=\"'+WK[k][1]+'\" aria-pressed=\"'+on+'\" style=\"width:30px;height:30px;border-radius:50%;padding:0;cursor:pointer;background:'+WK[k][2]+';border:3px solid '+(on?'#fff':'transparent')+';box-shadow:'+(on?'0 0 0 3px '+WK[k][2]+',0 0 14px '+WK[k][2]:'none')+';opacity:'+(s.workStatus&&!on?.35:1)+';transform:scale('+(on?1.15:1)+')\"></button>'}).join('')+(s.workStatus?'<span style=\"font-size:12px;font-weight:600;color:'+WK[s.workStatus][2]+'\">'+WK[s.workStatus][1]+'</span><span style=\"font-size:11px;color:var(--ink-3)\">'+esc(s.workBy||'')+' · '+wkAgo(s.workAt)+'</span>':'')+'</div>'}\n(function(){const st=document.createElement('style');st.textContent='.card:has(.wk-on-green),.af-card:has(.wk-on-green){box-shadow:0 0 0 3px #2e7d32!important}.card:has(.wk-on-yellow),.af-card:has(.wk-on-yellow){box-shadow:0 0 0 3px #f9a825!important}.card:has(.wk-on-red),.af-card:has(.wk-on-red){box-shadow:0 0 0 3px #c62828!important}';document.head.appendChild(st)})();";
-js = js.replace(/function wkBtns\(s\)\{[^\n]*\n/, DOTS + '\n');
-if (!js.includes('wk-on-')) { log('round buttons not applied. Stopping the build.'); process.exit(1); }
+js = js.replace(A, CODE + A.replace("return '", "return wkBtns(s)+'"));
 fs.writeFileSync(p, js);
 log('added');
