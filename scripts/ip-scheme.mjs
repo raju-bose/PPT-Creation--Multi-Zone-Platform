@@ -12,8 +12,8 @@ const rep = (a, b) => { if (js.split(a).length !== 2) { log('anchor not found ex
 rep(`'<button class="btn" data-act="zip-site" `, `'<button class="btn" data-act="ip-scheme" style="border-color:#1565c0;color:#1565c0">🌐 IP Scheme</button>'+'<button class="btn" data-act="zip-site" `);
 rep('if(act==="add-tpl") addTemplateFolders();', 'if(act==="add-tpl") addTemplateFolders(); if(act==="ip-scheme") ipScheme();');
 rep('/* ---------- PPT template helpers ---------- */', String.raw`/* ---------- IP scheme ---------- */
-const IP_DEV=/fore ?court|price sign|head count|desktop|cabinet|cctv|camera|\bcam\b|nvr|dvr|\bipc\b|industrial pc|fcc|forecourt|controller|atg|\bpc\b|computer|bos|router|switch|access point|\bap\b|wifi|wi-fi|ups|printer|\bopt\b|outdoor payment|edc|pos\b|mms|ams|activity monitoring|display|server|firewall|modem|tablet|kiosk|instrument panel|epaper|e-paper|biometric|vms|lan|dispens|\bdu\b|tank|probe|gateway|smart|sensor hub|instrument/i;
-const IP_NO=/cable|junction|mounting|holder|bracket|\bpole\b|\block\b|\bcap\b|\bcpl\b|coupler|probe|float|sensor|\bkit\b|\bhdd\b|hard disk|\bmonitor\b|\brack\b|seal[ae]nt|\bpipe\b|annunciator|battery|connector|patch cord|conduit|gland|screw|\bmount\b/i;
+const IP_DEV=/vsat|\bl2\b|\bpoe\b|fore ?court|price sign|head count|desktop|cabinet|cctv|camera|\bcam\b|nvr|dvr|\bipc\b|industrial pc|fcc|forecourt|controller|atg|\bpc\b|computer|bos|router|switch|access point|\bap\b|wifi|wi-fi|ups|printer|\bopt\b|outdoor payment|edc|pos\b|mms|ams|activity monitoring|display|server|firewall|modem|tablet|kiosk|instrument panel|epaper|e-paper|biometric|vms|lan|dispens|\bdu\b|tank|probe|gateway|smart|sensor hub|instrument/i;
+const IP_NO=/cable|junction|mounting|holder|bracket|\bpole\b|\block\b|\bcap\b|\bcpl\b|coupler|probe|float|sensor|\bkit\b|\bhdd\b|hard disk|\bmonitor\b|\brack\b|seal[ae]nt|\bpipe\b|annunciator|\back\.?\s*switch|hooter|battery|connector|patch cord|conduit|gland|screw|\bmount\b/i;
 const IP_CCTV=/cctv|camera|\bcam\b|nvr|dvr/i;
 const ipIsDev=n=>IP_DEV.test(n)&&!IP_NO.test(n);
 const IP_PORTS=[""].concat(
@@ -28,7 +28,8 @@ function ipGen(rows,net,cfg){
   if(((~mk)>>>0)&(((~mk)>>>0)+1)) throw new Error((net==="cctv"?"CCTV":"Main")+" network: subnet mask is not valid");
   const base=(gw&mk)>>>0, bc=(base|((~mk)>>>0))>>>0;
   if(((st&mk)>>>0)!==base) throw new Error((net==="cctv"?"CCTV":"Main")+" network: start IP is not in the gateway's subnet");
-  let n=st; rows.filter(r=>r.net===net).forEach(r=>{ while(n===gw||n===base) n++; if(n>=bc) throw new Error((net==="cctv"?"CCTV":"Main")+" network: subnet is full – use a bigger subnet"); r.ip=n2ip(n); r.gw=cfg.gw; r.mask=cfg.mask; n++; });
+  const used=new Set(rows.filter(r=>r.net===net&&ip2n(r.ip)!==null).map(r=>ip2n(r.ip)));
+  let n=st; rows.filter(r=>r.net===net).forEach(r=>{ if(ip2n(r.ip)!==null && (((ip2n(r.ip)&mk)>>>0)===base)){ r.gw=cfg.gw; r.mask=cfg.mask; return; } while(n===gw||n===base||used.has(n)) n++; if(n>=bc) throw new Error((net==="cctv"?"CCTV":"Main")+" network: subnet is full – use a bigger subnet"); r.ip=n2ip(n); used.add(n); r.gw=cfg.gw; r.mask=cfg.mask; n++; });
 }
 function ipDevicesFromRows(rows,all){
   const out=[]; let hi=-1, ni=-1, qi=-1;
@@ -59,8 +60,8 @@ function ipScheme(){
   const draw=()=>{
     const sel=(i,v)=>'<select data-ipr="'+i+'.port" '+(ro?'disabled':'')+' style="max-width:170px">'+IP_PORTS.map(p=>'<option'+(p===v?' selected':'')+'>'+esc(p)+'</option>').join("")+(v&&!IP_PORTS.includes(v)?'<option selected>'+esc(v)+'</option>':'')+'</select>';
     const tbl=net=>{ const rs=st.rows.map((r,i)=>[r,i]).filter(([r])=>r.net===net);
-      return '<table style="border-collapse:collapse;width:100%;margin:6px 0 16px"><tr style="background:#1565c0;color:#fff"><th style="padding:6px">#</th><th>Device</th><th>Network</th><th>IP address</th><th>Subnet mask</th><th>Gateway</th><th>Port location</th><th></th></tr>'+
-      (rs.length? rs.map(([r,i],k)=>'<tr style="border-bottom:1px solid #ddd"><td style="padding:4px">'+(k+1)+'</td><td><input data-ipr="'+i+'.name" value="'+esc(r.name)+'" '+(ro?'disabled':'')+' style="width:180px"></td><td><select data-ipr="'+i+'.net" '+(ro?'disabled':'')+'><option value="main"'+(r.net==="main"?' selected':'')+'>Main</option><option value="cctv"'+(r.net==="cctv"?' selected':'')+'>CCTV</option></select></td><td><input data-ipr="'+i+'.ip" value="'+esc(r.ip||"")+'" '+(ro?'disabled':'')+' style="width:120px"></td><td>'+esc(r.mask||"")+'</td><td>'+esc(r.gw||"")+'</td><td>'+sel(i,r.port||"")+'</td><td>'+(ro?'':'<button class="btn" data-ipdel="'+i+'" title="Remove">✕</button>')+'</td></tr>').join("") : '<tr><td colspan="8" style="padding:8px;color:#888">No devices yet</td></tr>')+'</table>'; };
+      return '<table style="border-collapse:collapse;width:100%;margin:6px 0 16px"><tr style="background:#1565c0;color:#fff"><th style="padding:6px">#</th><th>Device</th><th>Network</th><th>IP address</th><th>Subnet mask</th><th>Gateway</th><th>Make / Model</th><th>Serial no.</th><th>Port location</th><th></th></tr>'+
+      (rs.length? rs.map(([r,i],k)=>'<tr style="border-bottom:1px solid #ddd"><td style="padding:4px">'+(k+1)+'</td><td><input data-ipr="'+i+'.name" value="'+esc(r.name)+'" '+(ro?'disabled':'')+' style="width:180px"></td><td><select data-ipr="'+i+'.net" '+(ro?'disabled':'')+'><option value="main"'+(r.net==="main"?' selected':'')+'>Main</option><option value="cctv"'+(r.net==="cctv"?' selected':'')+'>CCTV</option></select></td><td><input data-ipr="'+i+'.ip" value="'+esc(r.ip||"")+'" '+(ro?'disabled':'')+' style="width:120px"></td><td>'+esc(r.mask||"")+'</td><td>'+esc(r.gw||"")+'</td><td><input data-ipr="'+i+'.make" value="'+esc(r.make||"")+'" placeholder="Make" '+(ro?'disabled':'')+' style="width:80px"><input data-ipr="'+i+'.model" value="'+esc(r.model||"")+'" placeholder="Model" '+(ro?'disabled':'')+' style="width:100px"></td><td><input data-ipr="'+i+'.sn" value="'+esc(r.sn||"")+'" '+(ro?'disabled':'')+' style="width:120px"></td><td>'+sel(i,r.port||"")+'</td><td>'+(ro?'':'<button class="btn" data-ipdel="'+i+'" title="Remove">✕</button>')+'</td></tr>').join("") : '<tr><td colspan="10" style="padding:8px;color:#888">No devices yet</td></tr>')+'</table>'; };
     ov.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">🌐 IP Scheme · '+esc(site.code+" "+site.name)+'</h2><button class="btn" data-ipx="close">✕ Close</button></div>'+
       (old.by? '<p style="color:#666;margin:4px 0">Last saved by '+esc(old.by)+(old.at?' · '+new Date(old.at).toLocaleString():'')+'</p>':'')+
       '<div style="display:flex;gap:16px;flex-wrap:wrap;margin:10px 0"><fieldset style="border:1px solid #ccc;border-radius:8px;padding:8px"><legend><b>Main network</b></legend>Start IP '+inp("main","start","192.168.1.10")+' Gateway '+inp("main","gw","192.168.1.1")+' Subnet mask '+inp("main","mask","255.255.255.0")+'</fieldset>'+
@@ -94,6 +95,11 @@ function ipScheme(){
     if(a==="sheet"){ const f=document.createElement("input"); f.type="file"; f.accept=".xlsx,.xls,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.ms-excel.sheet.macroEnabled.12,text/csv"; f.style.display="none"; document.body.appendChild(f);
       f.onchange=async()=>{ const file=f.files&&f.files[0]; f.remove(); if(!file) return;
         try{ await loadScript(LIB.xlsx); const X=window.XLSX; const wb=X.read(new Uint8Array(await file.arrayBuffer()),{type:"array"}); let devs=[]; const sheets=wb.SheetNames.map(n=>X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:""}));
+          const sr=ipFromSrSheets(sheets);
+          if(sr && sr.rows.length){ if(st.rows.length && !confirm("Replace the "+st.rows.length+" devices in the list with "+sr.rows.length+" devices (with their IPs) from "+file.name+"?")) return;
+            st.rows=sr.rows; ["main","cctv"].forEach(n=>{ if(sr[n].gw) st[n].gw=sr[n].gw; if(sr[n].mask) st[n].mask=sr[n].mask;
+              const ips=st.rows.filter(r=>r.net===n&&r.ip).map(r=>ip2n(r.ip)).sort((a,b)=>a-b); if(ips.length && !st[n].start) st[n].start=n2ip(ips[0]); });
+            draw(); toast(sr.rows.length+" devices with IPs loaded from "+file.name+" – check and Save"); return; }
           sheets.forEach(rs=>{ devs=devs.concat(ipDevicesFromRows(rs)); });
           if(!devs.length){ let allD=[]; sheets.forEach(rs=>{ allD=allD.concat(ipDevicesFromRows(rs,true)); });
             if(!allD.length){ alert("Could not find any items in "+file.name+". Check that the sheet has a Material/Description column and a Qty column."); return; }
@@ -102,9 +108,9 @@ function ipScheme(){
           st.rows=devs; try{ ["main","cctv"].forEach(n=>{ if(st[n].start&&st[n].gw&&st.rows.some(r=>r.net===n)) ipGen(st.rows,n,st[n]); }); }catch(_){}
           draw(); toast(devs.length+" devices loaded"); }catch(err){ toast("Could not read the sheet: "+errText(err)); } };
       f.click(); return; }
-    if(a==="xlsx"){ try{ await loadScript(LIB.xlsx); const X=window.XLSX, o=out(), wb=X.utils.book_new();
+    if(a==="xlsx"){ try{ await loadScript(LIB.xlsx); const X=window.XLSX, o=out(), wb=ipSrWorkbook(X,site,st);
         const add=(rows,name,cfg)=>{ const ws=X.utils.aoa_to_sheet([[site.code+" "+site.name+" – "+name],["Gateway: "+(cfg.gw||"")+"   Subnet mask: "+(cfg.mask||"")],[]]); X.utils.sheet_add_json(ws,rows.length?rows:[{"Info":"No devices"}],{origin:"A4"}); ws["!cols"]=[{wch:6},{wch:30},{wch:16},{wch:16},{wch:16},{wch:22}]; X.utils.book_append_sheet(wb,ws,name); };
-        add(o.main,"IP Scheme",st.main); add(o.cctv,"CCTV IP Scheme",st.cctv);
+        add(o.main,"IP Scheme",st.main); add(o.cctv,"CCTV IP Scheme",st.cctv);   // summary sheets after the Device / CCTV Sr No sheets
         const blob=new Blob([X.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
         const u=URL.createObjectURL(blob), l=document.createElement("a"); l.href=u; l.download=(site.code||"site")+"_IP_Scheme.xlsx"; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),5000);
       }catch(err){ toast("Could not export: "+errText(err)); } return; }
@@ -114,6 +120,37 @@ function ipScheme(){
       w.document.close(); return; }
   });
   draw();
+}
+document.addEventListener("click",e=>{ const t=e.target.closest&&e.target.closest("[data-ip-site]"); if(!t) return; e.preventDefault(); e.stopPropagation(); openSite(t.dataset.ipSite); setTimeout(ipScheme,60); },true);
+/* Device & CCTV Sr No sheet (the site format): read it with the IPs, write it back */
+function ipFromSrSheets(sheets){
+  let dev=null, cam=null;
+  sheets.forEach(rs=>{ for(let i=0;i<Math.min(rs.length,15);i++){ const h=rs[i].map(v=>String(v).toLowerCase().replace(/\s+/g," ").trim());
+      const f=re=>h.findIndex(c=>re.test(c));
+      if(f(/camera ip/)>=0){ cam={rs,i,name:f(/camera name/),make:f(/^make/),model:f(/model/),sn:f(/sr no|serial/)>=0?h.findIndex((c,k)=>/camera sr|serial/.test(c)):-1,gw:f(/gateway/),ip:f(/camera ip/),mask:f(/subnet/),loc:f(/location/)}; break; }
+      if(f(/ip address/)>=0 && f(/material|device/)>=0){ dev={rs,i,name:f(/material|device/),make:f(/^make/),model:f(/model/),sn:f(/serial/),ip:f(/ip address/)}; break; } } });
+  if(!dev && !cam) return null;
+  const rows=[], out={rows,main:{},cctv:{}}, g=(r,k)=>k>=0? String(r[k]==null?"":r[k]).trim() : "";
+  if(dev){ for(let i=0;i<dev.i;i++){ const m=dev.rs[i].join(" ").match(/gateway\s*[:\-]*\s*(\d+\.\d+\.\d+\.\d+)/i); if(m) out.main.gw=m[1]; }
+    dev.rs.slice(dev.i+1).forEach(r=>{ const name=g(r,dev.name), ip=g(r,dev.ip); if(!name) return; if(!ip && !ipIsDev(name)) return;
+      rows.push({name,net:IP_CCTV.test(name)?"cctv":"main",ip:ip2n(ip)!==null?ip:"",gw:"",mask:"",port:"",make:g(r,dev.make),model:g(r,dev.model),sn:g(r,dev.sn)}); }); }
+  if(cam){ cam.rs.slice(cam.i+1).forEach(r=>{ const name=g(r,cam.name), ip=g(r,cam.ip); if(!name && !ip) return;
+      if(!out.cctv.gw && ip2n(g(r,cam.gw))!==null) out.cctv.gw=g(r,cam.gw); if(!out.cctv.mask && ip2n(g(r,cam.mask))!==null) out.cctv.mask=g(r,cam.mask);
+      rows.push({name:"Camera – "+(name||"CCTV"),net:"cctv",ip:ip2n(ip)!==null?ip:"",gw:"",mask:"",port:"",make:g(r,cam.make),model:g(r,cam.model),sn:g(r,cam.sn),loc:g(r,cam.loc)}); }); }
+  rows.forEach(r=>{ const c=out[r.net]; r.gw=c.gw||""; r.mask=c.mask||""; });
+  return out;
+}
+function ipSrWorkbook(X,site,st){
+  const wb=X.utils.book_new(), code=site.code||"", nm=site.name||"", reg=site.region==="north"?"North":"East", state=site.state||"";
+  const devs=st.rows.filter(r=>!/^camera – /i.test(r.name));
+  const d=[["Gateway:- "+(st.main.gw||"")],["SR. NO.","PROJECT TYPE","REGION","STATE","RO CODE","RO NAME","MATERIAL","MAKE","MODEL","SERIAL NO.","IP ADDRESS","PORT LOCATION","Installation Date"]]
+    .concat(devs.map((r,i)=>[i+1,"NRO",reg,state,code,nm,r.name,r.make||"",r.model||"",r.sn||"",r.ip||"",r.port||"",""]));
+  const ws1=X.utils.aoa_to_sheet(d); ws1["!cols"]=[6,12,8,12,10,18,26,18,20,22,16,18,14].map(w=>({wch:w})); X.utils.book_append_sheet(wb,ws1,"Device Sr No Sheet");
+  const nvr=st.rows.find(r=>/nvr/i.test(r.name)&&r.ip), cams=st.rows.filter(r=>r.net==="cctv"&&!/nvr|dvr/i.test(r.name));
+  const c=[["NVR IP :-"+(nvr?nvr.ip:""),"","","","Site Code & Name :- "+code+" "+nm],["SR NO","Camera Name","Make","Model No.","Camera Sr No","User Name","Password","CCTV Gateway","Camera IP","Subnet","Location","Port Location","Installation Date"]]
+    .concat(cams.map((r,i)=>[i+1,r.name.replace(/^camera – /i,""),r.make||"",r.model||"",r.sn||"","","",r.gw||st.cctv.gw||"",r.ip||"",r.mask||st.cctv.mask||"",r.loc||i+1,r.port||"",""]));
+  const ws2=X.utils.aoa_to_sheet(c); ws2["!cols"]=[6,20,10,24,20,10,10,14,14,16,10,18,14].map(w=>({wch:w})); X.utils.book_append_sheet(wb,ws2,"CCTV SR NO Sheet");
+  return wb;
 }
 function ipDeckPages(site,pg,add,map){
   const sc=site.ipScheme; if(!sc||!Array.isArray(sc.rows)) return false;
@@ -137,5 +174,6 @@ function ipDeckPages(site,pg,add,map){
 rep('    const e=[];\n    if(pg.kind==="cover") e.push({k:"bg"', '    if((pg.n===50||pg.n===51) && ipDeckPages(site,pg,add,map)) return;\n    const e=[];\n    if(pg.kind==="cover") e.push({k:"bg"');
 rep('      else if(el.k==="dimg"){ const [x,y,w,h]=fitBox(', '      else if(el.k==="tbl"){ sl.addTable(el.rows.map((r,ri)=>r.map(c=>({text:String(c),options:ri===0?{bold:true,fill:{color:"D9FFEB"}}:{}}))),{x:el.x,y:el.y,w:el.w,colW:el.colW,rowH:el.rh,fontFace:FONT,fontSize:el.size,color:"000000",border:{type:"solid",pt:0.75,color:"555555"},valign:"middle",margin:0.04}); }\n      else if(el.k==="dimg"){ const [x,y,w,h]=fitBox(');
 rep('    if(el.k==="dimg") return \'<div', '    if(el.k==="tbl") return \'<table style="position:absolute;left:\'+px(el.x)+\';top:\'+px(el.y)+\';width:\'+px(el.w)+\';border-collapse:collapse;font:\'+el.size+\'px Calibri,Arial,sans-serif">\'+el.rows.map((r,ri)=>\'<tr style="height:\'+px(el.rh)+(ri?\'\':\';background:#D9FFEB;font-weight:bold\')+\'">\'+r.map((c,ci)=>\'<td style="border:1px solid #555;padding:0 3px;width:\'+px(el.colW[ci])+\';white-space:nowrap;overflow:hidden">\'+esc(String(c))+\'</td>\').join("")+\'</tr>\').join("")+\'</table>\';\n    if(el.k==="dimg") return \'<div');
+rep(`'<div class="af-card-btns"><button type="button" class="btn" data-af-site="'+esc(s.id)+'">Open</button>'`, `'<div class="af-card-btns"><button type="button" class="btn" data-af-site="'+esc(s.id)+'">Open</button><button type="button" class="btn" data-ip-site="'+esc(s.id)+'" style="border-color:#1565c0;color:#1565c0">🌐 IP Scheme</button>'`);
 fs.writeFileSync(ap, js);
 log('added');
