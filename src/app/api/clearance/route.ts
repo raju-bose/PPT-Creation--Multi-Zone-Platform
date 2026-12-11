@@ -32,12 +32,19 @@ export async function POST(req: NextRequest) {
         return json({ ok: true, user: s.name, sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
       }
       case 'workLive': {
-        // green / yellow / red work status set on the platform's site folders (PPT zones and PPT Projects)
+        // work status set on the platform's site folders (PPT zones and PPT Projects).
+        // green = work going on; it shows as yellow (paused) after 30 minutes with no status change or photo upload.
         const out: any[] = [];
         for (const t of ['sites', 'prj_sites']) {
-          const { data, error } = await db.from(t).select('id,code,name,work_status,work_by,work_at').in('work_status', ['yellow', 'red']);
+          const { data, error } = await db.from(t).select('id,code,name,work_status,work_by,work_at').in('work_status', ['green', 'yellow']);
           if (error) throw new Error(error.message);
-          for (const r of data || []) out.push({ code: r.code, name: r.name, status: r.work_status, by: r.work_by || '', at: Number(r.work_at) || 0 });
+          for (const r of data || []) {
+            let at = Number(r.work_at) || 0;
+            const { data: ph } = await db.from(t === 'sites' ? 'photos' : 'prj_photos').select('uploaded_at').eq('site_id', r.id).order('uploaded_at', { ascending: false }).limit(1);
+            if (ph && ph[0]) at = Math.max(at, Number(ph[0].uploaded_at) || 0);
+            const status = r.work_status === 'green' && nowMs() - at <= 30 * 60000 ? 'green' : 'yellow';
+            out.push({ code: r.code, name: r.name, status, by: r.work_by || '', at });
+          }
         }
         out.sort((a, b) => b.at - a.at);
         return json({ ok: true, sites: out });
