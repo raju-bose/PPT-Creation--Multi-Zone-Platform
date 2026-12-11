@@ -1,0 +1,42 @@
+/**
+ * Which Gemini models to call. Google retires model names (gemini-2.0-flash, gemini-2.5-flash...),
+ * so instead of a fixed list we ask the API which "flash" models this key can use, newest first.
+ * GEMINI_MODELS (comma-separated) still wins when set.
+ */
+const FALLBACK = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+let cache: { at: number; list: string[] } | null = null;
+
+function ver(name: string) {
+  const m = name.match(/gemini-(\d+(?:\.\d+)?)/);
+  return m ? parseFloat(m[1]) : 0;
+}
+
+export async function geminiModels(key: string): Promise<string[]> {
+  const env = (process.env.GEMINI_MODELS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (env.length) return env;
+  if (cache && Date.now() - cache.at < 6 * 3600_000) return cache.list;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', {
+      headers: { 'x-goog-api-key': key },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (r.ok) {
+      const j: any = await r.json();
+      const names: string[] = (j?.models || [])
+        .filter((m: any) => (m?.supportedGenerationMethods || []).includes('generateContent'))
+        .map((m: any) => String(m?.name || '').replace(/^models\//, ''))
+        .filter((n: string) => /^gemini-\d+(\.\d+)?-flash(-lite)?$/.test(n));
+      names.sort((a, b) => ver(b) - ver(a) || Number(a.endsWith('-lite')) - Number(b.endsWith('-lite')));
+      if (names.length) {
+        const list = [...names.slice(0, 3), ...FALLBACK.filter((f) => !names.includes(f))];
+        cache = { at: Date.now(), list };
+        return list;
+      }
+    } else {
+      console.error('[gemini] model list failed', r.status, (await r.text()).slice(0, 200));
+    }
+  } catch (e: any) {
+    console.error('[gemini] model list failed', e?.message || e);
+  }
+  return FALLBACK;
+}
