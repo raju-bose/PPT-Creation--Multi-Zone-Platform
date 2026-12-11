@@ -63,8 +63,9 @@ function slideInfo(pg){
 }
 async function slidesDlg(){
   const site=S.sites.find(s=>s.id===S.siteId); if(!site) return;
-  const V=AF.variant(variantOf(site),site,{});
-  const list=V.pages.filter(pg=>pg.kind!=="cover"&&pg.kind!=="closing").map(slideInfo);
+  let list;
+  if(typeof prjIs==="function"&&prjIs(site.id)){ try{ toast("Reading the project template…"); list=(await PRJ.slideList(site.id)).filter(s=>s.n>1).map(s=>({n:s.n,head:s.head,sub:"",caps:[],cctv:s.cctv,first:s.first})); }catch(e){ toast(errText(e)); return; } }
+  else { const V=AF.variant(variantOf(site),site,{}); list=V.pages.filter(pg=>pg.kind!=="cover"&&pg.kind!=="closing").map(slideInfo); }
   const off=new Set((site.np||[]).map(Number));
   const row=s=>'<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line,#eee)" data-sl="'+s.n+'">'+
     '<span style="flex:1;min-width:0"><b>Slide '+s.n+'</b> · '+esc(s.head)+(s.sub?' · '+esc(s.sub.replace(/:\s*$/,"")):'')+(s.caps.length?'<br><span style="font-size:12px;color:var(--ink-2)">'+esc(s.caps.join(", "))+'</span>':'')+'</span>'+
