@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
   if (!hist.length || hist[hist.length - 1].role !== 'user') return json({ ok: false, error: 'Please type a question.' }, 400);
   let last = '';
   const deadline = Date.now() + 52000;
+  const steps: string[] = [];
   const sys = { parts: [{ text: SYSTEM + `\nThe user is ${s.name}.` }] };
   const tools = [{ functionDeclarations: SUPPORT_TOOLS }];
   for (const gm of (await geminiModels(gkey))) {
@@ -36,31 +37,36 @@ export async function POST(req: NextRequest) {
     try {
       for (let step = 0; step < 5; step++) {
         const left = deadline - Date.now();
+        const t0 = Date.now();
         if (left < 3000) throw new Error('out of time');
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-goog-api-key': gkey },
-          body: JSON.stringify({ systemInstruction: sys, contents, tools, generationConfig: { temperature: 0.3, maxOutputTokens: 2000 } }),
-          signal: AbortSignal.timeout(Math.min(25000, left)),
+          body: JSON.stringify({ systemInstruction: sys, contents, tools, generationConfig: { temperature: 0.3, maxOutputTokens: 4000, ...(/gemini-[3-9]/.test(gm) ? { thinkingConfig: { thinkingLevel: 'LOW' } } : {}) } }),
+          signal: AbortSignal.timeout(Math.min(30000, left)),
         });
         const t = await r.text();
+        steps.push(gm + '#' + step + ' ' + (Date.now() - t0) + 'ms');
         if (!r.ok) throw new Error(r.status + ' ' + t.slice(0, 200));
         const content = JSON.parse(t)?.candidates?.[0]?.content;
         const parts: any[] = content?.parts || [];
         const calls = parts.filter((p) => p.functionCall);
         if (calls.length) {
           contents.push({ role: 'model', parts });
+          const tt = Date.now();
           const results = await Promise.all(calls.map((p) => runSupportTool(p.functionCall.name, p.functionCall.args || {})));
-          contents.push({ role: 'user', parts: calls.map((p, i) => ({ functionResponse: { name: p.functionCall.name, response: { result: results[i] } } })) });
+          steps.push('tools ' + calls.map((p) => p.functionCall.name).join('+') + ' ' + (Date.now() - tt) + 'ms');
+          contents.push({ role: 'user', parts: calls.map((p, i) => ({ functionResponse: { ...(p.functionCall.id ? { id: p.functionCall.id } : {}), name: p.functionCall.name, response: { result: results[i] } } })) });
           continue;
         }
         const txt = parts.map((p: any) => (p.thought ? '' : p.text || '')).join('').trim();
         if (!txt) throw new Error('empty');
+        console.log('[support] ok', steps.join(', '));
         return json({ ok: true, answer: txt });
       }
       throw new Error('too many tool steps');
-    } catch (e: any) { last += ' | ' + gm + ': ' + (e?.message || e); }
+    } catch (e: any) { last += ' | ' + gm + ': ' + (e?.message || e); steps.push(gm + ' failed after ' + (Date.now() - (deadline - 52000)) + 'ms'); }
   }
-  console.error('[support] failed', last);
+  console.error('[support] failed', last, '| steps:', steps.join(', '));
   return json({ ok: false, error: 'PPT Support could not answer right now. Please try again.' }, 502);
 }
