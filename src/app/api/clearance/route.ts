@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { geminiModels } from '@/lib/gemini';
+import { claudeVision, CLAUDE_MODEL } from '@/lib/claude';
 import { APP_COOKIE, nowMs, sb, verifySession } from '@/lib/core';
 
 /** Clearance Mails (/clearance): site folders (clr_sites) → clearance subfolders → photos (bucket "clearance") → .eml draft. */
@@ -127,7 +128,7 @@ export async function POST(req: NextRequest) {
         const slots = (Array.isArray(body.slots) ? body.slots : []).map((x: any) => String(x).slice(0, 80)).slice(0, 40);
         if (!slots.length) throw new Error('No photo folders.');
         const gkey = process.env.GEMINI_API_KEY;
-        if (!gkey) throw new Error('AI is not configured (GEMINI_API_KEY missing).');
+        if (!gkey && !process.env.ANTHROPIC_API_KEY) throw new Error('AI is not configured (ANTHROPIC_API_KEY missing).');
         const type = String(body.type || '').slice(0, 60), ro = roOf(body.ro);
         const prompt = `You sort site-clearance photos from fuel retail outlets (petrol pumps) in India for a "${type}" clearance of outlet ${ro}.
 Pick the ONE photo folder this photo belongs to. Folders (index: name):
@@ -136,7 +137,18 @@ If the photo fits none of them, use -1. Also read any retail outlet code printed
 Reply ONLY with JSON: {"slot": <index or -1>, "conf": <0..1 how sure>, "why": "<max 8 words: what the photo shows>", "ro": "<code or empty>"}`;
         const [, mime, b64] = img.match(/^data:(image\/\w+);base64,(.*)$/) || [];
         let last = '';
-        for (const gm of (await geminiModels(gkey))) {
+        const pick = (txt: string, model: string) => {
+          const m = txt.match(/\{[\s\S]*\}/);
+          const o = m ? JSON.parse(m[0]) : {};
+          const slot = Number.isInteger(o.slot) && o.slot >= 0 && o.slot < slots.length ? o.slot : -1;
+          const conf = Math.max(0, Math.min(1, Number(o.conf) || 0));
+          return json({ ok: true, slot, conf, why: String(o.why || '').slice(0, 80), ro: roOf(o.ro), model });
+        };
+        if (process.env.ANTHROPIC_API_KEY) {
+          try { return pick(await claudeVision(prompt, mime, b64), CLAUDE_MODEL); }
+          catch (e: any) { last += ' | claude: ' + (e?.message || e); }
+        }
+        for (const gm of (gkey ? await geminiModels(gkey) : [])) {
           try {
             const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
               method: 'POST',

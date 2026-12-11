@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { geminiModels } from '@/lib/gemini';
+import { claudeVision, CLAUDE_MODEL } from '@/lib/claude';
 import { APP_COOKIE, nowMs, sb, verifySession } from '@/lib/core';
 
 /** Material Reconciliation (/materials): site folders in table mat_sites, shared by everyone signed in. */
@@ -52,6 +53,11 @@ export async function POST(req: NextRequest) {
           return { serials, cut: !!o.cut };
         };
         let last = '';
+        if (process.env.ANTHROPIC_API_KEY) {
+          const [, cm, cb] = img.match(/^data:(image\/\w+);base64,(.*)$/) || [];
+          try { return json({ ok: true, ...parse(await claudeVision(prompt, cm, cb, 300)), model: CLAUDE_MODEL }); }
+          catch (e: any) { last += ' | claude: ' + (e?.message || e); }
+        }
         const gkey = process.env.GEMINI_API_KEY;
         if (gkey) {
           const [, mime, b64] = img.match(/^data:(image\/\w+);base64,(.*)$/) || [];
@@ -71,7 +77,7 @@ export async function POST(req: NextRequest) {
           }
         }
         const token = process.env.AI_GATEWAY_API_KEY || req.headers.get('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN;
-        if (!gkey && !token) throw new Error('AI reader is not configured.');
+        if (!gkey && !token && !process.env.ANTHROPIC_API_KEY) throw new Error('AI reader is not configured.');
         const models = (process.env.OCR_MODELS || 'google/gemini-2.5-flash,anthropic/claude-sonnet-4.5,openai/gpt-4.1-mini').split(',');
         for (const model of (token && !gkey ? models : [])) {
           try {
