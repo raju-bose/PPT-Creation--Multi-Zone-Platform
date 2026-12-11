@@ -18,12 +18,15 @@ export async function POST(req: NextRequest) {
     return json({ ok: false, error: 'Bad request' }, 400);
   }
   const db = sb();
+  if (s.role === 'viewer' && String(body.action || '') !== 'list') {
+    return json({ ok: false, error: 'This login is view only. You can look at the material reconciliation but not change anything.' }, 403);
+  }
   try {
     switch (String(body.action || '')) {
       case 'list': {
         const { data, error } = await db.from('mat_sites').select('*').order('ro');
         if (error) throw new Error(error.message);
-        return json({ ok: true, user: s.name, sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
+        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
       }
       case 'save': {
         const site = body.site || {};

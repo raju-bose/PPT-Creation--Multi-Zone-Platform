@@ -95,11 +95,14 @@ export async function POST(req: NextRequest) {
   const isPpt = s.role === 'ppt';
   const pptOnly = (what: string) => json({ ok: false, error: 'Only the PPT team can ' + what + '.' }, 403);
   const db = sb();
+  if (s.role === 'viewer' && !['me', 'projects'].includes(String(body.action || ''))) {
+    return json({ ok: false, error: 'This login is view only.' }, 403);
+  }
 
   try {
     switch (String(body.action || '')) {
       case 'me':
-        return json({ ok: true, user: { name: s.name, ppt: isPpt, owner: !!s.owner } });
+        return json({ ok: true, user: { name: s.name, ppt: isPpt, viewOnly: s.role === 'viewer', owner: !!s.owner } });
 
       case 'projects': {
         const { data } = await db.from('projects').select('*').eq('active', true).order('name');

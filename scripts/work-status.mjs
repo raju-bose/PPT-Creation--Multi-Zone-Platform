@@ -25,6 +25,7 @@ function wkLast(s){let t=Number(s.workAt)||0;for(const p of (S.photos||[]))if(p.
 function wkEff(s){const k=s.workStatus;if(k==='green')return Date.now()-wkLast(s)>WK_IDLE?'yellow':'green';return k==='yellow'?'yellow':'red'}
 function wkBtns(s){const e=wkEff(s),auto=e==='yellow'&&s.workStatus==='green';return '<div class="wk-btns wk-on-'+e+'" style="display:flex;gap:10px;margin:8px 0 4px;align-items:center;flex-wrap:wrap">'+['red','yellow','green'].map(k=>{const on=e===k;return '<button type="button" data-wk="'+k+'" data-wk-site="'+esc(s.id)+'" title="'+WK[k][0]+'" aria-label="'+WK[k][0]+'" aria-pressed="'+on+'" style="width:30px;height:30px;border-radius:50%;padding:0;cursor:pointer;background:'+WK[k][1]+';border:3px solid '+(on?'#fff':'transparent')+';box-shadow:'+(on?'0 0 0 3px '+WK[k][1]+',0 0 14px '+WK[k][1]:'none')+';opacity:'+(on?1:.3)+';transform:scale('+(on?1.15:1)+')"></button>'}).join('')+'<span style="font-size:12px;font-weight:600;color:'+WK[e][1]+'">'+WK[e][0]+(auto?' · no work for 30 min':'')+'</span>'+(s.workStatus?'<span style="font-size:11px;color:var(--ink-3)">'+esc(s.workBy||'')+' · '+wkAgo(wkLast(s))+'</span>':'')+'</div>'}
 window.wkBtns=wkBtns;
+(function(){const st=document.createElement('style');st.textContent='body.view-only [data-wk],body.view-only [data-act],body.view-only [data-card-del],body.view-only [data-af-ppt],body.view-only .btn.danger,body.view-only .btn.pri,body.view-only input[type=file],body.view-only a[href^=\"/site-certificate\"]{display:none!important}body.view-only::before{content:"👁 View only – you can look but not change anything";display:block;position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:9999;background:#263238;color:#fff;font:600 12px system-ui;padding:6px 12px;border-radius:14px;opacity:.9;pointer-events:none}';document.head.appendChild(st)})();
 (function(){const st=document.createElement('style');st.textContent=['green','yellow','red'].map(k=>'.card:has(.wk-on-'+k+'),.af-card:has(.wk-on-'+k+'){box-shadow:0 0 0 3px '+WK[k][1]+'!important}').join('');document.head.appendChild(st)})();
 function wkLive(h){const host=document.getElementById(h);if(!host)return;let d=document.getElementById('wk-live');
  const ss=(S.sites||[]).slice().sort((a,b)=>wkLast(b)-wkLast(a)),on=ss.filter(s=>wkEff(s)==='green'),pa=ss.filter(s=>wkEff(s)==='yellow');
@@ -39,6 +40,10 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
   s.workStatus=k;s.workBy=j.by;s.workAt=j.at;renderAll()}catch(err){alert('Could not save status: '+err.message)}},true);
 let wkTick=0;setInterval(()=>{try{if(S.view==='folders'&&!S.siteId)wkLive('folders-body');else if(S.view==='dash')wkLive('dash-main');if(++wkTick%30===0)renderAll()}catch(e){}},1000);
 `;
+// View-only logins: remember it, hide the controls that change things, show a small banner.
+const C = 'S.canEdit = r.role==="admin";';
+if (!js.includes(C)) { log('role line not found. Stopping the build.'); process.exit(1); }
+js = js.replace(C, C + ' S.viewOnly = r.role==="viewer"; document.body.classList.toggle("view-only", S.viewOnly);');
 js = js.replace(B, "(window.wkBtns?window.wkBtns(s):'')+" + B);
 js = js.replace(A, CODE + A.replace("return '", "return wkBtns(s)+'"));
 fs.writeFileSync(p, js);
