@@ -35,7 +35,7 @@ thead th{position:sticky;background:#e8f5ee;z-index:2;font-size:12px}thead tr:fi
 thead tr:nth-child(2) th{top:29px}
 th.gm{background:#e8f5ee}th.gq{background:#fff4d6}th.gd{background:#e3ecfa}th.gi{background:#ede7f6}th.gr{background:#eceff1}
 td.n{text-align:right;font-variant-numeric:tabular-nums}td.c{text-align:center}
-tbody tr:nth-child(even) td{background:#fbfcfd}tbody tr.mm td{background:#fdecea}tbody tr.pend td.qa{background:#fffde7}
+tbody tr.alt td{background:#f6f8fa}tbody tr.first td{border-top:2px solid #b8c0c9}tbody tr.mm td{background:#fdecea}td.ut{font-weight:700;white-space:nowrap}td.ut small{color:var(--mut);font-weight:400}tbody tr.pend td.qa{background:#fffde7}
 td.desc{min-width:220px;max-width:320px}td.sn{max-width:220px;word-break:break-all;font-size:12px}td.desc small{display:block;color:var(--mut)}
 td input,td select{padding:5px;border:1px solid #c5ccd4;border-radius:4px;font:inherit;box-sizing:border-box}
 td input.q{width:70px;text-align:right}td select{width:160px}td input.w{width:150px}td input.ws{width:120px}
@@ -66,7 +66,7 @@ const clean=v=>v==null?'':String(v).replace(/ /g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 function uniq(a){return[...new Set(a.filter(x=>x&&x!=='NA'))]}
-const VER='v10';
+const VER='v11';
 
 /* ---------- reference data: NRO site inventory (serial/IP/installation) + Device Master (make/model) ---------- */
 let MASTER=null,MAKES=[];const NORM=s=>clean(s).toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -78,9 +78,15 @@ loadRef('/materials/device-master.json',j=>{MASTER=j.devices.map(d=>({...d,key:N
 const devLabel=d=>d?d.device+(d.sub?' · '+d.sub:''):'';
 const masterOf=(make,model)=>MASTER&&MASTER.find(d=>d.make===make&&d.model===model);
 /* find the master entry for a free-text model (from the inventory or an older saved value) */
-function matchModel(model,make){if(!MASTER||!model)return null;const k=NORM(model);if(k.length<2)return null;
- const hits=MASTER.filter(d=>d.key===k||(k.length>=6&&d.key.length>=6&&(d.key.includes(k)||k.includes(d.key))));if(!hits.length)return null;
- const mk=NORM(make);return hits.find(d=>mk&&(mk.includes(NORM(d.make))||NORM(d.make).includes(mk)))||hits[0]}
+const MKEY=s=>NORM(s).replace(/^MERAKI/,'').replace(/HW$/,'');
+const MAKE_ALIAS={RELCON:'RAILCON',RELCONSYSTEM:'RAILCON',GALLER:'GALLER',LMDHITECHINDIAGALLER:'GALLER'};
+/* free-text make (Dahua, Lenovo PVT LTD, DYNALOG (INDIA) LTD.) → the Device Master make, or '' */
+function canonMake(make){if(!MASTER||!make)return'';const k=NORM(make);if(!k)return'';if(MAKE_ALIAS[k])return MAKE_ALIAS[k];
+ return MAKES.find(m=>NORM(m)===k)||MAKES.find(m=>NORM(m).length>=2&&k.startsWith(NORM(m)))||MAKES.find(m=>NORM(m).length>=4&&k.includes(NORM(m)))||Object.keys(MAKE_ALIAS).filter(a=>k.includes(a)).map(a=>MAKE_ALIAS[a])[0]||''}
+function matchModel(model,make){if(!MASTER||!model)return null;const k=MKEY(model);if(k.length<2)return null;
+ const hits=MASTER.filter(d=>{const dk=MKEY(d.model);return dk===k||(k.length>=6&&dk.length>=6&&(dk.includes(k)||k.includes(dk)))});if(!hits.length)return null;
+ hits.sort((x,y)=>(MKEY(y.model)===k)-(MKEY(x.model)===k)||MKEY(y.model).length-MKEY(x.model).length);
+ const mk=canonMake(make);return hits.find(d=>d.make===mk&&MKEY(d.model)===MKEY(hits[0].model))||hits[0]}
 /* which kind of device a dispatch line is, from its description → a test on the master's device/sub type */
 const CATS=[[/ACTIVITY MONITOR|\bAMS\b/,/\bAMS\b/],[/HEAD ?COUNT|\bMMS\b/,/\bMMS\b/],[/KEY MAN|\bKMS\b/,/\bKMS\b/],[/INDUSTRIAL PC|\bIPC\b/,/\bIPC\b/],
  [/VARIFOCAL|VERIFOCAL|VARI-FOCAL/,/VERIFOCUL|VARIFOCAL/],[/4G/,/\b4G\b/],[/\bDOME\b/,/DOME/],[/BULLET/,/BULLET/],[/HDD|HARD DIS[KC]/,/HARD DISK/],
@@ -92,13 +98,31 @@ function suggest(desc){const D=clean(desc).toUpperCase();const c=CATS.find(([re]
 /* ---------- inventory look-ups ---------- */
 function invFor(ro,code){if(!INV)return[];return INV.rows.filter(r=>r[1].toUpperCase()===ro.toUpperCase()&&r[7]===String(code))}
 function invRef(code){if(!INV)return[];const seen=new Set(),o=[];for(const r of INV.rows){if(r[7]!==String(code)||!r[8]||r[8]==='NA')continue;const k=r[8]+' / '+r[9];if(!seen.has(k)){seen.add(k);o.push(k)}if(o.length>=3)break}return o}
+/* one entry per physical unit for countable items (qty 11 → 11 units), one entry for cable/bulk items (metres, kg…) */
+const BULK=/^(M|MT|MTR|MTRS|METER|METERS|METRE|METRES|MTRS?\.?|RMT|KG|KGS|LTR|LTRS|LITRE|LITRES|L|LOT|ROLL|ROLLS|BOX|SQM|SQ\.?M|FT|FEET|COIL|BUNDLE)$/i;
+const isBulk=i=>BULK.test(clean(i.uom).replace(/\.$/,''));
+const blankU=u=>!u.serial&&!u.ip&&!u.model&&!u.make;
+function ensureUnits(i){const bulk=isBulk(i),sn=clean(i.serial).split(/\s*,\s*/).filter(Boolean),ips=clean(i.ip).split(/\s*,\s*/).filter(Boolean);
+ if(!Array.isArray(i.units)||!i.units.length){i.units=bulk?[{make:i.make||'',model:i.model||'',dev:i.dev||'',serial:i.serial||'',ip:i.ip||''}]
+  :Array.from({length:Math.min(200,Math.max(1,Math.round(+i.req)||0,sn.length,ips.length))},(_,k)=>({make:i.make||'',model:i.model||'',dev:i.dev||'',serial:sn[k]||'',ip:ips[k]||''}))}
+ const want=bulk?1:Math.min(200,Math.max(1,Math.round(+i.req)||0,Math.round(+i.act)||0));const U=i.units,f=U[0];
+ while(U.length<want)U.push({make:f.make||'',model:f.model||'',dev:f.dev||'',serial:'',ip:''});
+ while(U.length>want&&!clean(U[U.length-1].serial)&&!clean(U[U.length-1].ip))U.pop();return U}
+/* keep the line-level fields (used by other pages, PPT Support and older exports) in step with the units */
+function syncItem(i){const U=i.units||[];i.make=uniq(U.map(u=>u.make)).join(', ');i.model=uniq(U.map(u=>u.model)).join(', ');i.dev=uniq(U.map(u=>u.dev)).join(', ');
+ i.serial=U.map(u=>clean(u.serial)).filter(Boolean).join(', ');i.ip=U.map(u=>clean(u.ip)).filter(Boolean).join(', ')}
 /* fill make/model/serial/IP once per line: make & model only from the Device Master */
-function prefill(s,i){if(!INV||!MASTER||i._pf2)return;const inv=invFor(s.ro,i.code);
- if(!i._pf){if(inv.length){if(!i.serial)i.serial=uniq(inv.map(r=>r[10])).join(', ');if(!i.ip)i.ip=inv.map(r=>r[11]).filter(x=>IPRE.test(x)).join(', ')}i._pf=1}
- let m=i.model?(masterOf(i.make,i.model)||matchModel(i.model,i.make)):null;
- if(!m&&!i.model)for(const r of inv){m=matchModel(r[9],r[8]);if(m)break}
- if(!m&&!i.model){const sg=suggest(i.desc);if(sg.length===1)m=sg[0]}
- if(m){i.make=m.make;i.model=m.model;i.dev=devLabel(m)}i._pf2=1}
+function prefill(s,i){if(!INV||!MASTER)return;const U=ensureUnits(i);if(i._pf3)return;const inv=invFor(s.ro,i.code),sg=suggest(i.desc);
+ const invM=inv.map(r=>matchModel(r[9],r[8])),anyM=invM.find(Boolean);
+ U.forEach((u,k)=>{const r=inv[k];
+  if(!i._pf&&r){if(!u.serial&&r[10]&&r[10]!=='NA')u.serial=r[10];if(!u.ip&&IPRE.test(r[11]))u.ip=r[11]}
+  let m=u.model?(masterOf(u.make,u.model)||matchModel(u.model,u.make)):null;
+  if(!m&&!u.model)m=invM[k]||anyM||(sg.length===1?sg[0]:null);
+  /* a make picked without a model that doesn't fit this material (e.g. LENOVO on a POE switch) is replaced by the fitting one */
+  if(m){u.make=m.make;u.model=m.model;u.dev=devLabel(m)}
+  else if(!masterOf(u.make,u.model)){const cm=canonMake(u.make)||(!u.make&&r?canonMake(r[8]):'');if(cm)u.make=cm}});
+ if(isBulk(i)&&!i._pf&&inv.length&&!U[0].serial)U[0].serial=uniq(inv.map(r=>r[10])).join(', ');
+ i._pf=1;i._pf2=1;i._pf3=1;syncItem(i)}
 
 /* ---------- Excel upload ---------- */
 function parse(wb){const out=[];for(const n of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});
@@ -114,15 +138,19 @@ document.getElementById('f').onchange=async e=>{const M=document.getElementById(
  if(!window.XLSX){M.innerHTML='<b class="bad">Excel reader did not load – check internet and refresh the page.</b>';return}
  M.textContent='⏳ Reading '+files.length+' file(s)…';let n=0,last='',errs=[];
  for(const file of files){try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const got=parse(wb);if(!got.length){errs.push(file.name+': no "Mat.Code" column found');continue}
-  for(const s of got){const old=SITES[s.ro];if(old)s.items.forEach(i=>{const o=old.items.find(x=>x.code===i.code);if(o){Object.assign(i,{act:o.act,ip:o.ip,rem:o.rem,make:o.make||'',model:o.model||'',dev:o.dev||'',serial:o.serial||'',_pf:o._pf,_pf2:o._pf2})}});
+  for(const s of got){const old=SITES[s.ro];if(old)s.items.forEach(i=>{const o=old.items.find(x=>x.code===i.code);if(o){Object.assign(i,{act:o.act,ip:o.ip,rem:o.rem,make:o.make||'',model:o.model||'',dev:o.dev||'',serial:o.serial||'',units:o.units,_pf:o._pf,_pf2:o._pf2,_pf3:o._pf3})}});
    s.file=file.name;SITES[s.ro]=s;s.items.forEach(i=>prefill(s,i));try{save(s.ro)}catch(x){}n++;last=s.ro}}catch(x){errs.push(file.name+': '+(x&&x.message||x))}}
  renderFolders();M.innerHTML=(n?'✔ '+n+' site(s) loaded. ':'')+(errs.length?'<b class="bad">'+esc(errs.join(' · '))+'</b>':'');if(n===1)openSite(last)};
 
 /* ---------- status & stats ---------- */
 function diff(i){return i.act===''||i.act==null?'':i.req-(+i.act)}
 function status(i){const d=diff(i);return d===''?['Pending','c-pend']:d===0?['OK','c-ok']:d>0?['Short '+d,'c-short']:['Excess '+(-d),'c-excess']}
-const inMaster=i=>!i.model||!!masterOf(i.make,i.model);
-function stats(s){let ok=0,mm=0,pend=0,short=0,excess=0,mk=0,nm=0;s.items.forEach(i=>{const d=diff(i);if(d==='')pend++;else if(d===0)ok++;else{mm++;d>0?short++:excess++}if(i.make&&i.model)mk++;if(MASTER&&!inMaster(i))nm++});return{ok,mm,pend,short,excess,mk,nm,n:s.items.length}}
+const unitsOf=i=>Array.isArray(i.units)&&i.units.length?i.units:[{make:i.make,model:i.model,dev:i.dev,serial:i.serial,ip:i.ip}];
+const uIn=u=>!u.model||!!masterOf(u.make,u.model);
+const inMaster=i=>unitsOf(i).every(uIn);
+const uFilled=u=>!!(u.make&&u.model&&masterOf(u.make,u.model));
+function stats(s){let ok=0,mm=0,pend=0,short=0,excess=0,nm=0,un=0,uf=0,us=0;s.items.forEach(i=>{const d=diff(i);if(d==='')pend++;else if(d===0)ok++;else{mm++;d>0?short++:excess++}
+ unitsOf(i).forEach(u=>{un++;if(uFilled(u))uf++;if(clean(u.serial))us++;if(MASTER&&!uIn(u))nm++})});return{ok,mm,pend,short,excess,nm,un,uf,us,n:s.items.length,mk:uf}}
 function renderFolders(){const el=document.getElementById('folders'),q=clean(document.getElementById('fq').value).toUpperCase();const k=Object.keys(SITES).sort().filter(ro=>!q||(ro+' '+SITES[ro].name).toUpperCase().includes(q));
  el.innerHTML=k.length?k.map(ro=>{const s=SITES[ro],t=stats(s),pc=t.n?Math.round((t.n-t.pend)*100/t.n):0;
   return`<div class="folder ${t.mm?'mm':!t.pend?'done':''}" data-open="${esc(ro)}"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small class="mut">${esc(s.state||'')}${s.type?' · '+esc(s.type):''} · ${t.n} materials</small>
@@ -132,47 +160,48 @@ document.getElementById('fq').oninput=renderFolders;
 document.getElementById('folders').onclick=e=>{const b=e.target.closest('[data-prev],[data-del],[data-open]');if(!b)return;e.stopPropagation();
  if(b.dataset.prev)preview(b.dataset.prev);else if(b.dataset.del)delFolder(b.dataset.del);else openSite(b.dataset.open)};
 
-/* ---------- site sheet (edit + preview in one layout) ---------- */
+/* ---------- site sheet (edit + preview in one layout): one row per unit, material & quantity cells span the unit rows ---------- */
 function openSite(ro){CUR=ro;EDIT=!VIEWONLY;render()}
 function preview(ro){CUR=ro;EDIT=false;render()}
-function makeOpts(i,sg){const sgM=[...new Set(sg.map(d=>d.make))];let h='<option value="">— select make —</option>';
- if(i.make&&!MAKES.includes(i.make))h+=`<option selected value="${esc(i.make)}">⚠ ${esc(i.make)} (not in master)</option>`;
- if(sgM.length)h+='<optgroup label="Suggested for this material">'+sgM.map(m=>`<option value="${esc(m)}"${m===i.make?' selected':''}>${esc(m)}</option>`).join('')+'</optgroup><optgroup label="All makes">';
- h+=MAKES.filter(m=>!sgM.includes(m)).map(m=>`<option value="${esc(m)}"${m===i.make&&!sgM.includes(m)?' selected':''}>${esc(m)}</option>`).join('');return h+(sgM.length?'</optgroup>':'')}
-function modelOpts(i,sg){const o=d=>`<option value="${esc(d.make+'||'+d.model)}"${d.make===i.make&&d.model===i.model?' selected':''}>${esc(d.model)} — ${esc(devLabel(d))}</option>`;
- let h='<option value="">— select model —</option>';if(i.model&&!masterOf(i.make,i.model))h+=`<option selected value="">⚠ ${esc(i.model)} (not in master)</option>`;
- const list=i.make&&MAKES.includes(i.make)?MASTER.filter(d=>d.make===i.make):MASTER;const sgL=list.filter(d=>sg.includes(d));
+function makeOpts(u,sg){const sgM=[...new Set(sg.map(d=>d.make))];let h='<option value="">— select make —</option>';
+ if(u.make&&!MAKES.includes(u.make))h+=`<option selected value="${esc(u.make)}">⚠ ${esc(u.make)} (not in master)</option>`;
+ if(sgM.length)h+='<optgroup label="Suggested for this material">'+sgM.map(m=>`<option value="${esc(m)}"${m===u.make?' selected':''}>${esc(m)}</option>`).join('')+'</optgroup><optgroup label="All makes">';
+ h+=MAKES.filter(m=>!sgM.includes(m)).map(m=>`<option value="${esc(m)}"${m===u.make?' selected':''}>${esc(m)}</option>`).join('');return h+(sgM.length?'</optgroup>':'')}
+function modelOpts(u,sg){const o=d=>`<option value="${esc(d.make+'||'+d.model)}"${d.make===u.make&&d.model===u.model?' selected':''}>${esc(d.model)} — ${esc(devLabel(d))}</option>`;
+ let h='<option value="">— select model —</option>';if(u.model&&!masterOf(u.make,u.model))h+=`<option selected value="__keep">⚠ ${esc(u.model)} (not in master)</option>`;
+ const list=u.make&&MAKES.includes(u.make)?MASTER.filter(d=>d.make===u.make):MASTER;const sgL=list.filter(d=>sg.includes(d));
  if(sgL.length&&sgL.length<list.length)h+='<optgroup label="Suggested for this material">'+sgL.map(o).join('')+'</optgroup>';
  const rest=sgL.length<list.length?list.filter(d=>!sgL.includes(d)):list;
- if(i.make&&MAKES.includes(i.make))h+=`<optgroup label="${esc(i.make)}">`+rest.map(o).join('')+'</optgroup>';
+ if(u.make&&MAKES.includes(u.make))h+=`<optgroup label="${esc(u.make)}">`+rest.map(o).join('')+'</optgroup>';
  else MAKES.forEach(m=>{const g=rest.filter(d=>d.make===m);if(g.length)h+=`<optgroup label="${esc(m)}">`+g.map(o).join('')+'</optgroup>'});return h}
-function rowMatch(i){if(FILTER==='mm'&&!diff(i))return false;if(FILTER==='pend'&&diff(i)!=='')return false;if(FILTER==='nomk'&&i.make&&i.model&&inMaster(i))return false;
+function rowMatch(i){if(FILTER==='mm'&&!diff(i))return false;if(FILTER==='pend'&&diff(i)!=='')return false;if(FILTER==='nomk'&&unitsOf(i).every(uFilled))return false;
+ if(FILTER==='nosn'&&unitsOf(i).every(u=>clean(u.serial)))return false;
  if(Q){const t=[i.code,i.desc,i.make,i.model,i.serial,i.ip,i.rem].join(' ').toUpperCase();if(!t.includes(Q))return false}return true}
-function rowHtml(s,i,n){const [st,sc]=status(i),d=diff(i),inv=invFor(s.ro,i.code),f=k=>uniq(inv.map(r=>r[k])).join(', ');
- const m=masterOf(i.make,i.model),nm=!!i.model&&!m,ipBad=i.ip&&!i.ip.split(/,\s*/).every(x=>IPRE.test(x));
+function itemRows(s,i,n){const [st,sc]=status(i),d=diff(i),inv=invFor(s.ro,i.code),f=k=>uniq(inv.map(r=>r[k])).join(', '),U=unitsOf(i),L=U.length,bulk=isBulk(i);
  const ref=inv.length?uniq(inv.map(r=>r[8]+' / '+r[9])).slice(0,2).join('; '):invRef(i.code).join('; ');
- const otp=uniq([f(3),f(4)]).join(' '),inst=f(12);
- const refCell=`<td class="ref">${ref?`<b>${esc(ref)}</b>`:'–'}${inst||otp?'<br>'+[inst&&'Installed '+esc(inst),otp&&esc(otp)].filter(Boolean).join(' · '):''}</td>`;
- const head=`<td class="c">${n+1}</td><td>${esc(i.code)}</td><td class="desc">${esc(i.desc)}</td><td class="c">${esc(i.uom)}</td><td class="n">${i.req}</td>`;
- if(!EDIT)return`<tr class="${d?'mm':''} ${d===''?'pend':''}">${head}<td class="n qa">${i.act===''?'–':esc(i.act)}</td><td class="n"><b>${d===''?'–':d}</b></td><td class="c"><span class="chip ${sc}">${st}</span></td>
-  <td class="dt">${m?`<b>${esc(m.device)}</b>${esc(m.sub)}`:'–'}</td><td${nm?' class="nm"':''}>${esc(i.make)||'–'}</td><td${nm?' class="nm"':''}>${esc(i.model)||'–'}${nm?'<br><span class="chip c-warn">not in master</span>':''}</td>
-  <td class="sn">${esc(i.serial)||'–'}</td><td>${esc(i.ip)||'–'}</td>${refCell}<td>${esc(i.rem)||'–'}</td>${VIEWONLY?'':`<td class="noprint"><button class="btn g" style="padding:4px 9px" data-edit="${n}">✏</button></td>`}</tr>`;
- const sg=suggest(i.desc);
- return`<tr id="r${n}" class="${d?'mm':''} ${d===''?'pend':''}">${head}<td class="qa"><input class="q" type="number" min="0" value="${esc(i.act)}" data-n="${n}" data-k="act"></td>
-  <td class="n" id="d${n}"><b>${d===''?'–':d}</b></td><td class="c" id="s${n}"><span class="chip ${sc}">${st}</span></td>
-  <td class="dt" id="t${n}">${m?`<b>${esc(m.device)}</b>${esc(m.sub)}`:'<span class="mut">pick a model</span>'}</td>
-  <td${nm?' class="nm"':''}><select data-n="${n}" data-k="make">${makeOpts(i,sg)}</select></td>
-  <td${nm?' class="nm"':''}><select data-n="${n}" data-k="model" style="width:210px">${modelOpts(i,sg)}</select></td>
-  <td style="white-space:nowrap"><input class="w" id="sn${n}" value="${esc(i.serial)}" placeholder="Serial no" data-n="${n}" data-k="serial"> <button class="btn" style="padding:5px 8px" data-scan="${n}" title="Scan serial with camera">📷</button></td>
-  <td><input class="ws${ipBad?' badip':''}" value="${esc(i.ip)}" placeholder="10.x.x.x" data-n="${n}" data-k="ip"></td>${refCell}
-  <td><input class="ws" value="${esc(i.rem)}" data-n="${n}" data-k="rem"></td></tr>`}
-function kpiHtml(s){const t=stats(s);return`<div class="kpis"><div class="kpi"><b>${t.n}</b><span>Materials</span></div><div class="kpi green"><b>${t.ok}</b><span>Received OK</span></div>
+ const otp=uniq([f(3),f(4)]).join(' '),inst=f(12),rs=L>1?` rowspan="${L}"`:'',cls=`it${n%2?' alt':''}${d?' mm':''}${d===''?' pend':''}`;
+ const refCell=`<td class="ref"${rs}>${ref?`<b>${esc(ref)}</b>`:'–'}${inst||otp?'<br>'+[inst&&'Installed '+esc(inst),otp&&esc(otp)].filter(Boolean).join(' · '):''}</td>`;
+ const sg=EDIT?suggest(i.desc):[];
+ return U.map((u,k)=>{const m=masterOf(u.make,u.model),nm=!!u.model&&!m,ipBad=u.ip&&!u.ip.split(/,\s*/).every(x=>IPRE.test(x));
+  const unit=`<td class="c ut">${bulk?'<span class="mut">bulk</span>':L>1?`${k+1}<small>/${L}</small>`:'1'}</td><td class="dt">${m?`<b>${esc(m.device)}</b>${esc(m.sub)}`:EDIT?'<span class="mut">pick a model</span>':'–'}</td>`;
+  let first='';if(!k){first=`<td class="c"${rs}>${n+1}</td><td${rs}>${esc(i.code)}</td><td class="desc"${rs}>${esc(i.desc)}</td><td class="c"${rs}>${esc(i.uom)}</td><td class="n"${rs}>${i.req}</td>`+
+   (EDIT?`<td class="qa"${rs}><input class="q" type="number" min="0" value="${esc(i.act)}" data-n="${n}" data-k="act"></td>`:`<td class="n qa"${rs}>${i.act===''?'–':esc(i.act)}</td>`)+
+   `<td class="n" id="d${n}"${rs}><b>${d===''?'–':d}</b></td><td class="c" id="s${n}"${rs}><span class="chip ${sc}">${st}</span></td>`}
+  const last=k?'':refCell+(EDIT?`<td${rs}><input class="ws" value="${esc(i.rem)}" data-n="${n}" data-k="rem"></td>`:`<td${rs}>${esc(i.rem)||'–'}</td>${VIEWONLY?'':`<td class="noprint"${rs}><button class="btn g" style="padding:4px 9px" data-edit="${n}">✏</button></td>`}`);
+  const body=EDIT?`<td${nm?' class="nm"':''}><select data-n="${n}" data-u="${k}" data-k="make">${makeOpts(u,sg)}</select></td>
+   <td${nm?' class="nm"':''}><select data-n="${n}" data-u="${k}" data-k="model" style="width:210px">${modelOpts(u,sg)}</select></td>
+   <td style="white-space:nowrap"><input class="w" id="sn${n}_${k}" value="${esc(u.serial)}" placeholder="Serial no${L>1?' '+(k+1):''}" data-n="${n}" data-u="${k}" data-k="serial"> <button class="btn" style="padding:5px 8px" data-scan="${n}" data-u="${k}" title="Scan serial with camera">📷</button></td>
+   <td><input class="ws${ipBad?' badip':''}" value="${esc(u.ip)}" placeholder="10.x.x.x" data-n="${n}" data-u="${k}" data-k="ip"></td>`
+   :`<td${nm?' class="nm"':''}>${esc(u.make)||'–'}</td><td${nm?' class="nm"':''}>${esc(u.model)||'–'}${nm?'<br><span class="chip c-warn">not in master</span>':''}</td><td class="sn">${esc(u.serial)||'–'}</td><td>${esc(u.ip)||'–'}</td>`;
+  return`<tr id="r${n}${k?'_'+k:''}" data-it="${n}" class="${cls}${k?'':' first'}">${first}${unit}${body}${last}</tr>`}).join('')}
+function kpiHtml(s){const t=stats(s);return`<div class="kpis"><div class="kpi"><b>${t.n}</b><span>Materials (${t.un} units)</span></div><div class="kpi green"><b>${t.ok}</b><span>Received OK</span></div>
  <div class="kpi${t.short?' red':''}"><b>${t.short}</b><span>Short</span></div><div class="kpi${t.excess?' red':''}"><b>${t.excess}</b><span>Excess</span></div><div class="kpi"><b>${t.pend}</b><span>Pending entry</span></div>
- <div class="kpi"><b>${t.mk}/${t.n}</b><span>Make &amp; model filled</span></div>${t.nm?`<div class="kpi red"><b>${t.nm}</b><span>Not in Device Master</span></div>`:''}</div>`}
+ <div class="kpi"><b>${t.uf}/${t.un}</b><span>Units with make &amp; model</span></div><div class="kpi"><b>${t.us}/${t.un}</b><span>Units with serial no</span></div>${t.nm?`<div class="kpi red"><b>${t.nm}</b><span>Not in Device Master</span></div>`:''}</div>`}
 function render(){const s=SITES[CUR];if(!s)return back();document.getElementById('home').hidden=true;const el=document.getElementById('site');el.hidden=false;
  if(!INV||!MASTER){el.innerHTML='<p>⏳ Loading inventory and Device Master…</p>';return}
+ const ow=el.querySelector('.wrap'),sx=ow?ow.scrollLeft:0,sy=ow?ow.scrollTop:0;
  s.items.forEach(i=>prefill(s,i));
- const rows=s.items.map((i,n)=>rowMatch(i)?rowHtml(s,i,n):'').join('')||`<tr><td colspan="16" style="padding:14px" class="mut">No materials match this filter.</td></tr>`;
+ const rows=s.items.map((i,n)=>rowMatch(i)?itemRows(s,i,n):'').join('')||`<tr><td colspan="18" style="padding:14px" class="mut">No materials match this filter.</td></tr>`;
  const F=(k,l)=>`<button data-f="${k}" class="${FILTER===k?'on':''}">${l}</button>`;
  el.innerHTML=`<div class="bar noprint"><button class="btn g" data-act="back">← Folders</button>${VIEWONLY?'':EDIT?'<button class="btn b" data-act="prev">👁 Preview</button>':'<button class="btn" data-act="edit">✏ Edit</button>'}
  <button class="btn" data-act="xls">⬇ Download Excel</button><button class="btn g" data-act="print">🖨 Print</button>${VIEWONLY?'':'<button class="btn ro" data-act="del">🗑 Delete folder</button>'}<span class="sp"></span><span class="st mut"></span></div>
@@ -180,62 +209,76 @@ function render(){const s=SITES[CUR];if(!s)return back();document.getElementById
  <div class="meta"><div><b>Project:</b> ${esc(s.project)||'–'}</div><div><b>Region / State:</b> ${esc(s.region)||'–'} / ${esc(s.state)||'–'}</div><div><b>Type:</b> ${esc(s.type)||'–'}</div><div><b>Contact:</b> ${esc((s.contact||[]).join(' · '))||'–'}</div>
  <div style="grid-column:1/-1"><b>Address:</b> ${esc(s.address)||'–'}</div><div class="mut" style="grid-column:1/-1">Last saved by ${esc(s.updatedBy||'–')} ${s.updatedAt?new Date(s.updatedAt).toLocaleString('en-IN'):''}${s.file?' · Source file: '+esc(s.file):''}</div></div>
  <div id="kpi">${kpiHtml(s)}</div>
- <div class="filters noprint">${F('all','All')}${F('mm','Mismatch')}${F('pend','Pending')}${F('nomk','Make/Model missing')}<input id="q" placeholder="🔍 Search code, description, serial…" value="${esc(Q)}"></div>
- <div class="wrap"><table><thead><tr><th class="gm" colspan="5">Material (dispatch sheet)</th><th class="gq" colspan="3">Quantity check</th><th class="gd" colspan="3">Device (from Device Master)</th><th class="gi" colspan="2">Identification</th><th class="gr" colspan="${EDIT||VIEWONLY?2:3}">Reference &amp; remarks</th></tr>
+ <div class="filters noprint">${F('all','All')}${F('mm','Mismatch')}${F('pend','Pending')}${F('nomk','Make/Model missing')}${F('nosn','Serial missing')}<input id="q" placeholder="🔍 Search code, description, serial…" value="${esc(Q)}"></div>
+ <div class="wrap"><table><thead><tr><th class="gm" colspan="5">Material (dispatch sheet)</th><th class="gq" colspan="3">Quantity check</th><th class="gd" colspan="4">Device (from Device Master) – one row per unit</th><th class="gi" colspan="2">Identification</th><th class="gr" colspan="${EDIT||VIEWONLY?2:3}">Reference &amp; remarks</th></tr>
  <tr><th class="gm">#</th><th class="gm">Mat. Code</th><th class="gm">Description</th><th class="gm">UOM</th><th class="gm">Req. Qty</th><th class="gq">Actual Qty</th><th class="gq">Diff<br><small>Req−Actual</small></th><th class="gq">Status</th>
- <th class="gd">Device type</th><th class="gd">Make</th><th class="gd">Model</th><th class="gi">Serial No</th><th class="gi">IP address</th><th class="gr">Site inventory (reference)</th><th class="gr">Remarks</th>${EDIT||VIEWONLY?'':'<th class="gr noprint"></th>'}</tr></thead>
+ <th class="gd">Unit</th><th class="gd">Device type</th><th class="gd">Make</th><th class="gd">Model</th><th class="gi">Serial No</th><th class="gi">IP address</th><th class="gr">Site inventory (reference)</th><th class="gr">Remarks</th>${EDIT||VIEWONLY?'':'<th class="gr noprint"></th>'}</tr></thead>
  <tbody>${rows}</tbody></table></div>
- <p class="mut noprint"><small>Diff = Req. Qty − Actual Qty (positive = short, negative = excess). Make and Model come only from the Device Master (${MASTER.length} models, ${MAKES.length} makes); models that fit the material description are listed first, and picking a model fills its make and device type. Values saved earlier that are not in the master are kept and marked ⚠. Site inventory shows the make/model recorded in the East Region NRO Site inventory for reference. Serial No: type it or tap 📷 to read it from the label; separate several with commas. IP must be IPv4.</small></p>`;
+ <p class="mut noprint"><small>Countable materials get one row per unit (Req. Qty 11 → 11 rows), each with its own make, model, serial no, 📷 scan and IP; cables and other bulk items (metre, kg, roll…) stay on one row. Picking a model on one unit also fills the units below it that are still empty. Diff = Req. Qty − Actual Qty (positive = short, negative = excess). Make and Model come only from the Device Master (${MASTER.length} models, ${MAKES.length} makes); models that fit the material are listed first. Values saved earlier that are not in the master are kept and marked ⚠. IP must be IPv4.</small></p>`;
+ const w=el.querySelector('.wrap');if(w){w.scrollLeft=sx;w.scrollTop=sy}
  const q=el.querySelector('#q');q.oninput=()=>{Q=clean(q.value).toUpperCase();const p=q.selectionStart;render();const nq=document.getElementById('q');nq.focus();nq.setSelectionRange(p,p)}}
+let SCAN_U=0;
 document.getElementById('site').addEventListener('click',e=>{const b=e.target.closest('[data-act],[data-f],[data-edit],[data-scan]');if(!b)return;
- if(b.dataset.f){FILTER=b.dataset.f;return render()}if(b.dataset.scan)return scan(+b.dataset.scan);if(b.dataset.edit)return editRow(+b.dataset.edit);
+ if(b.dataset.f){FILTER=b.dataset.f;return render()}if(b.dataset.scan){SCAN_U=+b.dataset.u||0;return scan(+b.dataset.scan)}if(b.dataset.edit)return editRow(+b.dataset.edit);
  ({back,prev:()=>preview(CUR),edit:()=>openSite(CUR),xls:exportX,print:()=>window.print(),del:()=>delFolder(CUR)})[b.dataset.act]()});
-document.getElementById('site').addEventListener('input',e=>{const t=e.target;if(t.tagName!=='INPUT'||t.dataset.n==null)return;upd(+t.dataset.n,t.dataset.k,t.value,t)});
-document.getElementById('site').addEventListener('change',e=>{const t=e.target;if(t.tagName!=='SELECT')return;const n=+t.dataset.n,i=SITES[CUR].items[n];
- if(t.dataset.k==='make'){i.make=t.value;if(!masterOf(i.make,i.model)){const own=MASTER.filter(d=>d.make===i.make);i.model=own.length===1?own[0].model:''}}
- else{const [mk,md]=t.value.split('||');if(!md){i.model='';}else{i.make=mk;i.model=md}}
- i.dev=devLabel(masterOf(i.make,i.model));save();const tr=document.getElementById('r'+n);if(tr)tr.outerHTML=rowHtml(SITES[CUR],i,n);refreshKpi()});
+document.getElementById('site').addEventListener('input',e=>{const t=e.target;if(t.tagName!=='INPUT'||t.dataset.n==null)return;upd(+t.dataset.n,t.dataset.k,t.value,t,t.dataset.u==null?null:+t.dataset.u)});
+document.getElementById('site').addEventListener('change',e=>{const t=e.target;if(t.tagName!=='SELECT')return;const n=+t.dataset.n,i=SITES[CUR].items[n],U=unitsOf(i),k=+t.dataset.u||0,u=U[k];
+ if(t.value==='__keep')return;
+ if(t.dataset.k==='make'){u.make=t.value;if(!masterOf(u.make,u.model)){const own=MASTER.filter(d=>d.make===u.make);u.model=own.length===1?own[0].model:''}}
+ else{const [mk,md]=t.value.split('||');if(!md)u.model='';else{u.make=mk;u.model=md}}
+ u.dev=devLabel(masterOf(u.make,u.model));
+ /* same device on the remaining units: fill the ones below that have no model yet */
+ if(u.model&&masterOf(u.make,u.model))U.forEach((x,j)=>{if(j>k&&!x.model){x.make=u.make;x.model=u.model;x.dev=u.dev}});
+ i.units=U;syncItem(i);save();render()});
 function refreshKpi(){const k=document.getElementById('kpi');if(k&&SITES[CUR])k.innerHTML=kpiHtml(SITES[CUR])}
 function editRow(n){FILTER='all';Q='';openSite(CUR);const r=document.getElementById('r'+n);if(r){r.scrollIntoView({block:'center'});r.style.outline='3px solid #1565c0';const x=r.querySelector('input[type=number]');x&&x.focus()}}
-function upd(n,k,v,inp){const i=SITES[CUR].items[n];i[k]=v;save();
- if(k==='act'){const [st,sc]=status(i),d=diff(i);document.getElementById('d'+n).innerHTML=`<b>${d===''?'–':d}</b>`;document.getElementById('s'+n).innerHTML=`<span class="chip ${sc}">${st}</span>`;document.getElementById('r'+n).className=(d?'mm ':'')+(d===''?'pend':'');refreshKpi()}
- if(k==='ip'&&inp)inp.classList.toggle('badip',!!v&&!v.split(/,\s*/).every(x=>IPRE.test(x)))}
+function upd(n,k,v,inp,uk){const i=SITES[CUR].items[n];
+ if(uk!=null){const U=unitsOf(i);U[uk][k]=v;i.units=U;syncItem(i)}else i[k]=v;save();
+ if(k==='act'){const [st,sc]=status(i),d=diff(i);document.getElementById('d'+n).innerHTML=`<b>${d===''?'–':d}</b>`;document.getElementById('s'+n).innerHTML=`<span class="chip ${sc}">${st}</span>`;
+  document.querySelectorAll(`tr[data-it="${n}"]`).forEach((r,j)=>r.className=`it${n%2?' alt':''}${d?' mm':''}${d===''?' pend':''}${j?'':' first'}`);
+  /* more units arrived than requested: add rows for them */
+  if(!isBulk(i)&&(+v||0)>unitsOf(i).length){ensureUnits(i);syncItem(i);render();const x=document.querySelector(`tr#r${n} input.q`);if(x){x.focus();x.setSelectionRange&&0}}}
+ if(k==='ip'&&inp)inp.classList.toggle('badip',!!v&&!v.split(/,\s*/).every(x=>IPRE.test(x)));if(k!=='rem')refreshKpi()}
+/* called by the serial scanner when a reading is confirmed */
+function setSerial(n,v){const i=SITES[CUR].items[n],U=unitsOf(i),u=U[SCAN_U]||U[0];
+ if(isBulk(i)){const cur=clean(u.serial).split(/\s*,\s*/).filter(Boolean);if(!cur.includes(v))cur.push(v);u.serial=cur.join(', ')}else u.serial=v;
+ i.units=U;syncItem(i);const sn=document.getElementById(`sn${n}_${U.indexOf(u)}`);if(sn)sn.value=u.serial;save();refreshKpi()}
 function back(){CUR=null;FILTER='all';Q='';document.getElementById('site').hidden=true;document.getElementById('home').hidden=false;renderFolders()}
 function delFolder(ro){const s=SITES[ro];if(!s)return;if(!confirm(`Delete folder ${ro} – ${s.name}?\n\nAll actual qty, make/model, serial no, IP and remarks of this site will be removed for everyone. This cannot be undone.`))return;
  setStatus('Deleting…');api('delete',{ro}).then(()=>{delete SITES[ro];setStatus('🗑 Folder '+ro+' deleted');if(CUR===ro)back();else renderFolders()}).catch(()=>{})}
 function del(){delFolder(CUR)}
 
 /* ---------- Excel export: styled reconciliation sheet + one-row-per-unit sheet in the NRO Site inventory layout ---------- */
-function exportX(){if(!window.XLSX)return alert('Excel library did not load – check internet and refresh.');const s=SITES[CUR],t=stats(s);s.items.forEach(i=>prefill(s,i));
+function exportX(){if(!window.XLSX)return alert('Excel library did not load – check internet and refresh.');const s=SITES[CUR];s.items.forEach(i=>prefill(s,i));const t=stats(s);
  const B={style:'thin',color:{rgb:'B0B7C0'}},BOR={top:B,bottom:B,left:B,right:B};
  const st=(fill,o={})=>({font:{bold:!!o.b,color:{rgb:o.c||'1B2430'},sz:o.sz||10},fill:fill?{fgColor:{rgb:fill}}:undefined,border:o.nob?undefined:BOR,alignment:{vertical:'center',horizontal:o.h||'left',wrapText:!!o.w}});
- const hd=['#','Mat. Code','Description','UOM','Req. Qty','Actual Qty','Diff (Req−Actual)','Status','Device Type','Make','Model','Serial No','IP Address','Installation Status','OTP Status / Date','Site Inventory Make / Model','Remarks'];
- const groups=[['Material (dispatch sheet)',0,4,'D7F0E2'],['Quantity check',5,7,'FFEFC2'],['Device (from Device Master)',8,10,'D6E4FA'],['Identification',11,12,'E6DDF5'],['Site inventory reference & remarks',13,16,'E3E7EB']];
- const gFill=c=>groups.find(g=>c>=g[1]&&c<=g[2])[3];
+ const hd=['#','Mat. Code','Description','UOM','Req. Qty','Actual Qty','Diff (Req−Actual)','Status','Unit','Device Type','Make','Model','Serial No','IP Address','Installation Status','OTP Status / Date','Site Inventory Make / Model','Remarks'];
+ const groups=[['Material (dispatch sheet)',0,4,'D7F0E2'],['Quantity check',5,7,'FFEFC2'],['Device (from Device Master) – one row per unit',8,11,'D6E4FA'],['Identification',12,13,'E6DDF5'],['Site inventory reference & remarks',14,17,'E3E7EB']];
+ const gFill=c=>groups.find(g=>c>=g[1]&&c<=g[2])[3],SPAN=[0,1,2,3,4,5,6,7,14,15,16,17];
  const aoa=[[`Material Reconciliation – ${s.ro} – ${s.name}`],[`Project: ${s.project||'–'}`,'','',`Region / State: ${s.region||'–'} / ${s.state||'–'}`,'','','',`Type: ${s.type||'–'}`],[`Address: ${s.address||'–'}`],[`Contact: ${(s.contact||[]).join(' / ')||'–'}`],
-  [`Materials: ${t.n}`,'',`OK: ${t.ok}`,'',`Short: ${t.short}`,'',`Excess: ${t.excess}`,'',`Pending: ${t.pend}`,'',`Make & model filled: ${t.mk}/${t.n}`,'','',`Exported ${new Date().toLocaleString('en-IN')} by ${USER}`],[],
+  [`Materials: ${t.n} (${t.un} units)`,'',`OK: ${t.ok}`,'',`Short: ${t.short}`,'',`Excess: ${t.excess}`,'',`Pending: ${t.pend}`,'',`Make & model: ${t.uf}/${t.un} units`,'',`Serial no: ${t.us}/${t.un} units`,'',`Exported ${new Date().toLocaleString('en-IN')} by ${USER}`],[],
   hd.map((_,c)=>{const g=groups.find(g=>g[1]===c);return g?g[0]:''}),hd];
- const H0=aoa.length;
- s.items.forEach((i,n)=>{const inv=invFor(s.ro,i.code),f=k=>uniq(inv.map(r=>r[k])).join(', ');const m=masterOf(i.make,i.model);
-  aoa.push([n+1,i.code,i.desc,i.uom,i.req,i.act===''?'':+i.act,diff(i),status(i)[0],m?devLabel(m):(i.dev||''),i.make,i.model+(i.model&&!m?' (not in master)':''),i.serial,i.ip,f(12),uniq([f(3),f(4)]).join(' '),uniq(inv.map(r=>r[8]+' / '+r[9])).join('; '),i.rem])});
+ const H0=aoa.length,rowItem=[],merges=[];
+ s.items.forEach((i,n)=>{const inv=invFor(s.ro,i.code),f=k=>uniq(inv.map(r=>r[k])).join(', '),U=unitsOf(i),L=U.length,r0=aoa.length;
+  U.forEach((u,k)=>{const m=masterOf(u.make,u.model);rowItem.push([i,n,u]);
+   aoa.push([n+1,i.code,i.desc,i.uom,i.req,i.act===''?'':+i.act,diff(i),status(i)[0],isBulk(i)?'bulk':`${k+1}/${L}`,m?devLabel(m):(u.dev||''),u.make,u.model+(u.model&&!m?' (not in master)':''),u.serial,u.ip,f(12),uniq([f(3),f(4)]).join(' '),uniq(inv.map(r=>r[8]+' / '+r[9])).join('; '),i.rem])});
+  if(L>1)SPAN.forEach(c=>merges.push({s:{r:r0,c},e:{r:r0+L-1,c}}))});
  const ws=XLSX.utils.aoa_to_sheet(aoa),L=hd.length-1,last=aoa.length-1,A=(r,c)=>XLSX.utils.encode_cell({r,c});
- ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:L}},{s:{r:2,c:0},e:{r:2,c:L}},{s:{r:3,c:0},e:{r:3,c:L}},...groups.map(g=>({s:{r:H0-2,c:g[1]},e:{r:H0-2,c:g[2]}}))];
+ ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:L}},{s:{r:2,c:0},e:{r:2,c:L}},{s:{r:3,c:0},e:{r:3,c:L}},...groups.map(g=>({s:{r:H0-2,c:g[1]},e:{r:H0-2,c:g[2]}})),...merges];
  for(let r=0;r<=last;r++)for(let c=0;c<=L;c++){const a=A(r,c);if(!ws[a]){if(r<H0-2)continue;ws[a]={t:'s',v:''}}
   if(r===0)ws[a].s=st('00A650',{b:1,c:'FFFFFF',sz:14,nob:1});else if(r<H0-2)ws[a].s=st(null,{b:r===4,nob:1});
   else if(r===H0-2)ws[a].s=st(gFill(c),{b:1,h:'center'});else if(r===H0-1)ws[a].s=st(gFill(c),{b:1,h:'center',w:1});
-  else{const i=s.items[r-H0],d=diff(i);let fill=(r-H0)%2?'F7F9FA':null,o={w:c===2||c===15,h:[0,3,7].includes(c)?'center':[4,5,6].includes(c)?'right':'left'};
+  else{const [i,n,u]=rowItem[r-H0],d=diff(i);let fill=n%2?'F7F9FA':null,o={w:c===2||c===16,h:[0,3,7,8].includes(c)?'center':[4,5,6].includes(c)?'right':'left'};
    if(c===7){fill=d===''?'ECEFF1':d===0?'E8F5E9':'FFEBEE';o.b=1;o.c=d===''?'5B6573':d===0?'2E7D32':'C62828'}
-   if(c===6&&d)o.c='C62828',o.b=1;if((c===9||c===10)&&i.model&&!masterOf(i.make,i.model))fill='FFF3E0';ws[a].s=st(fill,o)}}
- ws['!cols']=[4,13,40,6,8,9,10,11,22,18,26,24,16,14,16,30,22].map(w=>({wch:w}));ws['!rows']=[{hpt:24}];
- ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:H0-1,c:0},e:{r:last,c:L}})};ws['!freeze']={xSplit:3,ySplit:H0};ws['!views']=[{state:'frozen',xSplit:3,ySplit:H0}];
+   if(c===6&&d)o.c='C62828',o.b=1;if((c===10||c===11)&&u.model&&!masterOf(u.make,u.model))fill='FFF3E0';ws[a].s=st(fill,o)}}
+ ws['!cols']=[4,13,40,6,8,9,10,11,6,22,18,26,24,16,14,16,30,22].map(w=>({wch:w}));ws['!rows']=[{hpt:24}];
+ ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:H0-1,c:0},e:{r:last,c:L}})};
  /* sheet 2: one row per unit, same columns as the East Region NRO Site inventory, ready to paste into it */
  const ih=['Sr','Project','Region','State','RO Code','RO Name','OTP Status','OTP Date','RO Type','Material Description','Material Code','Make','Model','Serial No','IP address','Installation Status'];const ia=[ih];
- s.items.forEach(i=>{const inv=invFor(s.ro,i.code),f=k=>uniq(inv.map(r=>r[k]))[0]||'NA';const sn=clean(i.serial).split(/\s*,\s*/).filter(Boolean),ips=clean(i.ip).split(/\s*,\s*/).filter(Boolean);
-  const qty=Math.round(+(i.act===''?i.req:i.act)||0),bulk=/^(M|MTR|MTRS|METER|METRE|RMT|KG|LTR|SET|LOT|ROLL|BOX)$/i.test(clean(i.uom));
-  const units=Math.min(200,Math.max(1,sn.length,ips.length,bulk?1:qty));
-  for(let u=0;u<units;u++)ia.push([ia.length,s.project||'NRO',s.region||'',s.state||'',s.ro,s.name,f(3),f(4),f(5)!=='NA'?f(5):(s.type||'NA'),i.desc,i.code,i.make||'NA',i.model||'NA',sn[u]||'NA',ips[u]||'NA',f(12)])});
+ s.items.forEach(i=>{const inv=invFor(s.ro,i.code),f=k=>uniq(inv.map(r=>r[k]))[0]||'NA';
+  unitsOf(i).forEach(u=>ia.push([ia.length,s.project||'NRO',s.region||'',s.state||'',s.ro,s.name,f(3),f(4),f(5)!=='NA'?f(5):(s.type||'NA'),i.desc,i.code,u.make||'NA',u.model||'NA',clean(u.serial)||'NA',clean(u.ip)||'NA',f(12)]))});
  const w2=XLSX.utils.aoa_to_sheet(ia);for(let r=0;r<ia.length;r++)for(let c=0;c<ih.length;c++){const a=A(r,c);if(!w2[a])w2[a]={t:'s',v:''};w2[a].s=r?st(r%2?null:'F7F9FA'):st('D7F0E2',{b:1,h:'center',w:1})}
- w2['!cols']=[5,7,8,12,10,18,10,11,8,40,13,22,26,22,14,13].map(w=>({wch:w}));w2['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:ia.length-1,c:ih.length-1}})};w2['!views']=[{state:'frozen',ySplit:1}];
+ w2['!cols']=[5,7,8,12,10,18,10,11,8,40,13,22,26,22,14,13].map(w=>({wch:w}));w2['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:ia.length-1,c:ih.length-1}})};
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Reconciliation');XLSX.utils.book_append_sheet(wb,w2,'Inventory format');
  XLSX.writeFile(wb,`Material_Reconciliation_${s.ro}-${clean(s.name).replace(/[\\\/:*?"<>|]/g,'')}.xlsx`)}
 /* serial number scan: barcode/QR first (BarcodeDetector), then text recognition (Tesseract OCR) */
@@ -313,9 +356,7 @@ async function readSerial(n,img,ocrSrc,pre){const url=img.toDataURL?img.toDataUR
  m.innerHTML=`<div class="card" style="max-width:520px;width:100%;max-height:92vh;overflow:auto"><h3 style="margin-top:0">Serial No – ${esc(SITES[CUR].items[n].desc)}</h3><img src="${url}" style="width:100%;max-height:200px;object-fit:contain;background:#eee"><p id="ocr-s">🔍 Reading the label…</p><div id="ocr-c"></div>
  <p><input id="ocr-v" style="width:100%;padding:10px;font-size:18px;font-weight:700;letter-spacing:1px;box-sizing:border-box" placeholder="Serial no"></p><p><button class="btn" id="ocr-ok">✔ Use this serial</button> <button class="btn g" id="ocr-r">📷 Retake</button> <button class="btn g" id="ocr-x">Cancel</button></p><small>Check every character against the label before saving (0/O, 1/I, 5/S, 8/B).</small></div>`;
  document.body.appendChild(m);const $=id=>m.querySelector('#'+id);const close=()=>m.remove();$('ocr-x').onclick=close;$('ocr-r').onclick=()=>{close();scan(n)};
- $('ocr-ok').onclick=()=>{const v=$('ocr-v').value.trim().toUpperCase();if(!v)return;const i=SITES[CUR].items[n];let cur=(i.serial||'').split(/,\s*/).filter(Boolean);
-  if(!cur.includes(v))cur=cur.length<Math.max(1,i.req)?[...cur,v]:[...cur.slice(0,-1),v];
-  i.serial=cur.join(', ');const sn=document.getElementById('sn'+n);if(sn)sn.value=i.serial;save();close()};
+ $('ocr-ok').onclick=()=>{const v=$('ocr-v').value.trim().toUpperCase();if(!v)return;setSerial(n,v);close()};
  const show=c=>{$('ocr-c').innerHTML=c.length?'<b>Found – tap to choose:</b><br>'+c.map((x,k)=>`<button class="btn ${k?'g':''}" style="margin:3px">${esc(x)}</button>`).join(''):'';$('ocr-c').querySelectorAll('button').forEach(b=>b.onclick=()=>$('ocr-v').value=b.textContent);if(c[0])$('ocr-v').value=c[0]};
  let cands=uniq(pre||[]);
  try{if(!cands.length&&'BarcodeDetector' in window){const codes=await new BarcodeDetector().detect(img);cands=uniq(codes.map(c=>c.rawValue.trim()))}}catch(e){}
