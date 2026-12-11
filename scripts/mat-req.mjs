@@ -28,7 +28,7 @@ function mrKeys(name){ return String(name).toLowerCase().replace(/^[\d.\s]+/,"")
 function mrKeep(t){ const i=t?FINFO[t]:null; return !t || t===CLEAR_F || t===CHECK_F || (i&&(i.doc||i.table||i.opt)); }
 async function matReq(){
   const site=S.sites.find(s=>s.id===S.siteId); if(!site) return;
-  const inp=document.createElement("input"); inp.type="file"; inp.accept=".xlsx,.xls,.csv"; inp.style.display="none"; document.body.appendChild(inp);
+  const inp=document.createElement("input"); inp.type="file"; inp.accept=".xlsx,.xls,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.ms-excel.sheet.macroEnabled.12,text/csv"; inp.style.display="none"; document.body.appendChild(inp);
   inp.onchange=async()=>{ const file=inp.files&&inp.files[0]; if(!file) return;
     let text="";
     try{ await loadScript(LIB.xlsx); const X=window.XLSX; const wb=X.read(new Uint8Array(await file.arrayBuffer()),{type:"array"});
