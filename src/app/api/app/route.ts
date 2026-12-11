@@ -68,6 +68,7 @@ function mapSite(row: any) {
     workStatus: row.work_status || '',
     workBy: row.work_by || '',
     workAt: row.work_at || 0,
+    ipScheme: row.ip_scheme || null,
     pptCreatedBy: row.ppt_created_by || '',
     pptCreatedAt: row.ppt_created_at || 0,
     pptUpdatedBy: row.ppt_updated_by || '',
@@ -414,6 +415,16 @@ async function postHandler(req: NextRequest, body: any) {
         const { error } = await sb().from(T('sites')).update({ work_status: st, work_by: session.name, work_at: nowMs() }).eq('id', String(payload.id));
         if (error) throw new Error(error.message);
         return json({ ok: true, by: session.name, at: nowMs() }, 200, freshCookie);
+      }
+      case 'setIpScheme': {
+        const sc = payload.scheme;
+        if (!sc || typeof sc !== 'object' || !Array.isArray(sc.rows) || sc.rows.length > 2000) throw new Error('Bad IP scheme');
+        if (JSON.stringify(sc).length > 400000) throw new Error('IP scheme too large');
+        const val = { ...sc, by: session.name, at: nowMs() };
+        const { error } = await sb().from(T('sites')).update({ ip_scheme: val, updated_at: nowMs() }).eq('id', String(payload.id));
+        if (error) throw new Error(error.message);
+        await logAccess(req, session.name, session.role, 'ip_scheme_saved', String(payload.id));
+        return json({ ok: true, by: session.name, at: val.at }, 200, freshCookie);
       }
       case 'setCaption':
         return json(await setCaption(payload), 200, freshCookie);
