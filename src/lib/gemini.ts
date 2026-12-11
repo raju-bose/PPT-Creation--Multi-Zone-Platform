@@ -3,7 +3,7 @@
  * so instead of a fixed list we ask the API which "flash" models this key can use, newest first.
  * GEMINI_MODELS (comma-separated) still wins when set.
  */
-const FALLBACK = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+const FALLBACK = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
 let cache: { at: number; list: string[] } | null = null;
 
 function ver(name: string) {
@@ -28,7 +28,10 @@ export async function geminiModels(key: string): Promise<string[]> {
         .filter((n: string) => /^gemini-\d+(\.\d+)?-flash(-lite)?$/.test(n));
       names.sort((a, b) => ver(b) - ver(a) || Number(a.endsWith('-lite')) - Number(b.endsWith('-lite')));
       if (names.length) {
-        const list = [...names.slice(0, 3), ...FALLBACK.filter((f) => !names.includes(f))];
+        // best flash, best flash-lite (fast), next flash
+        const flash = names.filter((n) => !n.endsWith('-lite')), lite = names.filter((n) => n.endsWith('-lite'));
+        const pick = [flash[0], lite[0], flash[1]].filter(Boolean) as string[];
+        const list = [...pick, ...FALLBACK.filter((f) => !pick.includes(f))];
         cache = { at: Date.now(), list };
         return list;
       }
