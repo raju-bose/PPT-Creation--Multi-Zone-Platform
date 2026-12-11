@@ -63,6 +63,9 @@ function mapSite(row: any) {
     createdAt: row.created_at || 0,
     updatedAt: row.updated_at || 0,
     dprStart: row.dpr_start || '',
+    workStatus: row.work_status || '',
+    workBy: row.work_by || '',
+    workAt: row.work_at || 0,
     pptCreatedBy: row.ppt_created_by || '',
     pptCreatedAt: row.ppt_created_at || 0,
     pptUpdatedBy: row.ppt_updated_by || '',
@@ -87,7 +90,7 @@ function mapPhoto(row: any) {
 function version(sites: any[], photos: any[]) {
   let a = 0;
   let b = 0;
-  for (const s of sites) a = Math.max(a, Number(s.createdAt) || 0, Number(s.updatedAt) || 0);
+  for (const s of sites) a = Math.max(a, Number(s.createdAt) || 0, Number(s.updatedAt) || 0, Number(s.workAt) || 0);
   for (const p of photos) b = Math.max(b, Number(p.uploadedAt) || 0);
   return sites.length + '-' + photos.length + '-' + a + '-' + b;
 }
@@ -399,6 +402,13 @@ async function postHandler(req: NextRequest, body: any) {
       case 'updateSite':
         if (!isPpt) return pptOnly('edit site details');
         return json(await updateSite(payload), 200, freshCookie);
+      case 'setWork': {
+        const st = String(payload.status || '');
+        if (!['green', 'yellow', 'red', ''].includes(st)) throw new Error('Bad status');
+        const { error } = await sb().from(T('sites')).update({ work_status: st, work_by: session.name, work_at: nowMs() }).eq('id', String(payload.id));
+        if (error) throw new Error(error.message);
+        return json({ ok: true, by: session.name, at: nowMs() }, 200, freshCookie);
+      }
       case 'setCaption':
         return json(await setCaption(payload), 200, freshCookie);
       case 'setSubfolders':
