@@ -152,3 +152,4 @@ insert into storage.buckets (id, name, public) values ('clearance','clearance',f
 -- Pending uploads (/pending): email of each coordinator / CC person for the daily alert
 create table if not exists public.coordinator_contacts (name text primary key, email text not null default '', updated_by text, updated_at bigint);
 alter table public.coordinator_contacts enable row level security;
+alter table public.coordinator_contacts add column if not exists phone text not null default '';

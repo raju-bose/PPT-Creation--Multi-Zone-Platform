@@ -61,36 +61,78 @@ async function pending() {
   });
 }
 
-async function emails(): Promise<Record<string, string>> {
-  const { data } = await sb().from('coordinator_contacts').select('name,email');
-  const out: Record<string, string> = {};
-  for (const r of data || []) if (r.email) out[r.name] = r.email;
-  return out;
+async function contacts() {
+  const { data } = await sb().from('coordinator_contacts').select('*');
+  const email: Record<string, string> = {}, phone: Record<string, string> = {};
+  for (const r of data || []) {
+    if (r.email) email[r.name] = r.email;
+    if (r.phone) phone[r.name] = r.phone;
+  }
+  return { email, phone };
 }
 
-/** Daily email: one mail per coordinator who has an email saved and at least one site with empty folders. */
-async function sendDaily(only?: string) {
+/**
+ * WhatsApp: business-started messages need a template approved in Meta (default name ppt_pending_alert,
+ * body like "Hi {{1}}, pending uploads to complete the PPT: {{2}}"). Needs WA_TOKEN and WA_PHONE_ID.
+ */
+async function sendWhatsApp(to: string, name: string, summary: string) {
+  const { WA_TOKEN, WA_PHONE_ID } = process.env;
+  if (!WA_TOKEN || !WA_PHONE_ID) throw new Error('WhatsApp is not set up yet (WA_TOKEN, WA_PHONE_ID).');
+  const r = await fetch(`https://graph.facebook.com/v21.0/${WA_PHONE_ID}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${WA_TOKEN}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      to,
+      type: 'template',
+      template: {
+        name: process.env.WA_ALERT_TEMPLATE || 'ppt_pending_alert',
+        language: { code: process.env.WA_ALERT_LANG || 'en' },
+        components: [{ type: 'body', parameters: [{ type: 'text', text: name }, { type: 'text', text: summary.slice(0, 1000) }] }],
+      },
+    }),
+  });
+  if (!r.ok) throw new Error('WhatsApp send failed: ' + (await r.text()).slice(0, 300));
+}
+
+/** Daily alert: email and/or WhatsApp to each coordinator who has at least one site with empty folders. */
+async function sendDaily(only?: string, via: 'all' | 'email' | 'whatsapp' = 'all') {
   const { SMTP_HOST, SMTP_USER, SMTP_PASS } = process.env;
-  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) throw new Error('Email is not set up yet (SMTP_HOST, SMTP_USER, SMTP_PASS).');
-  const tx = nodemailer.createTransport({ host: SMTP_HOST, port: Number(process.env.SMTP_PORT || 465), secure: Number(process.env.SMTP_PORT || 465) === 465, auth: { user: SMTP_USER, pass: SMTP_PASS } });
-  const [sites, mail] = await Promise.all([pending(), emails()]);
-  const sent: string[] = [];
+  const smtp = !!(SMTP_HOST && SMTP_USER && SMTP_PASS);
+  const wa = !!(process.env.WA_TOKEN && process.env.WA_PHONE_ID);
+  if (via === 'email' && !smtp) throw new Error('Email is not set up yet (SMTP_HOST, SMTP_USER, SMTP_PASS).');
+  if (via === 'whatsapp' && !wa) throw new Error('WhatsApp is not set up yet (WA_TOKEN, WA_PHONE_ID).');
+  const tx = smtp ? nodemailer.createTransport({ host: SMTP_HOST, port: Number(process.env.SMTP_PORT || 465), secure: Number(process.env.SMTP_PORT || 465) === 465, auth: { user: SMTP_USER, pass: SMTP_PASS } }) : null;
+  const [sites, c] = await Promise.all([pending(), contacts()]);
+  const sent: string[] = [], failed: string[] = [];
   for (const name of COORDINATORS) {
     if (only && name !== only) continue;
-    const to = mail[name];
     const list = sites.filter((s) => covers(name, s.region) && s.missing.length);
-    if (!to || !list.length) continue;
+    if (!list.length) continue;
     const lines = list.map((s) => `${s.code} ${s.name} (${s.kind}, ${s.state}): ${s.missing.join(', ')}`);
-    await tx.sendMail({
-      from: process.env.SMTP_FROM || SMTP_USER,
-      to,
-      cc: CC.map((n) => mail[n]).filter(Boolean),
-      subject: `PPT pending uploads: ${list.length} site${list.length > 1 ? 's' : ''}`,
-      text: `Hi ${name},\n\nThese site folders still need photos before the PPT can be completed:\n\n${lines.map((l) => '- ' + l).join('\n')}\n\nFull list: https://ppt-creation-multi-zone-platform.vercel.app/pending\n`,
-    });
-    sent.push(name);
+    const to = c.email[name];
+    if (tx && to && via !== 'whatsapp') {
+      await tx.sendMail({
+        from: process.env.SMTP_FROM || SMTP_USER,
+        to,
+        cc: CC.map((n) => c.email[n]).filter(Boolean),
+        subject: `PPT pending uploads: ${list.length} site${list.length > 1 ? 's' : ''}`,
+        text: `Hi ${name},\n\nThese site folders still need photos before the PPT can be completed:\n\n${lines.map((l) => '- ' + l).join('\n')}\n\nFull list: https://ppt-creation-multi-zone-platform.vercel.app/pending\n`,
+      });
+      sent.push(name + ' (email)');
+    }
+    const ph = c.phone[name];
+    if (wa && ph && via !== 'email') {
+      try {
+        await sendWhatsApp(ph, name, lines.join('; ') + ' | Full list: ppt-creation-multi-zone-platform.vercel.app/pending');
+        sent.push(name + ' (WhatsApp)');
+      } catch (e: any) {
+        console.error('[pending] whatsapp', name, e?.message);
+        failed.push(name + ' (WhatsApp): ' + e?.message);
+      }
+    }
   }
-  return sent;
+  return { sent, failed };
 }
 
 /** Vercel Cron (daily 9:00 AM IST). Only runs when CRON_SECRET is set and matches. */
@@ -98,7 +140,7 @@ export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get('authorization') !== 'Bearer ' + secret) return json({ ok: false, error: 'Not allowed' }, 401);
   try {
-    return json({ ok: true, sent: await sendDaily() });
+    return json({ ok: true, ...(await sendDaily()) });
   } catch (e: any) {
     console.error('[pending] daily email failed', e?.message);
     return json({ ok: false, error: e?.message }, 500);
@@ -117,19 +159,28 @@ export async function POST(req: NextRequest) {
   try {
     switch (String(body.action || '')) {
       case 'list':
-        return json({ ok: true, user: s.name, canAssign: s.role === 'ppt', coordinators: COORDINATORS, cc: CC, coverage: COVERAGE, sites: await pending(), emails: s.role === 'ppt' ? await emails() : {} });
+        return json({ ok: true, user: s.name, canAssign: s.role === 'ppt', coordinators: COORDINATORS, cc: CC, coverage: COVERAGE, sites: await pending(), ...(s.role === 'ppt' ? await contacts().then((c) => ({ emails: c.email, phones: c.phone })) : { emails: {}, phones: {} }) });
       case 'setEmail': {
         if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team can change emails.' }, 403);
-        const who = String(body.name || ''), email = String(body.email || '').trim();
+        const who = String(body.name || '');
         if (![...COORDINATORS, ...CC].includes(who)) throw new Error('Unknown coordinator.');
-        if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('That email does not look right.');
-        const { error } = await sb().from('coordinator_contacts').upsert({ name: who, email, updated_by: s.name, updated_at: nowMs() }, { onConflict: 'name' });
+        const row: any = { name: who, updated_by: s.name, updated_at: nowMs() };
+        if (body.email !== undefined) {
+          row.email = String(body.email || '').trim();
+          if (row.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(row.email)) throw new Error('That email does not look right.');
+        }
+        if (body.phone !== undefined) {
+          row.phone = String(body.phone || '').replace(/\D/g, '');
+          if (row.phone.length === 10) row.phone = '91' + row.phone;
+          if (row.phone && (row.phone.length < 11 || row.phone.length > 15)) throw new Error('Give the WhatsApp number with country code, e.g. 919876543210.');
+        }
+        const { error } = await sb().from('coordinator_contacts').upsert(row, { onConflict: 'name' });
         if (error) throw new Error(error.message);
         return json({ ok: true });
       }
       case 'sendNow': {
         if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team can send alerts.' }, 403);
-        return json({ ok: true, sent: await sendDaily(String(body.name || '') || undefined) });
+        return json({ ok: true, ...(await sendDaily(String(body.name || '') || undefined, body.via === 'email' || body.via === 'whatsapp' ? body.via : 'all')) });
       }
       default:
         return json({ ok: false, error: 'Unknown action' }, 400);
