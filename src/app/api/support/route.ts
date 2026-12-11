@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { geminiModels } from '@/lib/gemini';
+import { SUPPORT_TOOLS, runSupportTool } from '@/lib/support-data';
 import { APP_COOKIE, verifySession } from '@/lib/core';
 
 /** PPT Support chat (/api/support): answers questions with Gemini. Any signed-in user (viewers too) may ask. */
@@ -12,7 +13,8 @@ const json = (data: any, status = 200) => NextResponse.json(data, { status });
 const SYSTEM = `You are "PPT Support", the help assistant of the Aditya Infonet PPT Creation Multi-Zone Platform used by field engineers who automate fuel retail outlets (petrol pumps) in India.
 The platform has: PPT zones and PPT Projects with site folders and photo subfolders; PPT (PowerPoint) generation from site photos; material requirement sheet upload to remove unneeded subfolders; IP Scheme per site (main network + separate CCTV network: enter start IP, gateway and subnet mask, load devices from Material Evaluation or a material callout / Device & CCTV Sr No sheet, Generate IPs, choose port location, Save, export Excel or PDF; the IP scheme also appears on the PPT pages); work status; Clearance Mails with AI photo sorting; Materials; Site Certificate; view-only logins.
 Also answer general technical questions about networking (IP addressing, subnets, gateways, switches, PoE, NVR/CCTV, routers), site automation equipment (FCC, ATG, OPT, EPS, MMS, AMS, VSAT), Excel and PowerPoint.
-Answer briefly and clearly, in the language the user writes in, using short steps or bullet points where helpful. If you do not know something specific to this platform or a site, say so and suggest contacting the program manager. Never ask for or reveal passwords or API keys.`;
+Answer briefly and clearly, in the language the user writes in, using short steps or bullet points where helpful. If you do not know something specific to this platform or a site, say so and suggest contacting the program manager. Never ask for or reveal passwords or API keys.
+You can read live platform data with your tools (platform_summary, find_sites, site_details). Use them whenever a question is about sites, RO codes, projects, zones, photos, work status, PPTs, IP schemes, materials or clearance, instead of guessing. Times are in IST. Never invent site data; if a tool finds nothing, say so.`;
 
 export async function POST(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
@@ -26,19 +28,37 @@ export async function POST(req: NextRequest) {
     .filter((m: any) => m.parts[0].text.trim());
   if (!hist.length || hist[hist.length - 1].role !== 'user') return json({ ok: false, error: 'Please type a question.' }, 400);
   let last = '';
+  const deadline = Date.now() + 52000;
+  const sys = { parts: [{ text: SYSTEM + `\nThe user is ${s.name}.` }] };
+  const tools = [{ functionDeclarations: SUPPORT_TOOLS }];
   for (const gm of (await geminiModels(gkey))) {
+    const contents: any[] = [...hist];
     try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': gkey },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM + `\nThe user is ${s.name}.` }] }, contents: hist, generationConfig: { temperature: 0.3, maxOutputTokens: 1500 } }),
-        signal: AbortSignal.timeout(25000),
-      });
-      const t = await r.text();
-      if (!r.ok) { last += ' | ' + gm + ': ' + r.status + ' ' + t.slice(0, 200); continue; }
-      const txt = (JSON.parse(t)?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('').trim();
-      if (!txt) { last += ' | ' + gm + ': empty'; continue; }
-      return json({ ok: true, answer: txt });
+      for (let step = 0; step < 5; step++) {
+        const left = deadline - Date.now();
+        if (left < 3000) throw new Error('out of time');
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': gkey },
+          body: JSON.stringify({ systemInstruction: sys, contents, tools, generationConfig: { temperature: 0.3, maxOutputTokens: 2000 } }),
+          signal: AbortSignal.timeout(Math.min(25000, left)),
+        });
+        const t = await r.text();
+        if (!r.ok) throw new Error(r.status + ' ' + t.slice(0, 200));
+        const content = JSON.parse(t)?.candidates?.[0]?.content;
+        const parts: any[] = content?.parts || [];
+        const calls = parts.filter((p) => p.functionCall);
+        if (calls.length) {
+          contents.push({ role: 'model', parts });
+          const results = await Promise.all(calls.map((p) => runSupportTool(p.functionCall.name, p.functionCall.args || {})));
+          contents.push({ role: 'user', parts: calls.map((p, i) => ({ functionResponse: { name: p.functionCall.name, response: { result: results[i] } } })) });
+          continue;
+        }
+        const txt = parts.map((p: any) => (p.thought ? '' : p.text || '')).join('').trim();
+        if (!txt) throw new Error('empty');
+        return json({ ok: true, answer: txt });
+      }
+      throw new Error('too many tool steps');
     } catch (e: any) { last += ' | ' + gm + ': ' + (e?.message || e); }
   }
   console.error('[support] failed', last);
