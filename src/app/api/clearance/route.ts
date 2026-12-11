@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { geminiModels } from '@/lib/gemini';
 import { APP_COOKIE, nowMs, sb, verifySession } from '@/lib/core';
 
 /** Clearance Mails (/clearance): site folders (clr_sites) → clearance subfolders → photos (bucket "clearance") → .eml draft. */
@@ -135,7 +136,7 @@ If the photo fits none of them, use -1. Also read any retail outlet code printed
 Reply ONLY with JSON: {"slot": <index or -1>, "conf": <0..1 how sure>, "why": "<max 8 words: what the photo shows>", "ro": "<code or empty>"}`;
         const [, mime, b64] = img.match(/^data:(image\/\w+);base64,(.*)$/) || [];
         let last = '';
-        for (const gm of (process.env.GEMINI_MODELS || 'gemini-2.5-flash,gemini-2.0-flash,gemini-2.5-flash-lite').split(',')) {
+        for (const gm of (await geminiModels(gkey))) {
           try {
             const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
               method: 'POST',

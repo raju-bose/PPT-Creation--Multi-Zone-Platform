@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { geminiModels } from '@/lib/gemini';
 import { APP_COOKIE, verifySession } from '@/lib/core';
 
 /** PPT Support chat (/api/support): answers questions with Gemini. Any signed-in user (viewers too) may ask. */
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
     .filter((m: any) => m.parts[0].text.trim());
   if (!hist.length || hist[hist.length - 1].role !== 'user') return json({ ok: false, error: 'Please type a question.' }, 400);
   let last = '';
-  for (const gm of (process.env.GEMINI_MODELS || 'gemini-2.5-flash,gemini-2.0-flash,gemini-2.5-flash-lite').split(',')) {
+  for (const gm of (await geminiModels(gkey))) {
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
         method: 'POST',

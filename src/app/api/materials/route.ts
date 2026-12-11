@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { geminiModels } from '@/lib/gemini';
 import { APP_COOKIE, nowMs, sb, verifySession } from '@/lib/core';
 
 /** Material Reconciliation (/materials): site folders in table mat_sites, shared by everyone signed in. */
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
         const gkey = process.env.GEMINI_API_KEY;
         if (gkey) {
           const [, mime, b64] = img.match(/^data:(image\/\w+);base64,(.*)$/) || [];
-          for (const gm of (process.env.GEMINI_MODELS || 'gemini-2.5-flash,gemini-2.0-flash,gemini-2.5-flash-lite').split(',')) {
+          for (const gm of (await geminiModels(gkey))) {
             try {
               const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
                 method: 'POST',
