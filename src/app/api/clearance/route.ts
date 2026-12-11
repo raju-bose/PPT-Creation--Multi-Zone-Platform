@@ -31,6 +31,17 @@ export async function POST(req: NextRequest) {
         if (error) throw new Error(error.message);
         return json({ ok: true, user: s.name, sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
       }
+      case 'workLive': {
+        // green / yellow / red work status set on the platform's site folders (PPT zones and PPT Projects)
+        const out: any[] = [];
+        for (const t of ['sites', 'prj_sites']) {
+          const { data, error } = await db.from(t).select('id,code,name,work_status,work_by,work_at').in('work_status', ['yellow', 'red']);
+          if (error) throw new Error(error.message);
+          for (const r of data || []) out.push({ code: r.code, name: r.name, status: r.work_status, by: r.work_by || '', at: Number(r.work_at) || 0 });
+        }
+        out.sort((a, b) => b.at - a.at);
+        return json({ ok: true, sites: out });
+      }
       case 'save': {
         const site = body.site || {};
         const ro = roOf(site.ro);

@@ -15,6 +15,7 @@ input,textarea{width:100%;box-sizing:border-box;padding:6px;border:1px solid #c8
 .crumb{margin-bottom:10px}.crumb a{color:#ef6c00;cursor:pointer;font-weight:600}#st{margin-left:8px;color:#555}
 </style></head><body>
 <header><a href="/">← Home</a><h1>📨 Clearance with Email Automation</h1><span id="who"></span><span id="st"></span></header>
+<div id="wklive" style="margin:10px auto 0;max-width:900px;padding:8px 12px;border-radius:10px;background:#fff8e1;border:1px solid #f9a825;font-size:13px;display:none"></div>
 <main><div class="card" id="view"></div></main>
 <script>
 const COMMON_CC=['Samad.Sultan@jiobp.com','yugandhar.adityainfonet@gmail.com','pooja.adityainfonet@gmail.com','promiskoli.adityainfonet@gmail.com','rajubose.adityainfonet@gmail.com','Chandan.Deka@jiobp.com','Pranjit1.Medhi@jiobp.com','Dibyajyoti.Borah@jiobp.com','Amit.Kum.Das@jiobp.com','Pallab4.Das@jiobp.com'];
@@ -39,7 +40,12 @@ async function api(action,p={},raw){const r=await fetch('/api/clearance',{method
  if(r.status===401){V.innerHTML='<p>Please <a href="/">sign in on the home page</a> first, then come back.</p>';throw new Error(j.error)}if(!j.ok){st('⚠ '+j.error);alert(j.error);throw new Error(j.error)}return j}
 const types=s=>TYPES.concat(s.custom||[]);
 let tm;function save(){const s=SITES[CUR];clearTimeout(tm);st('Saving…');tm=setTimeout(()=>api('save',{site:s}).then(()=>st('✔ Saved')).catch(()=>{}),600)}
-async function load(){const j=await api('list');USER=j.user;document.getElementById('who').textContent='👷 '+USER;SITES={};j.sites.forEach(x=>SITES[x.ro]=x);home()}
+function wkAgo(t){if(!t)return'';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}
+function wkE(x){return String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function wkLive(){const d=document.getElementById('wklive');try{const j=await (await fetch('/api/clearance',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({action:'workLive'})})).json();if(!j.ok)return;const on=j.sites.filter(s=>s.status==='yellow'),red=j.sites.filter(s=>s.status==='red');
+ d.innerHTML='<b>🔴 LIVE</b> · '+(on.length?'Work going on: '+on.map(s=>'🟡 <b>'+wkE(s.code+' '+s.name)+'</b> <span style="color:#666">('+wkE(s.by)+', '+wkAgo(s.at)+')</span>').join(' · '):'No site marked “work going on” right now.')+(red.length?'<br>Stopped / issue: '+red.map(s=>'🔴 '+wkE(s.code)).join(' '):'');d.style.display='block'}catch(e){}}
+setInterval(()=>{if(!document.hidden)wkLive()},20000);
+async function load(){wkLive();const j=await api('list');USER=j.user;document.getElementById('who').textContent='👷 '+USER;SITES={};j.sites.forEach(x=>SITES[x.ro]=x);home()}
 function home(){CUR=SUB=null;nav();const k=Object.keys(SITES).sort();
  V.innerHTML=`<p>One <b>folder per site</b> (RO code). Inside each site there is a <b>subfolder per clearance</b> (ATG, Automation, CCTV, Jio Air-Fiber, OEM validations…). Upload photos into the subfolder, then click <b>Create mail draft</b> – the mail opens in Outlook with the right To/Cc, subject, body and the photos attached.</p>
  <div class="grid" style="max-width:640px"><div><label>RO code</label><input id="nro" placeholder="ASF034"></div><div><label>Site name</label><input id="nname" placeholder="Gossaigaon"></div><div style="align-self:end"><button class="btn" onclick="newSite()">➕ Create site folder</button></div></div>
