@@ -198,4 +198,4 @@ async function readSerial(n,img,ocrSrc,pre){const url=img.toDataURL?img.toDataUR
   $('ocr-s').innerHTML=!cands.length?'No serial number found – zoom in closer, or type it below.':cut?'<b style="color:#c62828">⚠ The number touches the edge of the green box and may be cut – zoom out a little and 📷 Retake, or correct it below.</b>':'✔ Done – the most likely number is selected; check and confirm'}
  catch(e){$('ocr-s').textContent=(cands.length?'✔ Barcode read. ':'')+'Text reader unavailable – type the serial below.'}}
 load();
-</script></body></html>
+</script><script src="/assets/support.js" defer></script></body></html>

@@ -339,4 +339,4 @@ async function buildEml(m){const j=await api('photos',{ro:CUR,type:MK()});const 
 let NAVK='',NAVLAST='';function nav(sub){const k=sub?NAVK:(CUR?'r|'+CUR:'h');if(k===NAVLAST)return;try{if(!NAVLAST)history.replaceState({k},'');else history.pushState({k},'')}catch(e){}NAVLAST=k}
 addEventListener('popstate',e=>{const k=(e.state&&e.state.k)||'h',[t,ro,sub]=k.split('|');NAVLAST=k;if(t==='s'&&SITES[ro]){CUR=ro;openSub(sub)}else if(t==='r'&&SITES[ro])openSite(ro);else home()});
 load().catch(()=>{});
-</script></body></html>
+</script><script src="/assets/support.js" defer></script></body></html>
