@@ -16,6 +16,7 @@ select{padding:4px;border:1px solid #c5ccd4;border-radius:4px}
 <div class="card bar"><label>Coordinator <select id="fc"><option value="">All</option></select></label>
 <label><input type="checkbox" id="fall"> Show complete sites too</label><span class="sp"></span><span id="msg" class="mut"></span></div>
 <div id="out"></div>
+<div class="card" id="ccbox" hidden></div>
 </main>
 <script>
 let D=null;
@@ -25,21 +26,22 @@ async function api(action,p={}){const r=await fetch('/api/pending',{method:'POST
  if(!j.ok){document.getElementById('msg').textContent='⚠ '+j.error;throw new Error(j.error)}return j}
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function text(name,sites){return 'Hi '+name+', pending uploads to complete the PPT:\n'+sites.map(s=>'• '+s.code+' '+s.name+': '+s.missing.join(', ')).join('\n')}
+function groups0(){const g={};for(const s of D.sites)for(const c of s.coordinators)(g[c]=g[c]||[]).push(s);return g}
 function render(){
  const fc=document.getElementById('fc').value,all=document.getElementById('fall').checked;
- const groups={};for(const s of D.sites){const c=s.coordinator||'Not assigned';(groups[c]=groups[c]||[]).push(s)}
- const order=[...D.coordinators,'Not assigned'].filter(c=>groups[c]&&(!fc||c===fc));
+ const groups={};for(const s of D.sites)for(const c of s.coordinators)(groups[c]=groups[c]||[]).push(s);
+ const order=D.coordinators.filter(c=>groups[c]&&(!fc||c===fc));
  document.getElementById('out').innerHTML=order.map(c=>{
   const list=groups[c].filter(s=>all||s.missing.length);const pend=groups[c].filter(s=>s.missing.length);
-  return '<div class="card"><div class="bar"><h3 style="margin:0">'+esc(c)+'</h3><span class="mut">'+pend.length+' of '+groups[c].length+' sites pending</span><span class="sp"></span>'+
+  return '<div class="card"><div class="bar"><h3 style="margin:0">'+esc(c)+'</h3><span class="mut">'+esc(D.coverage[c].map(z=>z==='all'?'All sites':z[0].toUpperCase()+z.slice(1)+' Zone').join(' + '))+'</span><span class="mut">'+pend.length+' of '+groups[c].length+' sites pending</span><span class="sp"></span>'+
   (D.canAssign&&c!=='Not assigned'?'<input type="email" placeholder="email for daily alert" data-email="'+esc(c)+'" value="'+esc(D.emails[c]||'')+'"> ':'')+(pend.length&&c!=='Not assigned'?'<button class="btn" data-copy="'+esc(c)+'">Copy alert text</button>'+(D.canAssign&&D.emails[c]?' <button class="btn" data-send="'+esc(c)+'">Email now</button>':''):'')+'</div>'+
   (list.length?list.map(s=>'<div class="site"><b>'+esc(s.code)+'</b>'+esc(s.name)+' <span class="mut">· '+esc(s.kind)+' · '+esc(s.state)+'</span>'+
-   (D.canAssign?' <select data-key="'+esc(s.key)+'"><option value="">Not assigned</option>'+D.coordinators.map(x=>'<option'+(x===s.coordinator?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select>':'')+
    '<div>'+(s.missing.length?'<span class="miss">Missing '+s.missing.length+' of '+s.folders+':</span> '+s.missing.map(m=>'<span class="chip">'+esc(m)+'</span>').join(''):'<span class="ok">All folders have photos ✓</span>')+'</div></div>').join(''):'<p class="mut">Nothing pending 🎉</p>')+'</div>'}).join('')||'<div class="card mut">No sites.</div>';
 }
-document.addEventListener('change',async e=>{const em=e.target.dataset&&e.target.dataset.email;if(em){await api('setEmail',{name:em,email:e.target.value});D.emails[em]=e.target.value.trim();render();return}const k=e.target.dataset&&e.target.dataset.key;if(k){await api('assign',{key:k,coordinator:e.target.value});D.sites.find(s=>s.key===k).coordinator=e.target.value;render()}else render()});
+document.addEventListener('change',async e=>{const em=e.target.dataset&&e.target.dataset.email;if(em){await api('setEmail',{name:em,email:e.target.value});D.emails[em]=e.target.value.trim();render();return}render()});
 document.addEventListener('click',async e=>{const sd=e.target.dataset&&e.target.dataset.send;if(sd){const j=await api('sendNow',{name:sd});document.getElementById('msg').textContent=j.sent.length?'Email sent to '+sd:'Nothing sent';return}const c=e.target.dataset&&e.target.dataset.copy;if(!c)return;
- await navigator.clipboard.writeText(text(c,D.sites.filter(s=>s.coordinator===c&&s.missing.length)));document.getElementById('msg').textContent='Copied alert for '+c}); 
+ await navigator.clipboard.writeText(text(c,(groups0()[c]||[]).filter(s=>s.missing.length)));document.getElementById('msg').textContent='Copied alert for '+c}); 
 (async()=>{D=await api('list');document.getElementById('who').textContent=D.user;
+ if(D.canAssign){const b=document.getElementById('ccbox');b.hidden=false;b.innerHTML='<b>CC on every email</b> '+D.cc.map(n=>esc(n)+' <input type="email" placeholder="email" data-email="'+esc(n)+'" value="'+esc(D.emails[n]||'')+'">').join(' ')}
  document.getElementById('fc').innerHTML+=D.coordinators.map(c=>'<option>'+esc(c)+'</option>').join('');render()})();
 </script></body></html>
