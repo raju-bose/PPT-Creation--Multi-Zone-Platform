@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
   }
   const db = sb();
   // view-only logins may look but not change, upload, send or generate anything
-  if (s.role === 'viewer' && !['list', 'workLive', 'photos', 'links', 'clientlog'].includes(String(body.action || ''))) {
+  if (s.role === 'viewer' && !['list', 'workLive', 'photos', 'links', 'clientlog', 'pptPhotos'].includes(String(body.action || ''))) {
     return json({ ok: false, error: 'This login is view only. You can look at the clearances but not change, upload or send anything.' }, 403);
   }
   try {
@@ -85,6 +85,23 @@ export async function POST(req: NextRequest) {
         const { data: signed, error: e2 } = await db.storage.from(BUCKET).createSignedUrls(names, 3600);
         if (e2) throw new Error(e2.message);
         return json({ ok: true, photos: (signed || []).map((x: any, i: number) => ({ path: names[i], name: names[i].split('/').pop(), url: x.signedUrl })) });
+      }
+      case 'pptPhotos': {
+        // Photos already uploaded for this RO in the PPT app (NRO "photos" bucket + PPT Projects), for AI sort into clearance folders.
+        const ro = roOf(body.ro);
+        if (!ro) throw new Error('No RO code.');
+        const out: any[] = [];
+        for (const [st, pt, bk] of [['sites', 'photos', 'photos'], ['prj_sites', 'prj_photos', 'project-photos']]) {
+          const { data: sites } = await db.from(st).select('id,code').ilike('code', ro);
+          const ids = (sites || []).map((r: any) => r.id);
+          if (!ids.length) continue;
+          const { data: ph } = await db.from(pt).select('file_id,file_name,mime,folder_id').in('site_id', ids).limit(300);
+          const imgs = (ph || []).filter((p: any) => p.file_id && /^image\//.test(String(p.mime || 'image/')));
+          if (!imgs.length) continue;
+          const { data: signed } = await db.storage.from(bk).createSignedUrls(imgs.map((p: any) => p.file_id), 3600);
+          imgs.forEach((p: any, i: number) => signed?.[i]?.signedUrl && out.push({ name: p.file_name || p.file_id.split('/').pop(), folder: p.folder_id, mime: p.mime || 'image/jpeg', url: signed[i].signedUrl }));
+        }
+        return json({ ok: true, photos: out });
       }
       case 'upload': {
         const ro = roOf(body.ro), k = keyOf(body.type);
