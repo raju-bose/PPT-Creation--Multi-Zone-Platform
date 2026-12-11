@@ -12,12 +12,14 @@
   "dependencies": {
     "@supabase/supabase-js": "2.47.10",
     "next": "15.1.12",
+    "nodemailer": "^6.10.1",
     "react": "19.0.9",
     "react-dom": "19.0.9",
     "xlsx": "0.18.5"
   },
   "devDependencies": {
     "@types/node": "22.10.5",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "19.0.4",
     "@types/react-dom": "19.0.2",
     "typescript": "5.7.3"
