@@ -108,16 +108,18 @@ async function tpl(p){
   await zipLib(LIB.zip,"JSZip");
   const r=await fetch(p.url,{credentials:"same-origin"}); if(!r.ok) throw new Error("The "+p.name+" template could not be loaded.");
   const buf=await r.arrayBuffer(); const zip=await window.JSZip.loadAsync(buf);
-  const paths=await slidePaths(zip), pages=[], used={}, tables=[];
+  const paths=await slidePaths(zip), pages=[], used={}, tables=[], info=[];
   for(let i=0;i<paths.length;i++){
     const doc=parse(await zip.file(paths[i]).async("string"));
     tblsOf(doc).forEach((t,k)=>tables.push({slide:i+1,k,sheet:sheetName(i+1,k,heading(doc)),rows:t.rows.map(r=>r.map(cellText))}));
+    { const all=[...doc.getElementsByTagNameNS(NS_A,"p")].map(paraText).join(" "); const cams=(all.match(/CCTV\s*-?\s*(\d+)/gi)||[]).map(m=>+m.replace(/\D+/g,"")).filter(x=>x>0&&x<100);
+      info.push({n:i+1,head:i===0?"Cover":(heading(doc)||"Slide "+(i+1)),cctv:/cctv|camera/i.test(all)&&cams.length>0,first:cams.length?Math.min(...cams):0}); }
     const n=slots(doc).length; if(!n) continue;
     const h=i===0? "Cover Photo" : (heading(doc)||(pages.length? pages[pages.length-1].folder.replace(/^\d+\s+/,"").replace(/ \(cont\.\)$/,"")+" (cont.)" : "Page "+(i+1)));
     let nm=String(i+1).padStart(2,"0")+" "+h; if(used[nm]) nm+=" ("+(++used[nm])+")"; else used[nm]=1;
     pages.push({slide:i+1,path:paths[i],slots:n,folder:nm});
   }
-  return T[p.key]={buf,paths,pages,tables};
+  return T[p.key]={buf,paths,pages,tables,info};
 }
 async function folders(key){ const p=projOf(key)||(await load(),projOf(key)); if(!p) throw new Error("Unknown project "+key); const t=await tpl(p); return (t.tables.length? [ANNEX_F] : []).concat(t.pages.map(x=>x.folder)); }
 
@@ -367,6 +369,29 @@ async function photoJpeg(buf,isPdf,cx,cy,maxBytes){
 }
 const isPdfFile=p=>/\.pdf$/i.test(p.fileName||"");
 const isImg=p=>/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(p.fileName||"")||!/\.[a-z0-9]{2,5}$/i.test(p.fileName||"");
+async function slideList(siteId){ const site=siteOf(siteId); await load(); const p=site&&projOf(keyOf(site)); if(!p) throw new Error("Project template not found."); return (await tpl(p)).info; }
+/* removed slides (site.np) are taken out of the finished deck: slide list, relationship, slide part, its notes */
+async function dropSlides(zip,paths,nums){
+  if(!nums.size) return 0;
+  const pp="ppt/presentation.xml", rp="ppt/_rels/presentation.xml.rels";
+  const pres=parse(await zip.file(pp).async("string")), rels=parse(await zip.file(rp).async("string")), ct=parse(await zip.file("[Content_Types].xml").async("string"));
+  const ids=[...pres.getElementsByTagNameNS(NS_P,"sldId")]; if(nums.size>=ids.length) return 0;
+  let k=0;
+  for(const el of ids){
+    const rid=el.getAttributeNS(NS_R,"id"); const rel=[...rels.getElementsByTagNameNS(NS_PKG,"Relationship")].find(r=>r.getAttribute("Id")===rid);
+    const path=rel? resolve(pp,rel.getAttribute("Target")) : ""; const no=paths.indexOf(path)+1;
+    if(!no || !nums.has(no)) continue;
+    el.parentNode.removeChild(el); rel.parentNode.removeChild(rel);
+    const sr=relsPath(path), gone=[path];
+    if(zip.file(sr)){ const d=parse(await zip.file(sr).async("string"));
+      [...d.getElementsByTagNameNS(NS_PKG,"Relationship")].filter(r=>/notesSlide$/.test(r.getAttribute("Type"))).forEach(r=>{ const np=resolve(path,r.getAttribute("Target")); gone.push(np); zip.remove(relsPath(np)); });
+      zip.remove(sr); }
+    gone.forEach(g=>{ zip.remove(g); [...ct.getElementsByTagName("Override")].filter(o=>o.getAttribute("PartName")==="/"+g).forEach(o=>o.parentNode.removeChild(o)); });
+    k++;
+  }
+  zip.file(pp,ser(pres)); zip.file(rp,ser(rels)); zip.file("[Content_Types].xml",ser(ct));
+  return k;
+}
 async function exportPPT(siteId){
   const site=siteOf(siteId); if(!site) return;
   if(!S.canPPT){ toast("Only the PPT team can generate the PPT."); return; }
@@ -422,6 +447,7 @@ async function exportPPT(siteId){
     if(changed) zip.file(path,ser(doc));
   }
   // texts on layouts are left as they are; rules also apply to notes-free slides only
+  await dropSlides(zip,tp.paths,new Set((site.np||[]).map(Number)));
   toast("Building PPT… "+total+" / "+total+" photos");
   blob=await zip.generateAsync({type:"blob",compression:"DEFLATE",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
   if(blob.size<=PPT_MAX) break;
@@ -432,5 +458,5 @@ async function exportPPT(siteId){
   try{ await call("pptGenerated",{id:site.id}); }catch(e){}
   toast("PPT ready · "+(blob.size/1048576).toFixed(1)+" MB · "+n+" photos placed"+(annex? " · "+cells+" table cells"+(devices?" and "+devices+" OPT / EPS rows":"")+" from "+annex.file : "")+(miss? " · "+miss+" could not be read":"")+" · "+Math.max(1,Math.round((Date.now()-t0)/1000))+" s");
 }
-return {annexTemplate,on:ON,keep,bar,is,tag,field,bind,layoutValue,dialog,exportPPT,addModal,load,folders,nameOf,keyOf};
+return {slideList,annexTemplate,on:ON,keep,bar,is,tag,field,bind,layoutValue,dialog,exportPPT,addModal,load,folders,nameOf,keyOf};
 })();
