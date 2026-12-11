@@ -34,7 +34,9 @@ const VISIT_GAP_MS = 1000 * 60 * 30; // one "opened the website" entry per user 
 const MAX_FAILED_LOGINS = 8; // per login ID in 15 minutes
 
 /** Roles: "ppt" = PPT team (own password, can create folders and generate the PPT); "uploader" = shared Admin login (photo upload only). */
-type Role = 'ppt' | 'uploader';
+type Role = 'ppt' | 'uploader' | 'viewer';
+/** View-only logins (own password): may look at everything, change nothing. */
+const VIEWER_ACTIONS = new Set(['list', 'getPhoto', 'photoUrls', 'changePassword']);
 
 function json(data: any, status = 200, cookie?: string) {
   const res = NextResponse.json(data, { status });
@@ -148,7 +150,7 @@ async function logAccess(req: NextRequest, login: string, role: string, action: 
 
 async function touchUser(login: string, role: Role) {
   try {
-    if (role === 'ppt') {
+    if (role === 'ppt' || role === 'viewer') {
       await sb().from('app_users').update({ last_seen: nowMs() }).eq('login_id', login);
     } else {
       await sb()
@@ -167,7 +169,7 @@ async function touchUser(login: string, role: Role) {
 async function findPptUser(id: string): Promise<any | null> {
   const key = loginKey(id);
   if (!key) return null;
-  const { data, error } = await sb().from('app_users').select('*').eq('role', 'ppt');
+  const { data, error } = await sb().from('app_users').select('*').in('role', ['ppt', 'viewer']);
   if (error) throw new Error('The user list could not be read. Please try again.');
   for (const u of data || []) {
     if (loginKey(u.login_id) === key) return u;
@@ -181,7 +183,7 @@ function makeSession(name: string, role: Role, owner: boolean) {
 }
 
 function userOut(sess: any) {
-  return { id: sess.name, name: sess.name, role: sess.role === 'ppt' ? 'admin' : 'user', owner: !!sess.owner };
+  return { id: sess.name, name: sess.name, role: sess.role === 'ppt' ? 'admin' : sess.role === 'viewer' ? 'viewer' : 'user', viewOnly: sess.role === 'viewer', owner: !!sess.owner };
 }
 
 export async function GET(req: NextRequest) {
@@ -294,9 +296,10 @@ async function login(req: NextRequest, payload: any) {
         401,
       );
     }
-    const sess = makeSession(member.login_id, 'ppt', !!member.is_owner);
-    await touchUser(member.login_id, 'ppt');
-    await logAccess(req, member.login_id, 'ppt', 'login', 'Signed in');
+    const role: Role = member.role === 'viewer' ? 'viewer' : 'ppt';
+    const sess = makeSession(member.login_id, role, role === 'ppt' && !!member.is_owner);
+    await touchUser(member.login_id, role);
+    await logAccess(req, member.login_id, role, 'login', role === 'viewer' ? 'Signed in (view only)' : 'Signed in');
     return json({ ok: true, user: userOut(sess) }, 200, signSession(sess));
   }
 
@@ -386,6 +389,9 @@ async function postHandler(req: NextRequest, body: any) {
   }
 
   const isPpt = session.role === 'ppt';
+  if (session.role === 'viewer' && !VIEWER_ACTIONS.has(action)) {
+    return json({ ok: false, error: 'This login is view only. You can look at the sites but not change, upload or generate anything.' }, 403);
+  }
   const pptOnly = (what: string) =>
     json({ ok: false, error: 'Only the PPT team can ' + what + '. Sign in with your PPT team login.' }, 403);
 
@@ -445,7 +451,7 @@ async function postHandler(req: NextRequest, body: any) {
           return json({ ok: false, error: 'Only Raju Bose can create a login.' }, 403);
         }
         const out = await createUser(payload);
-        await logAccess(req, session.name, session.role, 'user', 'Created the PPT team login ' + out.login);
+        await logAccess(req, session.name, session.role, 'user', 'Created the ' + (out.viewer ? 'view-only' : 'PPT team') + ' login ' + out.login);
         return json({ ok: true, login: out.login, password: out.password }, 200, freshCookie);
       }
       case 'setUserActive': {
@@ -457,7 +463,7 @@ async function postHandler(req: NextRequest, body: any) {
         return json({ ok: true }, 200, freshCookie);
       }
       case 'changePassword': {
-        if (!isPpt) return pptOnly('change a password');
+        if (!isPpt && session.role !== 'viewer') return pptOnly('change a password');
         await changePassword(payload, session);
         await logAccess(req, session.name, session.role, 'password', 'Changed own password');
         return json({ ok: true }, 200, freshCookie);
@@ -487,7 +493,7 @@ async function list(payload: any, session: any) {
   const photos = (photoRes.data || []).map(mapPhoto);
   const ver = version(sites, photos);
   const since = payload && payload.since ? String(payload.since) : '';
-  const who = { role: session.role === 'ppt' ? 'admin' : 'user', owner: !!session.owner, me: session.name };
+  const who = { role: session.role === 'ppt' ? 'admin' : session.role === 'viewer' ? 'viewer' : 'user', viewOnly: session.role === 'viewer', owner: !!session.owner, me: session.name };
   if (since && since === ver) {
     return { ok: true, ver, same: true, sites: [], photos: [], ...who };
   }
@@ -676,16 +682,17 @@ async function createUser(payload: any) {
   const name = String(payload.name || '').trim().replace(/\s+/g, ' ').slice(0, 60);
   if (name.length < 3) throw new Error('Enter the full name for the login (at least 3 letters).');
   if (loginKey(name) === 'admin') throw new Error('“Admin” is the shared photo-upload login. Choose the person’s own name.');
-  if (await findPptUser(name)) throw new Error('A PPT team login with that name already exists.');
+  if (await findPptUser(name)) throw new Error('A login with that name already exists.');
+  const viewer = !!payload.viewer;
   const password = newPassword();
   const { error } = await sb()
     .from('app_users')
     .upsert(
-      { login_id: name, display_name: name, role: 'ppt', pass_hash: hashPassword(password), is_owner: false, active: true, last_seen: 0 },
+      { login_id: name, display_name: name, role: viewer ? 'viewer' : 'ppt', pass_hash: hashPassword(password), is_owner: false, active: true, last_seen: 0 },
       { onConflict: 'login_id' },
     );
   if (error) throw new Error(error.message);
-  return { login: name, password };
+  return { login: name, password, viewer };
 }
 
 async function setUserActive(payload: any, session: any) {
@@ -756,14 +763,14 @@ async function history(limit = 500) {
     ok: true,
     users: (users.data || []).map((u: any) => ({
       login: u.login_id,
-      role: u.role === 'ppt' ? 'PPT team' : 'Engineer',
+      role: u.role === 'ppt' ? 'PPT team' : u.role === 'viewer' ? 'View only' : 'Engineer',
       owner: !!u.is_owner,
       active: u.active !== false,
       lastSeen: Number(u.last_seen) || 0,
     })),
     log: rows.map((r: any) => ({
       login: r.login_id,
-      role: r.role === 'ppt' ? 'PPT team' : 'Engineer',
+      role: r.role === 'ppt' ? 'PPT team' : r.role === 'viewer' ? 'View only' : 'Engineer',
       action: r.action,
       detail: r.detail || '',
       ip: r.ip || '',

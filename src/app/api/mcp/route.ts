@@ -26,7 +26,8 @@ function authorized(req: NextRequest): boolean {
   const header = raw.replace(/^Bearer\s+/i, '').trim();
   const token = mcpToken();
   if (token && header && header === token) return true;
-  return !!verifySession(req.cookies.get(APP_COOKIE)?.value);
+  const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
+  return !!s && s.role !== 'viewer'; // view-only logins do not get the tool API
 }
 
 function folderNames(site: any): string[] {

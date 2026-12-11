@@ -24,12 +24,16 @@ export async function POST(req: NextRequest) {
     return json({ ok: false, error: 'Bad request' }, 400);
   }
   const db = sb();
+  // view-only logins may look but not change, upload, send or generate anything
+  if (s.role === 'viewer' && !['list', 'workLive', 'photos', 'links', 'clientlog'].includes(String(body.action || ''))) {
+    return json({ ok: false, error: 'This login is view only. You can look at the clearances but not change, upload or send anything.' }, 403);
+  }
   try {
     switch (String(body.action || '')) {
       case 'list': {
         const { data, error } = await db.from('clr_sites').select('*').order('ro');
         if (error) throw new Error(error.message);
-        return json({ ok: true, user: s.name, sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
+        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
       }
       case 'workLive': {
         // work status set on the platform's site folders (PPT zones and PPT Projects).

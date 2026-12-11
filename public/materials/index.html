@@ -29,7 +29,7 @@ async function api(action,p={}){const r=await fetch('/api/materials',{method:'PO
 function setStatus(t){document.querySelectorAll('.st').forEach(e=>e.textContent=t)}
 function showLogin(){document.getElementById('home').innerHTML='<p>Please <a href="/">sign in on the home page</a> first, then come back to Material Reconciliation.</p>'}
 function save(ro){ro=ro||CUR;if(!ro||!SITES[ro])return;clearTimeout(timers[ro]);setStatus('Saving…');timers[ro]=setTimeout(()=>api('save',{site:SITES[ro]}).then(j=>{SITES[ro].updatedBy=j.updatedBy;SITES[ro].updatedAt=j.updatedAt;setStatus('✔ Saved to database')}).catch(()=>{}),600)}
-async function load(){try{const j=await api('list');USER=j.user;SITES={};j.sites.forEach(x=>SITES[x.ro]=x);document.getElementById('who').textContent='👷 '+USER;renderFolders()}catch(e){}}
+async function load(){try{const j=await api('list');USER=j.user;SITES={};j.sites.forEach(x=>SITES[x.ro]=x);document.getElementById('who').textContent=(j.viewOnly?'👁 View only · ':'👷 ')+USER;renderFolders()}catch(e){}}
 const clean=v=>v==null?'':String(v).replace(/\u00a0/g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
