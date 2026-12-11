@@ -148,3 +148,9 @@ alter table mat_sites enable row level security;
 create table if not exists public.clr_sites (ro text primary key, data jsonb not null default '{}', updated_by text, updated_at bigint);
 alter table public.clr_sites enable row level security;
 insert into storage.buckets (id, name, public) values ('clearance','clearance',false) on conflict (id) do nothing;
+
+-- Pending uploads (/pending): which coordinator looks after each site folder. site_key = 'nro:<sites.id>' or 'prj:<prj_sites.id>'
+create table if not exists public.site_coordinators (site_key text primary key, coordinator text not null default '', updated_by text, updated_at bigint);
+alter table public.site_coordinators enable row level security;
+create table if not exists public.coordinator_contacts (name text primary key, email text not null default '', updated_by text, updated_at bigint);
+alter table public.coordinator_contacts enable row level security;
