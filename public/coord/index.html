@@ -35,7 +35,7 @@ pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,Consolas,monospace;margin:0}
 </head>
 <body>
 <header><h1>📊 Coordinator dashboard</h1><span id="who" class="muted" style="color:#cfd8dc"></span><a href="/platform.html">← Platform</a><a href="/projects">Projects</a><a href="/clearance">Clearance</a><a href="/reco">Material sheet</a></header>
-<nav id="tabs"><button data-t="dash" aria-pressed="true">🚦 Site progress</button><button data-t="eng">👷 Engineers</button><button data-t="find">🔎 Search &amp; Ask AI</button><button data-t="sum">📰 Daily summary</button></nav>
+<nav id="tabs"><button data-t="dash" aria-pressed="true">🚦 Site progress</button><button data-t="eng">👷 Engineers</button><button data-t="find">🔎 Search &amp; Ask AI</button><button data-t="sum">📰 Daily summary</button><button data-t="work">📋 Daily work</button><button data-t="clr">✉ Clearance tracker</button><button data-t="map">🗺 Map</button><button data-t="xl">⬇ Zone Excel</button></nav>
 <main id="v"><div class="card">Loading…</div></main>
 <script>
 const $=s=>document.querySelector(s),esc=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -78,7 +78,39 @@ function genAll(key){const r=D.rows.find(x=>x.key===key);if(!r)return;const c=en
  <button class="btn" style="background:#2e7d32" id="oa">⚡ Open all three</button><button class="btn g" id="cx">Close</button></div>`;document.body.appendChild(m);
  m.querySelector('#cx').onclick=()=>m.remove();m.onclick=e=>{if(e.target===m)m.remove()};
  m.querySelector('#oa').onclick=()=>{const w=[ppt,clr,mat].map(u=>window.open(u,'_blank'));if(w.some(x=>!x))alert('Your browser blocked some tabs. Allow pop-ups for this site, or tap the three buttons one by one.');m.remove()}}
-const VIEWS={dash,eng,find,sum};
+function loadJs(u){return new Promise((ok,no)=>{if(document.querySelector('script[src="'+u+'"]'))return ok();const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>no(new Error('Could not load '+u));document.head.appendChild(s)})}
+const istDay=(t=Date.now())=>new Date(t+5.5*36e5).toISOString().slice(0,10),hm=t=>t?new Date(t).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}):'–';
+/* 📋 daily work report: check-in / check-out + uploads per person */
+async function work(day){day=day||istDay();$('#v').innerHTML='<div class="card">Loading…</div>';let j;try{j=await api('work',{day})}catch(e){$('#v').innerHTML='<div class="card" style="color:var(--r)">'+esc(e.message)+'</div>';return}
+ const txt='Daily work report – '+j.day+'\n\n'+j.people.map(p=>`${p.name}: ${p.photos} photos, ${p.visits.length} visit(s)${p.minutes?' ('+Math.floor(p.minutes/60)+'h '+p.minutes%60+'m on site)':''} – ${p.sites.join(', ')}`).join('\n');
+ $('#v').innerHTML=`<div class="card"><div class="bar"><input type="date" id="wd" value="${j.day}" max="${istDay()}"><a class="btn" style="background:#25d366" target="_blank" href="https://wa.me/?text=${encodeURIComponent(txt)}">🟢 Share on WhatsApp</a><a class="btn g" href="mailto:?subject=${encodeURIComponent('Daily work report '+j.day)}&body=${encodeURIComponent(txt)}">✉ E-mail</a></div>
+ ${j.people.length?`<table><tr><th>Person</th><th>Photos</th><th>Time on site</th><th>Visits (check-in → check-out)</th></tr>${j.people.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${p.photos}</td><td>${p.minutes?Math.floor(p.minutes/60)+'h '+p.minutes%60+'m':'–'}</td><td>${p.visits.length?p.visits.map(v=>`${esc(v.site)}: ${hm(v.in)} → ${v.out?hm(v.out):'<i>not checked out</i>'}${v.inDist!=null&&v.inDist>500?' <span class="st red">'+v.inDist+' m away</span>':''}`).join('<br>'):'<span class="muted">No check-in · uploads at '+esc(p.sites.join(', '))+'</span>'}</td></tr>`).join('')}</table>`:'<p class="muted">Nobody checked in or uploaded on this day.</p>'}</div>`;
+ $('#wd').onchange=e=>work(e.target.value)}
+/* ✉ clearance mail tracker: due 7 days after the first photo */
+function clr(){const R=D.rows.filter(r=>r.clrPending.length).sort((a,b)=>a.clrDueAt-b.clrDueAt),od=R.filter(r=>r.clrOverdue);
+ const txt='Clearance mails pending – '+istDay()+'\n\n'+R.map(r=>`${r.clrOverdue?'🔴 OVERDUE':'🟡 due '+day(r.clrDueAt)} ${r.code} ${r.name}: ${r.clrPending.join(', ')}`).join('\n');
+ $('#v').innerHTML=`<div class="kpi"><div><span class="muted">Sites with pending mails</span><b>${R.length}</b></div><div><span class="muted">Overdue (over 7 days)</span><b style="color:var(--r)">${od.length}</b></div></div>
+ <div class="card"><div class="bar"><a class="btn" style="background:#25d366" target="_blank" href="https://wa.me/?text=${encodeURIComponent(txt)}">🟢 Send reminder on WhatsApp</a><a class="btn g" href="mailto:?subject=${encodeURIComponent('Clearance mails pending')}&body=${encodeURIComponent(txt)}">✉ E-mail reminder</a></div>
+ <p class="muted">Each site's clearance mails (Jio Air-Fiber, ATG, Automation, CCTV) are due 7 days after its first photo upload. Overdue sites are also listed in the daily 9:00 AM coordinator alert.</p>
+ <table><tr><th>Due</th><th>Site</th><th>Zone</th><th>Pending mails</th><th>Sent</th><th></th></tr>${R.map(r=>`<tr><td><span class="st ${r.clrOverdue?'red':'yellow'}">${r.clrOverdue?'Overdue':day(r.clrDueAt)}</span></td><td><b>${esc(r.code)}</b> ${esc(r.name)}</td><td>${esc(r.zone)}</td><td>${esc(r.clrPending.join(', '))}</td><td class="muted">${esc(r.clrSent.join(', ')||'–')}</td><td><a class="btn g" target="_blank" href="/clearance#ro=${encodeURIComponent(r.code)}">Open</a></td></tr>`).join('')}</table></div>`}
+/* 🗺 map of every site, coloured by status */
+async function map(){$('#v').innerHTML='<div class="card"><div class="bar muted">🟢 photos + PPT done · 🟡 in progress · 🔴 not started / stuck</div><div id="mp" style="height:70vh;border-radius:8px"></div><p class="muted" id="mn"></p></div>';
+ try{const css=document.createElement('link');css.rel='stylesheet';css.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);await loadJs('https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js')}catch(e){$('#mp').textContent=e.message;return}
+ const R=D.rows.filter(r=>r.lat!=null),m=L.map('mp');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(m);
+ const col=r=>r.done?'#2e7d32':(r.stuck||!r.filled)?'#c62828':'#f9a825';
+ R.forEach(r=>L.circleMarker([r.lat,r.lng],{radius:8,color:'#fff',weight:2,fillColor:col(r),fillOpacity:.95}).addTo(m).bindPopup(`<b>${esc(r.code)} ${esc(r.name)}</b><br>${esc(r.zone)} · ${esc(r.engineers||'')}<br>📷 ${r.filled}/${r.folders} · PPT ${r.pptAt?day(r.pptAt):'–'}<br>✉ pending: ${esc(r.clrPending.join(', ')||'none')}`));
+ if(R.length)m.fitBounds(R.map(r=>[r.lat,r.lng]),{padding:[30,30]});else m.setView([22.5,82],5);
+ $('#mn').textContent=R.length+' of '+D.rows.length+' sites have a latitude/longitude. '+(D.rows.length-R.length?'Add the Lat/Long on the cover page details of the others to show them.':'')}
+/* ⬇ zone-wise Excel for management */
+async function xl(){$('#v').innerHTML='<div class="card">Preparing the Excel…</div>';
+ try{await loadJs('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js')}catch(e){$('#v').innerHTML='<div class="card">'+esc(e.message)+'</div>';return}
+ const st={green:'Done',yellow:'In progress',red:'Not started'},wb=XLSX.utils.book_new(),zones=[...new Set(D.rows.map(r=>r.zone))].sort();
+ const sum=zones.map(z=>{const R=D.rows.filter(r=>r.zone===z);return{Zone:z,Sites:R.length,'Photos complete':R.filter(r=>r.stages.photos==='green').length,'PPT made':R.filter(r=>r.pptAt).length,'Clearance complete':R.filter(r=>r.stages.clearance==='green').length,'Clearance overdue':R.filter(r=>r.clrOverdue).length,'Material sheet':R.filter(r=>r.material==='sheet').length,Stuck:R.filter(r=>r.stuck).length,'Fully done':R.filter(r=>r.done).length}});
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sum),'Zone summary');
+ zones.forEach(z=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.rows.filter(r=>r.zone===z).map(r=>({Code:r.code,Site:r.name,Kind:r.kind,State:r.state,Engineers:r.engineers,'Photo folders':r.filled+'/'+r.folders,Photos:st[r.stages.photos],PPT:r.pptAt?day(r.pptAt):'–',Clearance:st[r.stages.clearance],'Pending mails':r.clrPending.join(', '),'Clearance due':r.clrPending.length?day(r.clrDueAt):'',Material:r.material||'–','Last upload':day(r.lastUpload),Stuck:r.stuck?'Yes':''}))),String(z||'Other').replace(/[\\/?*\[\]:]/g,'-').slice(0,31)));
+ XLSX.writeFile(wb,'Zone-wise site report '+istDay()+'.xlsx');
+ $('#v').innerHTML='<div class="card">✔ Downloaded <b>Zone-wise site report '+istDay()+'.xlsx</b> – one summary sheet plus one sheet per zone.</div>'}
+const VIEWS={dash,eng,find,sum,work:()=>work(),clr,map,xl};
 function show(t){TAB=VIEWS[t]?t:'dash';history.replaceState(null,'','#'+TAB);document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===TAB));if(D)VIEWS[TAB]()}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 (async()=>{try{D=await api('overview');$('#who').textContent='👤 '+D.user;show(TAB)}catch(e){$('#v').innerHTML='<div class="card" style="color:var(--r)">'+esc(e.message)+'</div>'}})();
