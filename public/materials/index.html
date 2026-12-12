@@ -66,7 +66,9 @@ const clean=v=>v==null?'':String(v).replace(/ /g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 function uniq(a){return[...new Set(a.filter(x=>x&&x!=='NA'))]}
-const VER='v13'
+const VER='v14'
+/* OTP Status is Yes/No; older inventory values like "OTPed" count as Yes */
+const otpYN=v=>{const t=clean(v).toUpperCase();return!t||t==='NA'||t==='#N/A'?'':/^(Y|YES|OTPED|OTP DONE|DONE|COMPLETED?)$/.test(t)?'Yes':/^(N|NO|NOT|PENDING|NOT OTPED)/.test(t)?'No':''};
 /* dates are kept as dd-mm-yyyy (the inventory format); the calendar input works in yyyy-mm-dd */
 const toISO=d=>{const m=clean(d).match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:(/^\d{4}-\d{2}-\d{2}$/.test(clean(d))?clean(d):'')};
 const fromISO=v=>{const m=clean(v).match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}-${m[2]}-${m[1]}`:''};;
@@ -190,7 +192,7 @@ function itemRows(s,i,n,sr){const [st,sc]=status(i),d=diff(i),inv=invFor(s.ro,i.
  const rs=L>1?` rowspan="${L}"`:'',cls=`it${n%2?' alt':''}${d?' mm':''}${d===''?' pend':''}`;
  const sg=EDIT?suggest(i.desc):[];
  return U.map((u,k)=>{const m=masterOf(u.make,u.model),nm=!!u.model&&!m,ipBad=u.ip&&!u.ip.split(/,\s*/).every(x=>IPRE.test(x));
-  const site=`<td class="c">${sr+k}</td><td class="sc">${esc(s.project)||'–'}</td><td class="sc">${esc(s.region)||'–'}</td><td class="sc">${esc(s.state)||'–'}</td><td class="sc">${esc(s.ro)}</td><td class="sc">${esc(s.name)}</td><td class="sc">${esc(s.otpStatus)||'–'}</td><td class="sc">${esc(s.otpDate)||'–'}</td><td class="sc">${esc(s.roType)||'–'}</td>`;
+  const site=`<td class="c">${sr+k}</td><td class="sc">${esc(s.project)||'–'}</td><td class="sc">${esc(s.region)||'–'}</td><td class="sc">${esc(s.state)||'–'}</td><td class="sc">${esc(s.ro)}</td><td class="sc">${esc(s.name)}</td><td class="sc">${otpYN(s.otpStatus)||'–'}</td><td class="sc">${esc(s.otpDate)||'–'}</td><td class="sc">${esc(s.roType)||'–'}</td>`;
   let mat='';if(!k){mat=`<td class="desc"${rs}>${esc(i.desc)}</td><td${rs}>${esc(i.code)}</td><td class="c"${rs}>${esc(i.uom)}</td><td class="n"${rs}>${i.req}</td>`+
    (EDIT?`<td class="qa"${rs}><input class="q" type="number" min="0" value="${esc(i.act)}" data-n="${n}" data-k="act"></td>`:`<td class="n qa"${rs}>${i.act===''?'–':esc(i.act)}</td>`)+
    `<td class="n" id="d${n}"${rs}><b>${d===''?'–':d}</b></td><td class="c" id="s${n}"${rs}><span class="chip ${sc}">${st}</span></td>`}
@@ -215,7 +217,7 @@ function render(){const s=SITES[CUR];if(!s)return back();document.getElementById
  el.innerHTML=`<div class="bar noprint"><button class="btn g" data-act="back">← Folders</button>${VIEWONLY?'':EDIT?'<button class="btn b" data-act="prev">👁 Preview</button>':'<button class="btn" data-act="edit">✏ Edit</button>'}
  <button class="btn" data-act="xls">⬇ Download Excel</button><button class="btn g" data-act="print">🖨 Print</button>${VIEWONLY?'':'<button class="btn ro" data-act="del">🗑 Delete folder</button>'}<span class="sp"></span><span class="st mut"></span></div>
  <h2 style="margin:12px 0 6px">${EDIT?'✏':'👁'} ${esc(s.ro)} – ${esc(s.name)}</h2>
- <div class="meta"><div><b>Project:</b> ${esc(s.project)||'–'}</div><div><b>Region / State:</b> ${esc(s.region)||'–'} / ${esc(s.state)||'–'}</div><div><b>Type:</b> ${esc(s.type)||'–'}</div>${EDIT?`<div><b>OTP Status:</b> <input data-site="otpStatus" value="${esc(s.otpStatus)}" style="width:110px"></div><div><b>OTP Date:</b> <input type="date" data-site="otpDate" value="${toISO(s.otpDate)}" title="${esc(s.otpDate)}" style="width:140px"></div><div><b>RO Type:</b> <input data-site="roType" value="${esc(s.roType)}" style="width:90px"></div>`:`<div><b>OTP:</b> ${esc(s.otpStatus)||'–'} ${esc(s.otpDate)}</div><div><b>RO Type:</b> ${esc(s.roType)||'–'}</div>`}<div><b>Contact:</b> ${esc((s.contact||[]).join(' · '))||'–'}</div>
+ <div class="meta"><div><b>Project:</b> ${esc(s.project)||'–'}</div><div><b>Region / State:</b> ${esc(s.region)||'–'} / ${esc(s.state)||'–'}</div><div><b>Type:</b> ${esc(s.type)||'–'}</div>${EDIT?`<div><b>OTP Status:</b> <select data-site="otpStatus" style="width:90px">${['','Yes','No'].map(v=>`<option value="${v}"${otpYN(s.otpStatus)===v?' selected':''}>${v||'— select —'}</option>`).join('')}</select></div><div><b>OTP Date:</b> <input type="date" data-site="otpDate" value="${toISO(s.otpDate)}" title="${esc(s.otpDate)}" style="width:140px"></div><div><b>RO Type:</b> <input data-site="roType" value="${esc(s.roType)}" style="width:90px"></div>`:`<div><b>OTP:</b> ${otpYN(s.otpStatus)||'–'} ${esc(s.otpDate)}</div><div><b>RO Type:</b> ${esc(s.roType)||'–'}</div>`}<div><b>Contact:</b> ${esc((s.contact||[]).join(' · '))||'–'}</div>
  <div style="grid-column:1/-1"><b>Address:</b> ${esc(s.address)||'–'}</div><div class="mut" style="grid-column:1/-1">Last saved by ${esc(s.updatedBy||'–')} ${s.updatedAt?new Date(s.updatedAt).toLocaleString('en-IN'):''}${s.file?' · Source file: '+esc(s.file):''}</div></div>
  <div id="kpi">${kpiHtml(s)}</div>
  <div class="filters noprint">${F('all','All')}${F('mm','Mismatch')}${F('pend','Pending')}${F('nomk','Make/Model missing')}${F('nosn','Serial missing')}<input id="q" placeholder="🔍 Search code, description, serial…" value="${esc(Q)}"></div>
@@ -265,13 +267,13 @@ function exportX(){if(!window.XLSX)return alert('Excel library did not load – 
  const hd=['Sr','Project','Region','State','RO Code','RO Name','OTP Status','OTP Date','RO Type','Material Description','Material Code','UOM','Req. Qty','Actual Qty','Diff (Req−Actual)','Status','Unit','Device Type','Make','Model','Serial No','IP address','Installation Status','Site Inventory Make / Model','Remarks'];
  const groups=[['Site (NRO inventory)',0,8,'FDE9D9'],['Material (dispatch sheet)',9,12,'D7F0E2'],['Quantity check',13,15,'FFEFC2'],['Device (from Device Master) – one row per unit',16,19,'D6E4FA'],['Identification',20,22,'E6DDF5'],['Reference & remarks',23,24,'E3E7EB']];
  const gFill=c=>groups.find(g=>c>=g[1]&&c<=g[2])[3],SPAN=[9,10,11,12,13,14,15,23,24];
- const aoa=[[`Material Reconciliation – ${s.ro} – ${s.name}`],[`Project: ${s.project||'–'}`,'','',`Region / State: ${s.region||'–'} / ${s.state||'–'}`,'','','',`RO Type: ${s.roType||s.type||'–'}`,'','',`OTP: ${s.otpStatus||'–'} ${s.otpDate||''}`],[`Address: ${s.address||'–'}`],[`Contact: ${(s.contact||[]).join(' / ')||'–'}`],
+ const aoa=[[`Material Reconciliation – ${s.ro} – ${s.name}`],[`Project: ${s.project||'–'}`,'','',`Region / State: ${s.region||'–'} / ${s.state||'–'}`,'','','',`RO Type: ${s.roType||s.type||'–'}`,'','',`OTP: ${otpYN(s.otpStatus)||'–'} ${s.otpDate||''}`],[`Address: ${s.address||'–'}`],[`Contact: ${(s.contact||[]).join(' / ')||'–'}`],
   [`Materials: ${t.n} (${t.un} units)`,'',`OK: ${t.ok}`,'',`Short: ${t.short}`,'',`Excess: ${t.excess}`,'',`Pending: ${t.pend}`,'',`Make & model: ${t.uf}/${t.un} units`,'',`Serial no: ${t.us}/${t.un} units`,'',`Exported ${new Date().toLocaleString('en-IN')} by ${USER}`],[],
   hd.map((_,c)=>{const g=groups.find(g=>g[1]===c);return g?g[0]:''}),hd];
  const H0=aoa.length,rowItem=[],merges=[];let sr=1;
  s.items.forEach((i,n)=>{const inv=invFor(s.ro,i.code),U=unitsOf(i),L=U.length,r0=aoa.length;
   U.forEach((u,k)=>{const m=masterOf(u.make,u.model);rowItem.push([i,n,u]);
-   aoa.push([sr++,s.project||'',s.region||'',s.state||'',s.ro,s.name,s.otpStatus||'',s.otpDate||'',s.roType||'',i.desc,i.code,i.uom,i.req,i.act===''?'':+i.act,diff(i),status(i)[0],isBulk(i)?'bulk':`${k+1}/${L}`,m?devLabel(m):(u.dev||''),u.make,u.model+(u.model&&!m?' (not in master)':''),u.serial,u.ip,u.inst||'',uniq(inv.map(r=>r[8]+' / '+r[9])).join('; '),i.rem])});
+   aoa.push([sr++,s.project||'',s.region||'',s.state||'',s.ro,s.name,otpYN(s.otpStatus),s.otpDate||'',s.roType||'',i.desc,i.code,i.uom,i.req,i.act===''?'':+i.act,diff(i),status(i)[0],isBulk(i)?'bulk':`${k+1}/${L}`,m?devLabel(m):(u.dev||''),u.make,u.model+(u.model&&!m?' (not in master)':''),u.serial,u.ip,u.inst||'',uniq(inv.map(r=>r[8]+' / '+r[9])).join('; '),i.rem])});
   if(L>1)SPAN.forEach(c=>merges.push({s:{r:r0,c},e:{r:r0+L-1,c}}))});
  const ws=XLSX.utils.aoa_to_sheet(aoa),L=hd.length-1,last=aoa.length-1,A=(r,c)=>XLSX.utils.encode_cell({r,c});
  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:L}},{s:{r:2,c:0},e:{r:2,c:L}},{s:{r:3,c:0},e:{r:3,c:L}},...groups.map(g=>({s:{r:H0-2,c:g[1]},e:{r:H0-2,c:g[2]}})),...merges];
@@ -285,7 +287,7 @@ function exportX(){if(!window.XLSX)return alert('Excel library did not load – 
  ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:H0-1,c:0},e:{r:last,c:L}})};
  /* sheet 2: exactly the 16 columns of the East Region NRO Site inventory, one row per unit, ready to paste into it */
  const ih=['Sr','Project','Region','State','RO Code','RO Name','OTP Status','OTP Date','RO Type','Material Description','Material Code','Make','Model','Serial No','IP address','Installation Status'];const ia=[ih];
- s.items.forEach(i=>unitsOf(i).forEach(u=>ia.push([ia.length,s.project||'NRO',s.region||'',s.state||'',s.ro,s.name,s.otpStatus||'NA',s.otpDate||'NA',s.roType||'NA',i.desc,i.code,u.make||'NA',u.model||'NA',clean(u.serial)||'NA',clean(u.ip)||'NA',clean(u.inst)||'NA'])));
+ s.items.forEach(i=>unitsOf(i).forEach(u=>ia.push([ia.length,s.project||'NRO',s.region||'',s.state||'',s.ro,s.name,otpYN(s.otpStatus)||'NA',s.otpDate||'NA',s.roType||'NA',i.desc,i.code,u.make||'NA',u.model||'NA',clean(u.serial)||'NA',clean(u.ip)||'NA',clean(u.inst)||'NA'])));
  const w2=XLSX.utils.aoa_to_sheet(ia);for(let r=0;r<ia.length;r++)for(let c=0;c<ih.length;c++){const a=A(r,c);if(!w2[a])w2[a]={t:'s',v:''};w2[a].s=r?st(r%2?null:'F7F9FA'):st('D7F0E2',{b:1,h:'center',w:1})}
  w2['!cols']=[5,7,8,12,10,18,10,11,8,40,13,22,26,22,14,13].map(w=>({wch:w}));w2['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:ia.length-1,c:ih.length-1}})};
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Reconciliation');XLSX.utils.book_append_sheet(wb,w2,'Inventory format');
