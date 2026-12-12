@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { geminiModels } from '@/lib/gemini';
 import * as XLSX from 'xlsx';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
@@ -493,6 +494,26 @@ async function postHandler(req: NextRequest, body: any) {
         await touchUser(session.name, session.role);
         return json(out, 200, freshCookie);
       }
+      case 'photoCheck': {
+        // Quick AI look at a just-uploaded photo: wrong device for this folder, blurred or too dark?
+        const img = String(payload.image || '');
+        const m = img.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+        if (!m || img.length > 1_500_000) throw new Error('Bad image');
+        const folder = String(payload.folder || '').slice(0, 100);
+        const o = await geminiJson([{ text: `A field engineer at an Indian fuel retail outlet (petrol pump) uploaded this photo into the PPT folder "${folder}".
+Is it the right kind of photo for that folder, and usable (not blurred, not too dark, subject visible)? Be lenient: only flag clear problems.
+Reply ONLY with JSON: {"ok": true|false, "issue": "<if not ok: max 12 words, what is wrong>", "shows": "<max 6 words: what the photo shows>"}` }, { inline_data: { mime_type: m[1], data: m[2] } }]);
+        return json({ ok: true, good: o.ok !== false, issue: String(o.issue || '').slice(0, 120), shows: String(o.shows || '').slice(0, 60) }, 200, freshCookie);
+      }
+      case 'transcribe': {
+        // Voice caption: speech in English / Hindi / Odia / Bengali → short caption text
+        const audio = String(payload.audio || ''), mime = String(payload.mime || 'audio/webm').split(';')[0];
+        if (!audio || audio.length > 3_000_000 || !/^audio\/[\w.+-]+$/.test(mime)) throw new Error('Recording too long or not audio');
+        const lang = ({ en: 'English', hi: 'Hindi (Devanagari script)', or: 'Odia (Odia script)', bn: 'Bengali (Bengali script)', tr: 'English (translate whatever language is spoken)' } as any)[String(payload.lang)] || 'the spoken language, in its own script';
+        const o = await geminiJson([{ text: `Transcribe this short voice note from a field engineer. It is a photo caption for a site PPT (e.g. "TANK 1 (HSD)", "DU 2 nozzle", "CCTV camera 3"). Write it in ${lang}. Keep device names, numbers and codes as spoken. No extra words.
+Reply ONLY with JSON: {"text": "<caption, max 120 characters>"}` }, { inline_data: { mime_type: mime, data: audio } }]);
+        return json({ ok: true, text: String(o.text || '').trim().slice(0, 120) }, 200, freshCookie);
+      }
       case 'upload': {
         const out = await upload(payload, session);
         await touchUser(session.name, session.role);
@@ -880,4 +901,29 @@ async function resetPassword(payload: any) {
   const { error } = await sb().from('app_users').update({ pass_hash: hashPassword(password) }).eq('login_id', member.login_id);
   if (error) throw new Error(error.message);
   return { login: member.login_id, password };
+}
+
+
+/** One Gemini call that answers JSON; tries each available flash model in turn. */
+async function geminiJson(parts: any[]): Promise<any> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error('AI is not configured (GEMINI_API_KEY missing).');
+  let last = '';
+  for (const gm of await geminiModels(key)) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const t = await r.text();
+      if (!r.ok) { last += ' | ' + gm + ': ' + r.status; continue; }
+      const txt = (JSON.parse(t)?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
+      const m = txt.match(/\{[\s\S]*\}/);
+      return m ? JSON.parse(m[0]) : {};
+    } catch (e: any) { last += ' | ' + gm + ': ' + (e?.message || e); }
+  }
+  console.error('[app] gemini failed', last);
+  throw new Error('AI is busy, please try again.');
 }
