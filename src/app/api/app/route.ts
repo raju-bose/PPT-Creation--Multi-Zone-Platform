@@ -490,9 +490,35 @@ async function postHandler(req: NextRequest, body: any) {
         const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || ''), path = String(payload.path || '');
         if (!siteId || !folderId || !path.startsWith(siteId + '/' + folderId + '/') || path.includes('..')) throw new Error('Bad upload');
         await assertSiteAccess(siteId, session);
-        const out = await recordPhoto(siteId, folderId, path, String(payload.fileName || 'file'), String(payload.type || 'application/octet-stream'), Number(payload.size) || 0, session);
+        const out = await recordPhoto(siteId, folderId, path, String(payload.fileName || 'file'), String(payload.type || 'application/octet-stream'), Number(payload.size) || 0, session, payload.phash);
         await touchUser(session.name, session.role);
         return json(out, 200, freshCookie);
+      }
+      case 'reshoots': {
+        const { data: sr } = await sb().from(T('sites')).select('id,engineers');
+        const ids = new Set((sr || []).filter((r: any) => siteOpenTo(r.engineers, session)).map((r: any) => r.id));
+        return json({ ok: true, reshoots: await openReshoots(ids) }, 200, freshCookie);
+      }
+      case 'requestReshoot': {
+        if (!isPpt) return pptOnly('ask for a re-shoot');
+        const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || '');
+        if (!siteId || !folderId) throw new Error('Site and folder are required');
+        const reason = String(payload.reason || '').trim().slice(0, 200);
+        if (!reason) throw new Error('Give a reason for the re-shoot.');
+        const row = { scope: isProjects() ? 'prj' : 'nro', site_id: siteId, folder_id: folderId, photo_id: /^[0-9a-f-]{36}$/.test(String(payload.photoId || '')) ? String(payload.photoId) : null, reason, requested_by: session.name, requested_at: nowMs() };
+        const { data, error } = await sb().from('reshoots').insert(row).select().single();
+        if (error) throw new Error(error.message);
+        await logAccess(req, session.name, session.role, 'reshoot', reason);
+        return json({ ok: true, reshoot: mapReshoot(data) }, 200, freshCookie);
+      }
+      case 'resolveReshoot': {
+        const id = String(payload.id || '');
+        const { data: r0 } = await sb().from('reshoots').select('site_id').eq('id', id).maybeSingle();
+        if (!r0) throw new Error('That re-shoot request is no longer there.');
+        await assertSiteAccess(r0.site_id, session);
+        const { error } = await sb().from('reshoots').update({ done_by: session.name, done_at: nowMs() }).eq('id', id);
+        if (error) throw new Error(error.message);
+        return json({ ok: true }, 200, freshCookie);
       }
       case 'photoCheck': {
         // Quick AI look at a just-uploaded photo: wrong device for this folder, blurred or too dark?
@@ -502,8 +528,9 @@ async function postHandler(req: NextRequest, body: any) {
         const folder = String(payload.folder || '').slice(0, 100);
         const o = await geminiJson([{ text: `A field engineer at an Indian fuel retail outlet (petrol pump) uploaded this photo into the PPT folder "${folder}".
 Is it the right kind of photo for that folder, and usable (not blurred, not too dark, subject visible)? Be lenient: only flag clear problems.
-Reply ONLY with JSON: {"ok": true|false, "issue": "<if not ok: max 12 words, what is wrong>", "shows": "<max 6 words: what the photo shows>"}` }, { inline_data: { mime_type: m[1], data: m[2] } }]);
-        return json({ ok: true, good: o.ok !== false, issue: String(o.issue || '').slice(0, 120), shows: String(o.shows || '').slice(0, 60) }, 200, freshCookie);
+Also read any retail outlet code printed or written in the photo (3 letters + 3-4 digits, e.g. JHF100), else "".
+Reply ONLY with JSON: {"ok": true|false, "issue": "<if not ok: max 12 words, what is wrong>", "shows": "<max 6 words: what the photo shows>", "ro": "<code or empty>"}` }, { inline_data: { mime_type: m[1], data: m[2] } }]);
+        return json({ ok: true, good: o.ok !== false, issue: String(o.issue || '').slice(0, 120), shows: String(o.shows || '').slice(0, 60), ro: (String(o.ro || '').toUpperCase().match(/[A-Z]{3}\d{3,4}/) || [''])[0] }, 200, freshCookie);
       }
       case 'transcribe': {
         // Voice caption: speech in English / Hindi / Odia / Bengali → short caption text
@@ -589,9 +616,9 @@ async function list(payload: any, session: any) {
   const since = payload && payload.since ? String(payload.since) : '';
   const who = { role: session.role === 'ppt' ? 'admin' : session.role === 'viewer' ? 'viewer' : 'user', viewOnly: session.role === 'viewer', owner: !!session.owner, me: session.name };
   if (since && since === ver) {
-    return { ok: true, ver, same: true, sites: [], photos: [], ...who };
+    return { ok: true, ver, same: true, sites: [], photos: [], reshoots: await openReshoots(ids), ...who };
   }
-  return { ok: true, ver, same: false, sites, photos, ...who };
+  return { ok: true, ver, same: false, sites, photos, reshoots: await openReshoots(ids), ...who };
 }
 
 async function createSite(payload: any) {
@@ -683,7 +710,7 @@ async function upload(payload: any, session: any) {
   const path = storagePath(siteId, folderId, fileName);
   const up = await sb().storage.from(B()).upload(path, buf, { contentType: mime, upsert: true });
   if (up.error) throw new Error(up.error.message);
-  return recordPhoto(siteId, folderId, path, fileName, mime, buf.length, session);
+  return recordPhoto(siteId, folderId, path, fileName, mime, buf.length, session, payload.phash);
 }
 
 function storagePath(siteId: string, folderId: string, fileName: string) {
@@ -691,8 +718,11 @@ function storagePath(siteId: string, folderId: string, fileName: string) {
   return siteId + '/' + folderId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' + safe;
 }
 
-async function recordPhoto(siteId: string, folderId: string, path: string, fileName: string, mime: string, size: number, session: any) {
-  const row = {
+async function recordPhoto(siteId: string, folderId: string, path: string, fileName: string, mime: string, size: number, session: any, phashIn?: any) {
+  const phash = /^[0-9a-f]{16}$/.test(String(phashIn || '')) ? String(phashIn) : null;
+  const dup = phash ? await findDuplicate(phash, siteId, folderId) : null;
+  const row: any = {
+    phash,
     site_id: siteId,
     folder_id: folderId,
     file_id: path,
@@ -705,7 +735,9 @@ async function recordPhoto(siteId: string, folderId: string, path: string, fileN
   };
   const { data, error } = await sb().from(T('photos')).insert(row).select().single();
   if (error) throw new Error(error.message);
-  return { ok: true, photo: mapPhoto(data) };
+  // a new photo in a folder with an open re-shoot request closes that request
+  const { data: closed } = await sb().from('reshoots').update({ done_by: String(session.name || ''), done_at: nowMs() }).eq('scope', isProjects() ? 'prj' : 'nro').eq('site_id', siteId).eq('folder_id', folderId).is('done_at', null).select('id');
+  return { ok: true, photo: mapPhoto(data), dup, reshootDone: (closed || []).length };
 }
 
 async function deletePhoto(payload: any) {
@@ -926,4 +958,39 @@ async function geminiJson(parts: any[]): Promise<any> {
   }
   console.error('[app] gemini failed', last);
   throw new Error('AI is busy, please try again.');
+}
+
+
+function mapReshoot(r: any) {
+  return { id: r.id, siteId: r.site_id, folderId: r.folder_id, photoId: r.photo_id, reason: r.reason, by: r.requested_by, at: Number(r.requested_at) || 0 };
+}
+
+/** Open re-shoot requests for the sites this user can see. */
+async function openReshoots(ids: Set<string>) {
+  const { data } = await sb().from('reshoots').select('*').eq('scope', isProjects() ? 'prj' : 'nro').is('done_at', null).order('requested_at', { ascending: false }).limit(500);
+  return (data || []).filter((r: any) => ids.has(r.site_id)).map(mapReshoot);
+}
+
+/** Same (or nearly the same) picture already uploaded? 64-bit difference hash, up to 4 bits apart. */
+async function findDuplicate(phash: string, siteId: string, folderId: string) {
+  const { data } = await sb().from(T('photos')).select('site_id,folder_id,file_name,phash,uploaded_by,uploaded_at').not('phash', 'is', null).limit(20000);
+  const a = BigInt('0x' + phash);
+  let best: any = null, bestD = 99;
+  for (const r of data || []) {
+    let x = a ^ BigInt('0x' + r.phash), d = 0;
+    while (x) { d += Number(x & BigInt(1)); x >>= BigInt(1); }
+    if (d < bestD) { bestD = d; best = r; }
+  }
+  if (!best || bestD > 4) return null;
+  const { data: site } = await sb().from(T('sites')).select('code,name,subfolders').eq('id', best.site_id).maybeSingle();
+  const fold = ((site && site.subfolders) || []).find((f: any) => (typeof f === 'object' ? f.id : f) === best.folder_id);
+  return {
+    sameSite: best.site_id === siteId,
+    sameFolder: best.site_id === siteId && best.folder_id === folderId,
+    site: site ? (site.code + ' ' + site.name).trim() : '',
+    folder: fold ? (typeof fold === 'object' ? fold.name : fold) : '',
+    fileName: best.file_name,
+    by: best.uploaded_by,
+    at: Number(best.uploaded_at) || 0,
+  };
 }
