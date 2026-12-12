@@ -66,7 +66,10 @@ const clean=v=>v==null?'':String(v).replace(/ /g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 function uniq(a){return[...new Set(a.filter(x=>x&&x!=='NA'))]}
-const VER='v12';
+const VER='v13'
+/* dates are kept as dd-mm-yyyy (the inventory format); the calendar input works in yyyy-mm-dd */
+const toISO=d=>{const m=clean(d).match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:(/^\d{4}-\d{2}-\d{2}$/.test(clean(d))?clean(d):'')};
+const fromISO=v=>{const m=clean(v).match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}-${m[2]}-${m[1]}`:''};;
 
 /* ---------- reference data: NRO site inventory (serial/IP/installation) + Device Master (make/model) ---------- */
 let MASTER=null,MAKES=[];const NORM=s=>clean(s).toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -196,7 +199,7 @@ function itemRows(s,i,n,sr){const [st,sc]=status(i),d=diff(i),inv=invFor(s.ro,i.
    <td${nm?' class="nm"':''}><select data-n="${n}" data-u="${k}" data-k="model" style="width:210px">${modelOpts(u,sg)}</select></td>
    <td style="white-space:nowrap"><input class="w" id="sn${n}_${k}" value="${esc(u.serial)}" placeholder="Serial no${L>1?' '+(k+1):''}" data-n="${n}" data-u="${k}" data-k="serial"> <button class="btn" style="padding:5px 8px" data-scan="${n}" data-u="${k}" title="Scan serial with camera">📷</button></td>
    <td><input class="ws${ipBad?' badip':''}" value="${esc(u.ip)}" placeholder="10.x.x.x" data-n="${n}" data-u="${k}" data-k="ip"></td>
-   <td><input class="ws" value="${esc(u.inst)}" placeholder="dd-mm-yyyy" data-n="${n}" data-u="${k}" data-k="inst"></td>`
+   <td><input type="date" style="width:135px" value="${toISO(u.inst)}" title="${esc(u.inst)}" data-n="${n}" data-u="${k}" data-k="inst">${u.inst&&!toISO(u.inst)?`<br><small class="mut">${esc(u.inst)}</small>`:''}</td>`
    :`<td${nm?' class="nm"':''}>${esc(u.make)||'–'}</td><td${nm?' class="nm"':''}>${esc(u.model)||'–'}${nm?'<br><span class="chip c-warn">not in master</span>':''}</td><td class="sn">${esc(u.serial)||'–'}</td><td>${esc(u.ip)||'–'}</td><td>${esc(u.inst)||'–'}</td>`;
   const last=k?'':`<td class="ref"${rs}>${ref?`<b>${esc(ref)}</b>`:'–'}</td>`+(EDIT?`<td${rs}><input class="ws" value="${esc(i.rem)}" data-n="${n}" data-k="rem"></td>`:`<td${rs}>${esc(i.rem)||'–'}</td>${VIEWONLY?'':`<td class="noprint"${rs}><button class="btn g" style="padding:4px 9px" data-edit="${n}">✏</button></td>`}`);
   return`<tr id="r${n}${k?'_'+k:''}" data-it="${n}" class="${cls}${k?'':' first'}">${site}${mat}${unit}${body}${last}</tr>`}).join('')}
@@ -212,7 +215,7 @@ function render(){const s=SITES[CUR];if(!s)return back();document.getElementById
  el.innerHTML=`<div class="bar noprint"><button class="btn g" data-act="back">← Folders</button>${VIEWONLY?'':EDIT?'<button class="btn b" data-act="prev">👁 Preview</button>':'<button class="btn" data-act="edit">✏ Edit</button>'}
  <button class="btn" data-act="xls">⬇ Download Excel</button><button class="btn g" data-act="print">🖨 Print</button>${VIEWONLY?'':'<button class="btn ro" data-act="del">🗑 Delete folder</button>'}<span class="sp"></span><span class="st mut"></span></div>
  <h2 style="margin:12px 0 6px">${EDIT?'✏':'👁'} ${esc(s.ro)} – ${esc(s.name)}</h2>
- <div class="meta"><div><b>Project:</b> ${esc(s.project)||'–'}</div><div><b>Region / State:</b> ${esc(s.region)||'–'} / ${esc(s.state)||'–'}</div><div><b>Type:</b> ${esc(s.type)||'–'}</div>${EDIT?`<div><b>OTP Status:</b> <input data-site="otpStatus" value="${esc(s.otpStatus)}" style="width:110px"></div><div><b>OTP Date:</b> <input data-site="otpDate" value="${esc(s.otpDate)}" placeholder="dd-mm-yyyy" style="width:110px"></div><div><b>RO Type:</b> <input data-site="roType" value="${esc(s.roType)}" style="width:90px"></div>`:`<div><b>OTP:</b> ${esc(s.otpStatus)||'–'} ${esc(s.otpDate)}</div><div><b>RO Type:</b> ${esc(s.roType)||'–'}</div>`}<div><b>Contact:</b> ${esc((s.contact||[]).join(' · '))||'–'}</div>
+ <div class="meta"><div><b>Project:</b> ${esc(s.project)||'–'}</div><div><b>Region / State:</b> ${esc(s.region)||'–'} / ${esc(s.state)||'–'}</div><div><b>Type:</b> ${esc(s.type)||'–'}</div>${EDIT?`<div><b>OTP Status:</b> <input data-site="otpStatus" value="${esc(s.otpStatus)}" style="width:110px"></div><div><b>OTP Date:</b> <input type="date" data-site="otpDate" value="${toISO(s.otpDate)}" title="${esc(s.otpDate)}" style="width:140px"></div><div><b>RO Type:</b> <input data-site="roType" value="${esc(s.roType)}" style="width:90px"></div>`:`<div><b>OTP:</b> ${esc(s.otpStatus)||'–'} ${esc(s.otpDate)}</div><div><b>RO Type:</b> ${esc(s.roType)||'–'}</div>`}<div><b>Contact:</b> ${esc((s.contact||[]).join(' · '))||'–'}</div>
  <div style="grid-column:1/-1"><b>Address:</b> ${esc(s.address)||'–'}</div><div class="mut" style="grid-column:1/-1">Last saved by ${esc(s.updatedBy||'–')} ${s.updatedAt?new Date(s.updatedAt).toLocaleString('en-IN'):''}${s.file?' · Source file: '+esc(s.file):''}</div></div>
  <div id="kpi">${kpiHtml(s)}</div>
  <div class="filters noprint">${F('all','All')}${F('mm','Mismatch')}${F('pend','Pending')}${F('nomk','Make/Model missing')}${F('nosn','Serial missing')}<input id="q" placeholder="🔍 Search code, description, serial…" value="${esc(Q)}"></div>
@@ -228,7 +231,7 @@ let SCAN_U=0;
 document.getElementById('site').addEventListener('click',e=>{const b=e.target.closest('[data-act],[data-f],[data-edit],[data-scan]');if(!b)return;
  if(b.dataset.f){FILTER=b.dataset.f;return render()}if(b.dataset.scan){SCAN_U=+b.dataset.u||0;return scan(+b.dataset.scan)}if(b.dataset.edit)return editRow(+b.dataset.edit);
  ({back,prev:()=>preview(CUR),edit:()=>openSite(CUR),xls:exportX,print:()=>window.print(),del:()=>delFolder(CUR)})[b.dataset.act]()});
-document.getElementById('site').addEventListener('input',e=>{const t=e.target;if(t.dataset.site){const s=SITES[CUR];s[t.dataset.site]=t.value;save();return}if(t.tagName!=='INPUT'||t.dataset.n==null)return;upd(+t.dataset.n,t.dataset.k,t.value,t,t.dataset.u==null?null:+t.dataset.u)});
+document.getElementById('site').addEventListener('input',e=>{const t=e.target;if(t.type==='date'){const v=fromISO(t.value);if(t.dataset.site){SITES[CUR][t.dataset.site]=v;save()}else upd(+t.dataset.n,t.dataset.k,v,t,+t.dataset.u);return}if(t.dataset.site){const s=SITES[CUR];s[t.dataset.site]=t.value;save();return}if(t.tagName!=='INPUT'||t.dataset.n==null)return;upd(+t.dataset.n,t.dataset.k,t.value,t,t.dataset.u==null?null:+t.dataset.u)});
 document.getElementById('site').addEventListener('change',e=>{const t=e.target;if(t.dataset.site)return render();if(t.tagName!=='SELECT')return;const n=+t.dataset.n,i=SITES[CUR].items[n],U=unitsOf(i),k=+t.dataset.u||0,u=U[k];
  if(t.value==='__keep')return;
  if(t.dataset.k==='make'){u.make=t.value;if(!masterOf(u.make,u.model)){const own=MASTER.filter(d=>d.make===u.make);u.model=own.length===1?own[0].model:''}}
