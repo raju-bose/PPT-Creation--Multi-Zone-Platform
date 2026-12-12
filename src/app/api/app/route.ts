@@ -219,7 +219,11 @@ async function getHandler(req: NextRequest) {
   if (file) {
     const { data, error } = await sb().storage.from(B()).createSignedUrl(file, 3600);
     if (error || !data) return json({ ok: false, error: 'That file could not be found' }, 404);
-    return NextResponse.redirect(data.signedUrl);
+    // the signed link lives 1 hour: let the browser reuse this redirect (and so the downloaded photo) for 50 minutes,
+    // instead of calling the server and downloading every thumbnail again each time a tab is drawn
+    const res = NextResponse.redirect(data.signedUrl, 302);
+    res.headers.set('Cache-Control', 'private, max-age=3000, immutable');
+    return res;
   }
 
   if (url.get('export') === 'excel') {
