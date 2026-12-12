@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { geminiModels } from '@/lib/gemini';
 import { SUPPORT_TOOLS, runSupportTool } from '@/lib/support-data';
 import { APP_COOKIE, verifySession } from '@/lib/core';
+import { fileParts } from '@/lib/support-files';
 
 /** PPT Support chat (/api/support): answers questions with Gemini. Any signed-in user (viewers too) may ask. */
 export const runtime = 'nodejs';
@@ -14,7 +15,8 @@ const SYSTEM = `You are "PPT Support", the help assistant of the Aditya Infonet 
 The platform has: PPT zones and PPT Projects with site folders and photo subfolders; PPT (PowerPoint) generation from site photos; material requirement sheet upload to remove unneeded subfolders; IP Scheme per site (main network + separate CCTV network: enter start IP, gateway and subnet mask, load devices from Material Evaluation or a material callout / Device & CCTV Sr No sheet, Generate IPs, choose port location, Save, export Excel or PDF; the IP scheme also appears on the PPT pages); work status; Clearance Mails with AI photo sorting; Materials; Site Certificate; view-only logins.
 Also answer general technical questions about networking (IP addressing, subnets, gateways, switches, PoE, NVR/CCTV, routers), site automation equipment (FCC, ATG, OPT, EPS, MMS, AMS, VSAT), Excel and PowerPoint.
 Answer briefly and clearly, in the language the user writes in, using short steps or bullet points where helpful. If you do not know something specific to this platform or a site, say so and suggest contacting the program manager. Never ask for or reveal passwords or API keys.
-You can read live platform data with your tools (platform_summary, find_sites, site_details). Use them whenever a question is about sites, RO codes, projects, zones, photos, work status, PPTs, IP schemes, materials or clearance, instead of guessing. Times are in IST. Never invent site data; if a tool finds nothing, say so.`;
+You can read live platform data with your tools (platform_summary, find_sites, site_details). Use them whenever a question is about sites, RO codes, projects, zones, photos, work status, PPTs, IP schemes, materials or clearance, instead of guessing. Times are in IST. Never invent site data; if a tool finds nothing, say so.
+Users may attach files (PDF, Word, Excel, PowerPoint, images such as photos or screenshots). Read the attachment carefully and answer the question using it; quote the relevant figures or text. If an image is unclear, say what you can and cannot see.`;
 
 export async function POST(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
@@ -23,9 +25,18 @@ export async function POST(req: NextRequest) {
   try { body = JSON.parse((await req.text()) || '{}'); } catch { return json({ ok: false, error: 'Bad request' }, 400); }
   const gkey = process.env.GEMINI_API_KEY;
   if (!gkey) return json({ ok: false, error: 'PPT Support is not configured (GEMINI_API_KEY missing).' }, 500);
-  const hist = (Array.isArray(body.messages) ? body.messages : []).slice(-12)
-    .map((m: any) => ({ role: m?.role === 'model' ? 'model' : 'user', parts: [{ text: String(m?.text || '').slice(0, 4000) }] }))
-    .filter((m: any) => m.parts[0].text.trim());
+  let hist: any[];
+  try {
+    hist = (Array.isArray(body.messages) ? body.messages : []).slice(-12).map((m: any) => {
+      const role = m?.role === 'model' ? 'model' : 'user';
+      const parts: any[] = [];
+      if (role === 'user') for (const f of (Array.isArray(m?.files) ? m.files : []).slice(0, 3)) parts.push(...fileParts(f));
+      const t = String(m?.text || '').slice(0, 4000).trim();
+      if (t) parts.push({ text: t });
+      else if (parts.length) parts.push({ text: 'Please review the attached file and summarise it.' });
+      return { role, parts };
+    }).filter((m: any) => m.parts.length);
+  } catch (e: any) { return json({ ok: false, error: String(e?.message || e) }, 400); }
   if (!hist.length || hist[hist.length - 1].role !== 'user') return json({ ok: false, error: 'Please type a question.' }, 400);
   let last = '';
   const t00 = Date.now();
