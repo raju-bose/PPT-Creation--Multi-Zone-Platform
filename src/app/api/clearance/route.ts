@@ -33,9 +33,16 @@ export async function POST(req: NextRequest) {
   try {
     switch (String(body.action || '')) {
       case 'list': {
-        const { data, error } = await db.from('clr_sites').select('*').order('ro');
+        const [{ data, error }, ra, rb] = await Promise.all([
+          db.from('clr_sites').select('*').order('ro'),
+          db.from('sites').select('code,region').limit(5000),
+          db.from('prj_sites').select('code,region').limit(5000),
+        ]);
         if (error) throw new Error(error.message);
-        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
+        // zone of each RO code from the platform's site folders (north / east), used for zone-wise mail Cc
+        const regions: Record<string, string> = {};
+        for (const r of [...(rb.data || []), ...(ra.data || [])]) if (r.code && r.region) regions[String(r.code).trim().toUpperCase()] = String(r.region);
+        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', regions, sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
       }
       case 'workLive': {
         // work status set on the platform's site folders (PPT zones and PPT Projects).

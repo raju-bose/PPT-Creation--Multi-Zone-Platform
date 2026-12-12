@@ -18,6 +18,10 @@ input,textarea{width:100%;box-sizing:border-box;padding:6px;border:1px solid #c8
 <div id="wklive" style="margin:10px auto 0;max-width:900px;padding:8px 12px;border-radius:10px;background:#f1f8e9;border:1px solid #2e7d32;font-size:13px;display:none"></div>
 <main><div class="card" id="view"></div></main>
 <script>
+/* North Zone coordinators: in Cc of every clearance mail of a North Zone site */
+const ZONE_CC={north:['mahesh.adityainfonet@gmail.com','gauraontadityainfonet@gmail.com','shubham07.adityainfonet@gmail.com']};
+let REGIONS={};const NORTH_ST=/punjab|haryana|himachal|jammu|kashmir|ladakh|rajasthan|uttar|delhi|chandigarh|madhya/i;
+const zoneOf=s=>{const r=REGIONS[String(s.ro||'').toUpperCase()];if(r)return r;return NORTH_ST.test(s.state||((s.v||{}).state)||'')?'north':''};
 const COMMON_CC=['Samad.Sultan@jiobp.com','yugandhar.adityainfonet@gmail.com','pooja.adityainfonet@gmail.com','promiskoli.adityainfonet@gmail.com','rajubose.adityainfonet@gmail.com','Chandan.Deka@jiobp.com','Pranjit1.Medhi@jiobp.com','Dibyajyoti.Borah@jiobp.com','Amit.Kum.Das@jiobp.com','Pallab4.Das@jiobp.com'];
 // Recipients taken from the ASF034 clearance mails.
 const TYPES=[
@@ -45,7 +49,7 @@ function wkE(x){return String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','
 async function wkLive(){const d=document.getElementById('wklive');try{const j=await (await fetch('/api/clearance',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({action:'workLive'})})).json();if(!j.ok)return;const on=j.sites.filter(s=>s.status==='green'),pa=j.sites.filter(s=>s.status==='yellow'),lk=(s,c)=>c+' <b>'+wkE(s.code+' '+s.name)+'</b> <span style="color:#666">('+wkE(s.by)+', '+wkAgo(s.at)+')</span>';
  d.innerHTML='<b>🔴 LIVE</b> · '+(on.length?'Work going on: '+on.map(s=>lk(s,'🟢')).join(' · '):'No site with work going on right now.')+(pa.length?'<br>Paused: '+pa.map(s=>lk(s,'🟡')).join(' · '):'');d.style.display='block'}catch(e){}}
 setInterval(()=>{if(!document.hidden)wkLive()},20000);
-async function load(){wkLive();const j=await api('list');USER=j.user;document.getElementById('who').textContent=(j.viewOnly?'👁 View only · ':'👷 ')+USER;SITES={};j.sites.forEach(x=>SITES[x.ro]=x);home();const hr=((location.hash.match(/ro=([A-Za-z0-9_-]+)/)||[])[1]||'').toUpperCase();if(hr){if(SITES[hr])openSite(hr);else{const i=document.getElementById('nro');if(i){i.value=hr;i.focus()}}}}
+async function load(){wkLive();const j=await api('list');REGIONS=j.regions||{};USER=j.user;document.getElementById('who').textContent=(j.viewOnly?'👁 View only · ':'👷 ')+USER;SITES={};j.sites.forEach(x=>SITES[x.ro]=x);home();const hr=((location.hash.match(/ro=([A-Za-z0-9_-]+)/)||[])[1]||'').toUpperCase();if(hr){if(SITES[hr])openSite(hr);else{const i=document.getElementById('nro');if(i){i.value=hr;i.focus()}}}}
 function home(){CUR=SUB=null;nav();const k=Object.keys(SITES).sort();
  V.innerHTML=`<p>One <b>folder per site</b> (RO code). Inside each site there is a <b>subfolder per clearance</b> (ATG, Automation, CCTV, Jio Air-Fiber, OEM validations…). Upload photos into the subfolder, then click <b>Create mail draft</b> – the mail opens in Outlook with the right To/Cc, subject, body and the photos attached.</p>
  <div class="grid" style="max-width:640px"><div><label>RO code</label><input id="nro" placeholder="ASF034"></div><div><label>Site name</label><input id="nname" placeholder="Gossaigaon"></div><div style="align-self:end"><button class="btn" onclick="newSite()">➕ Create site folder</button></div></div>
@@ -137,7 +141,7 @@ function mail(t){const s=SITES[CUR],nm=s.name||'';
  const ask=t.kind==='oem'?`validate the ${t.label} installation and provide the OEM validation`:t.kind==='cfg'?`do the ${t.label}`:`check the configurations and provide the ${t.label} Clearance`;
  const rows=[['RO Code',s.ro],['RO Name',nm]].concat((s.details||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat((SITES[CUR].notes[t.key]||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat([['Site Engineer',s.eng],['Contact No.',s.phone]]).filter(r=>r[1]);const SF=FORMS[t.key];if(SF&&!SF.exact)rows.splice(2,0,...SF.F.map(([k,l])=>[l,V_(k)]).filter(r=>r[1]));
  const ex=bodyOf(t,s,nm);const html=`<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">Dear ${isAtg(t.key)&&PART>2?'All':'Team'},<br><br>${ex!=null?ex:`Kindly ${esc(ask)} for the concerned site.<br>Site related details, documents and photos are attached for your reference.<br><br><table border="1" cellpadding="5" style="border-collapse:collapse">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><br>${SF&&!SF.exact?SF.T.map(([k,l,h])=>tbl(h,rowsOf(k))).join(''):eqTable(t.key,s.ro)}`}Thanks &amp; Regards,<br>${esc(SENDERS[FROM][0])}<br>Aditya Infonet</div>`;
- const cc=[...new Set(COMMON_CC.filter(x=>x.toLowerCase()!==SENDERS[FROM][1]).concat((t.cc||'').split(';'),[s.engMail]).map(x=>(x||'').trim()).filter(Boolean))].join('; ');
+ const cc=[...new Set(COMMON_CC.filter(x=>x.toLowerCase()!==SENDERS[FROM][1]).concat((t.cc||'').split(';'),[s.engMail],ZONE_CC[zoneOf(s)]||[]).map(x=>(x||'').trim()).filter(Boolean))].join('; ');
  return{from:`${SENDERS[FROM][0]} <${SENDERS[FROM][1]}>`,to:t.to,cc,subject,html}}
 const isAtg=k=>k==='ATG'||k==='AUTOMATION';
 const MK=()=>isAtg(SUB)&&PART>1?SUB+'_P'+PART:SUB;
