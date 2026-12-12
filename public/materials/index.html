@@ -217,7 +217,7 @@ function render(){const s=SITES[CUR];if(!s)return back();document.getElementById
  siteInfo(s);let sr=1;const rows=s.items.map((i,n)=>{const h=rowMatch(i)?itemRows(s,i,n,sr):'';sr+=unitsOf(i).length;return h}).join('')||`<tr><td colspan="26" style="padding:14px" class="mut">No materials match this filter.</td></tr>`;
  const F=(k,l)=>`<button data-f="${k}" class="${FILTER===k?'on':''}">${l}</button>`;
  el.innerHTML=`<div class="bar noprint"><button class="btn g" data-act="back">← Folders</button>${VIEWONLY?'':EDIT?'<button class="btn b" data-act="prev">👁 Preview</button>':'<button class="btn" data-act="edit">✏ Edit</button>'}
- <button class="btn" data-act="xls">⬇ Download Excel</button><button class="btn g" data-act="print">🖨 Print</button>${VIEWONLY?'':'<button class="btn ro" data-act="del">🗑 Delete folder</button>'}<span class="sp"></span><span class="st mut"></span></div>
+ ${EDIT?'<button class="btn b" type="button" onclick="impDel()" title="Fill Actual Qty from a delivery challan / dispatch sheet (Excel or PDF)">📥 Import delivered qty (Excel / PDF)</button>':''}<button class="btn" data-act="xls">⬇ Download Excel</button><button class="btn g" data-act="print">🖨 Print</button>${VIEWONLY?'':'<button class="btn ro" data-act="del">🗑 Delete folder</button>'}<span class="sp"></span><span class="st mut"></span></div>
  <h2 style="margin:12px 0 6px">${EDIT?'✏':'👁'} ${esc(s.ro)} – ${esc(s.name)}</h2>
  <div class="meta"><div><b>Project:</b> ${esc(s.project)||'–'}</div><div><b>Region / State:</b> ${esc(s.region)||'–'} / ${esc(s.state)||'–'}</div><div><b>Type:</b> ${esc(s.type)||'–'}</div>${EDIT?`<div><b>OTP Status:</b> <select data-site="otpStatus" style="width:90px">${['','Yes','No'].map(v=>`<option value="${v}"${otpYN(s.otpStatus)===v?' selected':''}>${v||'— select —'}</option>`).join('')}</select></div><div><b>OTP Date:</b> <input type="date" data-site="otpDate" value="${toISO(s.otpDate)}" title="${esc(s.otpDate)}" style="width:140px"></div><div><b>RO Type:</b> <input data-site="roType" value="${esc(s.roType)}" style="width:90px"></div>`:`<div><b>OTP:</b> ${otpYN(s.otpStatus)||'–'} ${esc(s.otpDate)}</div><div><b>RO Type:</b> ${esc(s.roType)||'–'}</div>`}<div><b>Contact:</b> ${esc((s.contact||[]).join(' · '))||'–'}</div>
  <div style="grid-column:1/-1"><b>Address:</b> ${esc(s.address)||'–'}</div><div class="mut" style="grid-column:1/-1">Last saved by ${esc(s.updatedBy||'–')} ${s.updatedAt?new Date(s.updatedAt).toLocaleString('en-IN'):''}${s.file?' · Source file: '+esc(s.file):''}</div></div>
@@ -381,5 +381,39 @@ async function readSerial(n,img,ocrSrc,pre){const url=img.toDataURL?img.toDataUR
   const cut=sc.__cut;delete sc.__cut;const ocr=Object.keys(sc).sort((a,b)=>sc[b]-sc[a]).slice(0,8);cands=uniq([...cands,...ocr]);show(cands);
   $('ocr-s').innerHTML=!cands.length?'No serial number found – zoom in closer, or type it below.':cut?'<b style="color:#c62828">⚠ The number touches the edge of the green box and may be cut – zoom out a little and 📷 Retake, or correct it below.</b>':'✔ Done – the most likely number is selected; check and confirm'}
  catch(e){$('ocr-s').textContent=(cands.length?'✔ Barcode read. ':'')+'Text reader unavailable – type the serial below.'}}
+
+/* ---------- Import delivered qty: Excel (matched by material code) or PDF / photo (read by AI) ---------- */
+const ncode=v=>clean(v).toUpperCase().replace(/\s+/g,'').replace(/^0+(?=\d)/,'');
+function impDel(){const f=document.createElement('input');f.type='file';f.accept='.xlsx,.xls,.xlsm,.csv,.pdf,application/pdf,image/*';f.onchange=()=>f.files[0]&&impFile(f.files[0]);f.click()}
+function impExcel(wb,s){const out={};let found=0;
+ for(const n of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});
+  const h=a.findIndex(r=>r.some(c=>/(mat(erial)?|item)\.?\s*code|^code$/i.test(clean(c))));if(h<0)continue;
+  const H=a[h].map(c=>clean(c).toLowerCase()),ix=k=>H.findIndex(x=>k.test(x));
+  const cc=ix(/(mat(erial)?|item)\.?\s*code|^code$/);
+  let qc=ix(/deliver|dispatch|receiv|issued|supplied|actual|challan\s*qty|sent/);if(qc<0)qc=H.findIndex(x=>/qty|quantity/.test(x)&&!/req|order|indent|pending|balance/.test(x));
+  if(qc<0)continue;const rc=ix(/ro\s*code|site\s*code|^ro$/);found++;
+  for(const r of a.slice(h+1)){const c=ncode(r[cc]);if(!c)continue;if(rc>=0&&clean(r[rc])&&clean(r[rc]).toUpperCase()!==s.ro)continue;
+   const q=Number(String(r[qc]).replace(/,/g,''));if(!isFinite(q)||String(r[qc]).trim()==='')continue;out[c]=(out[c]||0)+q}}
+ if(!found)throw new Error('No sheet with a material code column and a delivered / dispatched / received qty column was found.');return out}
+const b64of=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(f)});
+async function impFile(file){const s=SITES[CUR];if(!s)return;const ext=(file.name.split('.').pop()||'').toLowerCase();let map={},src='';
+ try{
+  if(/^(xlsx|xls|xlsm|csv)$/.test(ext)){if(!window.XLSX)throw new Error('Excel reader did not load – refresh the page.');setStatus('⏳ Reading '+file.name+'…');
+   map=impExcel(XLSX.read(await file.arrayBuffer(),{type:'array'}),s);src='Excel'}
+  else if(ext==='pdf'||/^image\//.test(file.type)){if(file.size>3*1024*1024)throw new Error('The file is larger than 3 MB. Please send a smaller PDF / photo, or use the Excel file.');
+   setStatus('⏳ AI is reading '+file.name+' (up to a minute)…');
+   const mime=ext==='pdf'?'application/pdf':(/^image\/(jpeg|png|webp)$/.test(file.type)?file.type:'image/jpeg');
+   const j=await api('deliveredQty',{data:await b64of(file),mime,items:s.items.map(i=>({code:i.code,desc:i.desc}))});
+   j.rows.forEach(r=>{map[ncode(r.code)]=(map[ncode(r.code)]||0)+r.qty});src='PDF (AI read – please check)'}
+  else throw new Error('Use an Excel (.xlsx / .xls / .csv) or PDF file, or a photo of the challan.');
+ }catch(e){setStatus('⚠ '+e.message);alert('Import failed: '+e.message);return}
+ const ch=[];s.items.forEach((i,n)=>{const c=ncode(i.code);if(c in map){const q=map[c];if(String(i.act)!==String(q))ch.push({n,i,q})}});
+ const hit=s.items.filter(i=>ncode(i.code) in map).length;
+ if(!hit){setStatus('');alert('No material codes of '+s.ro+' were found in '+file.name+'.');return}
+ if(!ch.length){setStatus('✔ Nothing to change');alert(hit+' material(s) found – the Actual Qty already matches.');return}
+ const L=ch.slice(0,25).map(x=>`• ${x.i.code} ${clean(x.i.desc).slice(0,40)}: Req ${x.i.req}, Actual ${x.i.act===''||x.i.act==null?'–':x.i.act} → ${x.q}`).join('\n');
+ if(!confirm(`Delivered qty from ${src}:\n\n${L}${ch.length>25?'\n… and '+(ch.length-25)+' more':''}\n\nFill these ${ch.length} Actual Qty value(s)?`)){setStatus('Import cancelled');return}
+ ch.forEach(({i,q})=>{i.act=String(q);if(!isBulk(i)&&q>unitsOf(i).length){ensureUnits(i);syncItem(i)}});
+ save();render();setStatus('✔ Actual Qty filled for '+ch.length+' material(s) from '+file.name)}
 load();
 </script><script src="/assets/support.js" defer></script></body></html>

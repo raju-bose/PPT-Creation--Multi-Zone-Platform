@@ -6,6 +6,7 @@ import { APP_COOKIE, nowMs, sb, verifySession } from '@/lib/core';
 /** Material Reconciliation (/materials): site folders in table mat_sites, shared by everyone signed in. */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const json = (data: any, status = 200) => NextResponse.json(data, { status });
 const roOf = (v: unknown) => String(v == null ? '' : v).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20);
@@ -95,6 +96,42 @@ export async function POST(req: NextRequest) {
         }
         console.error('materials ocr failed', last);
         throw new Error('AI reader failed.');
+      }
+      case 'deliveredQty': {
+        // Read delivered quantities from a delivery challan / dispatch PDF or photo, matched to this site's material codes.
+        const data = String(body.data || ''), mime = String(body.mime || '');
+        if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(mime) || !data || data.length > 4_300_000) throw new Error('Send a PDF or photo under 3 MB.');
+        const items = (Array.isArray(body.items) ? body.items : []).slice(0, 300).map((x: any) => ({ code: String(x?.code || '').slice(0, 40), desc: String(x?.desc || '').slice(0, 120) }));
+        if (!items.length) throw new Error('This site has no materials.');
+        const gkey = process.env.GEMINI_API_KEY;
+        if (!gkey) throw new Error('AI reader is not configured (GEMINI_API_KEY missing).');
+        const prompt = `This document is a delivery challan / dispatch note / material receipt for a fuel retail outlet site in India.
+Find the quantity actually DELIVERED / dispatched / received for each of these materials (match by material code first, otherwise by description):
+${items.map((x: any, i: number) => i + ': ' + x.code + ' | ' + x.desc).join('\n')}
+Use the delivered / dispatched / issued / received quantity column, NOT the requested/ordered quantity, rate or amount. If the same material appears on several lines, add them up. Skip materials not in the document.
+Reply ONLY with JSON: {"rows": [{"i": <index>, "qty": <number>, "found": "<short text of the matching line>"}]}`;
+        let last = '';
+        for (const gm of (await geminiModels(gkey))) {
+          try {
+            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'x-goog-api-key': gkey },
+              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data } }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }),
+              signal: AbortSignal.timeout(50000),
+            });
+            const t = await r.text();
+            if (!r.ok) { last += ' | ' + gm + ': ' + r.status + ' ' + t.slice(0, 200); continue; }
+            const txt = (JSON.parse(t)?.candidates?.[0]?.content?.parts || []).map((p: any) => (p.thought ? '' : p.text || '')).join('');
+            const m = txt.match(/\{[\s\S]*\}/);
+            const o = m ? JSON.parse(m[0]) : {};
+            const rows = (Array.isArray(o.rows) ? o.rows : [])
+              .filter((x: any) => Number.isInteger(x?.i) && x.i >= 0 && x.i < items.length && isFinite(Number(x.qty)) && Number(x.qty) >= 0)
+              .map((x: any) => ({ code: items[x.i].code, qty: Number(x.qty), found: String(x.found || '').slice(0, 120) }));
+            return json({ ok: true, rows, model: gm });
+          } catch (e: any) { last += ' | ' + gm + ': ' + (e?.message || e); }
+        }
+        console.error('materials deliveredQty failed', last);
+        throw new Error('AI could not read the document. Please try again or use the Excel file.');
       }
       case 'recoList': {
         const { data, error } = await db.from('reco_sheets').select('*').order('ro');
