@@ -436,6 +436,23 @@ async function postHandler(req: NextRequest, body: any) {
         await logAccess(req, session.name, session.role, 'site_deleted', out.label);
         return json({ ok: true }, 200, freshCookie);
       }
+      case 'uploadUrl': {
+        // big files (over ~3 MB) skip the 4.5 MB request limit of the server: the browser sends them straight to storage
+        const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || '');
+        if (!siteId || !folderId) throw new Error('Site and folder are required');
+        if (Number(payload.size) > MAX_UPLOAD) throw new Error('That file is too large. The limit is 12 MB.');
+        const path = storagePath(siteId, folderId, String(payload.fileName || 'file'));
+        const { data, error } = await sb().storage.from(B()).createSignedUploadUrl(path);
+        if (error || !data) throw new Error(error?.message || 'Could not start the upload');
+        return json({ ok: true, path, url: data.signedUrl }, 200, freshCookie);
+      }
+      case 'uploadDone': {
+        const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || ''), path = String(payload.path || '');
+        if (!siteId || !folderId || !path.startsWith(siteId + '/' + folderId + '/') || path.includes('..')) throw new Error('Bad upload');
+        const out = await recordPhoto(siteId, folderId, path, String(payload.fileName || 'file'), String(payload.type || 'application/octet-stream'), Number(payload.size) || 0, session);
+        await touchUser(session.name, session.role);
+        return json(out, 200, freshCookie);
+      }
       case 'upload': {
         const out = await upload(payload, session);
         await touchUser(session.name, session.role);
@@ -598,18 +615,25 @@ async function upload(payload: any, session: any) {
   if (!siteId || !folderId) throw new Error('Site and folder are required');
   const buf = Buffer.from(String(payload.data || ''), 'base64');
   if (buf.length > MAX_UPLOAD) throw new Error('That file is too large. The limit is 12 MB.');
-  const safe = fileName.replace(/[^A-Za-z0-9._-]/g, '_');
-  const path =
-    siteId + '/' + folderId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' + safe;
+  const path = storagePath(siteId, folderId, fileName);
   const up = await sb().storage.from(B()).upload(path, buf, { contentType: mime, upsert: true });
   if (up.error) throw new Error(up.error.message);
+  return recordPhoto(siteId, folderId, path, fileName, mime, buf.length, session);
+}
+
+function storagePath(siteId: string, folderId: string, fileName: string) {
+  const safe = fileName.replace(/[^A-Za-z0-9._-]/g, '_');
+  return siteId + '/' + folderId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' + safe;
+}
+
+async function recordPhoto(siteId: string, folderId: string, path: string, fileName: string, mime: string, size: number, session: any) {
   const row = {
     site_id: siteId,
     folder_id: folderId,
     file_id: path,
     file_name: fileName,
     mime,
-    size_bytes: buf.length,
+    size_bytes: size,
     uploaded_at: nowMs(),
     uploaded_by: String(session.name || 'Admin'),
     caption: '',
