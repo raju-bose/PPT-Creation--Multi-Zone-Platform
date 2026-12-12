@@ -3,11 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "prebuild": "node scripts/build-front-end.mjs && node scripts/four-du.mjs && node scripts/auto-fill.mjs && node scripts/fast-zip.mjs && node scripts/projects.mjs && node scripts/ppt-size.mjs && node scripts/folder-actions.mjs && node scripts/site-camera.mjs && node scripts/back-nav.mjs && node scripts/camera-after.mjs && node scripts/gps-place.mjs && node scripts/stamp-lines.mjs && node scripts/site-cert-link.mjs && node scripts/work-status.mjs && node scripts/mat-req.mjs && node scripts/slide-remove.mjs && node scripts/ux.mjs && node scripts/reco-link.mjs && node scripts/ip-scheme.mjs",
+    "prebuild": "node scripts/build-front-end.mjs && node scripts/four-du.mjs && node scripts/auto-fill.mjs && node scripts/fast-zip.mjs && node scripts/projects.mjs && node scripts/ppt-size.mjs && node scripts/folder-actions.mjs && node scripts/site-camera.mjs && node scripts/back-nav.mjs && node scripts/camera-after.mjs && node scripts/gps-place.mjs && node scripts/stamp-lines.mjs && node scripts/site-cert-link.mjs && node scripts/work-status.mjs && node scripts/mat-req.mjs && node scripts/slide-remove.mjs && node scripts/ux.mjs && node scripts/reco-link.mjs && node scripts/ip-scheme.mjs && node scripts/speed.mjs",
     "build": "next build",
     "start": "next start",
     "dev": "next dev",
-    "predev": "node scripts/build-front-end.mjs && node scripts/four-du.mjs && node scripts/auto-fill.mjs && node scripts/fast-zip.mjs && node scripts/projects.mjs && node scripts/ppt-size.mjs && node scripts/folder-actions.mjs && node scripts/site-camera.mjs && node scripts/back-nav.mjs && node scripts/camera-after.mjs && node scripts/gps-place.mjs && node scripts/stamp-lines.mjs && node scripts/site-cert-link.mjs && node scripts/work-status.mjs && node scripts/mat-req.mjs && node scripts/slide-remove.mjs && node scripts/ux.mjs && node scripts/reco-link.mjs && node scripts/ip-scheme.mjs"
+    "predev": "node scripts/build-front-end.mjs && node scripts/four-du.mjs && node scripts/auto-fill.mjs && node scripts/fast-zip.mjs && node scripts/projects.mjs && node scripts/ppt-size.mjs && node scripts/folder-actions.mjs && node scripts/site-camera.mjs && node scripts/back-nav.mjs && node scripts/camera-after.mjs && node scripts/gps-place.mjs && node scripts/stamp-lines.mjs && node scripts/site-cert-link.mjs && node scripts/work-status.mjs && node scripts/mat-req.mjs && node scripts/slide-remove.mjs && node scripts/ux.mjs && node scripts/reco-link.mjs && node scripts/ip-scheme.mjs && node scripts/speed.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.47.10",
@@ -22,6 +22,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/react": "19.0.4",
     "@types/react-dom": "19.0.2",
+    "esbuild": "^0.24.2",
     "typescript": "5.7.3"
   }
 }

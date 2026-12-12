@@ -497,8 +497,10 @@ async function postHandler(req: NextRequest, body: any) {
 
 async function list(payload: any, session: any) {
   const s = sb();
-  const siteRes = await s.from(T('sites')).select('*').order('created_at', { ascending: true });
-  const photoRes = await s.from(T('photos')).select('*').order('uploaded_at', { ascending: true });
+  const [siteRes, photoRes] = await Promise.all([
+    s.from(T('sites')).select('*').order('created_at', { ascending: true }),
+    s.from(T('photos')).select('*').order('uploaded_at', { ascending: true }),
+  ]);
   if (siteRes.error) throw new Error(siteRes.error.message);
   const sites = (siteRes.data || []).map(mapSite);
   const photos = (photoRes.data || []).map(mapPhoto);
