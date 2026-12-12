@@ -115,6 +115,13 @@ function ensureUnits(i){const bulk=isBulk(i),sn=clean(i.serial).split(/\s*,\s*/)
  while(U.length<want)U.push({make:f.make||'',model:f.model||'',dev:f.dev||'',serial:'',ip:'',inst:f.inst||''});
  while(U.length>want&&!clean(U[U.length-1].serial)&&!clean(U[U.length-1].ip))U.pop();return U}
 /* keep the line-level fields (used by other pages, PPT Support and older exports) in step with the units */
+/* IP scheme saved on the platform (🌐 IP Scheme) fills the IP of every matching unit, so all pages show the same IPs */
+const SCH={};const schN=x=>String(x||'').toLowerCase().replace(/\s+\d+$/,'').replace(/[^a-z0-9]/g,'');
+function ipFill(s){const ro=s.ro;if(SCH[ro]===undefined){SCH[ro]=null;fetch('/api/ipscheme?ro='+encodeURIComponent(ro),{credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(j=>{SCH[ro]=j&&j.ok?j:{rows:[]};if(CUR===ro&&(j.rows||[]).length)render()}).catch(()=>{SCH[ro]={rows:[]}});return}
+ const sc=SCH[ro];if(!sc||!sc.rows||!sc.rows.length)return;const left=sc.rows.slice();let changed=false;
+ s.items.forEach(i=>{const n=schN(i.desc);if(!n)return;const mine=[];for(let k=0;k<left.length;)if(schN(left[k].name)===n)mine.push(left.splice(k,1)[0]);else k++;
+  if(!mine.length)return;const U=ensureUnits(i);mine.forEach((h,k)=>{const u=U[k];if(u&&clean(u.ip)!==h.ip){u.ip=h.ip;changed=true}});syncItem(i)});
+ if(changed&&!VIEWONLY){try{save(ro)}catch(e){}}}
 function syncItem(i){const U=i.units||[];i.make=uniq(U.map(u=>u.make)).join(', ');i.model=uniq(U.map(u=>u.model)).join(', ');i.dev=uniq(U.map(u=>u.dev)).join(', ');
  i.serial=U.map(u=>clean(u.serial)).filter(Boolean).join(', ');i.ip=U.map(u=>clean(u.ip)).filter(Boolean).join(', ')}
 /* fill make/model/serial/IP once per line: make & model only from the Device Master */
@@ -213,7 +220,7 @@ function kpiHtml(s){const t=stats(s);return`<div class="kpis"><div class="kpi"><
 function render(){const s=SITES[CUR];if(!s)return back();document.getElementById('home').hidden=true;const el=document.getElementById('site');el.hidden=false;
  if(!INV||!MASTER){el.innerHTML='<p>⏳ Loading inventory and Device Master…</p>';return}
  const ow=el.querySelector('.wrap'),sx=ow?ow.scrollLeft:0,sy=ow?ow.scrollTop:0;
- s.items.forEach(i=>prefill(s,i));
+ s.items.forEach(i=>prefill(s,i));ipFill(s);
  siteInfo(s);let sr=1;const rows=s.items.map((i,n)=>{const h=rowMatch(i)?itemRows(s,i,n,sr):'';sr+=unitsOf(i).length;return h}).join('')||`<tr><td colspan="26" style="padding:14px" class="mut">No materials match this filter.</td></tr>`;
  const F=(k,l)=>`<button data-f="${k}" class="${FILTER===k?'on':''}">${l}</button>`;
  el.innerHTML=`<div class="bar noprint"><button class="btn g" data-act="back">← Folders</button>${VIEWONLY?'':EDIT?'<button class="btn b" data-act="prev">👁 Preview</button>':'<button class="btn" data-act="edit">✏ Edit</button>'}
@@ -294,7 +301,7 @@ function delFolder(ro){const s=SITES[ro];if(!s)return;if(!confirm(`Delete folder
 function del(){delFolder(CUR)}
 
 /* ---------- Excel export: styled reconciliation sheet + one-row-per-unit sheet in the NRO Site inventory layout ---------- */
-function exportX(){if(!window.XLSX)return alert('Excel library did not load – check internet and refresh.');const s=siteInfo(SITES[CUR]);s.items.forEach(i=>{prefill(s,i);instFill(s,i)});const t=stats(s);
+function exportX(){if(!window.XLSX)return alert('Excel library did not load – check internet and refresh.');const s=siteInfo(SITES[CUR]);s.items.forEach(i=>{prefill(s,i);instFill(s,i)});ipFill(s);const t=stats(s);
  const B={style:'thin',color:{rgb:'B0B7C0'}},BOR={top:B,bottom:B,left:B,right:B};
  const st=(fill,o={})=>({font:{bold:!!o.b,color:{rgb:o.c||'1B2430'},sz:o.sz||10},fill:fill?{fgColor:{rgb:fill}}:undefined,border:o.nob?undefined:BOR,alignment:{vertical:'center',horizontal:o.h||'left',wrapText:!!o.w}});
  const hd=['Sr','Project','Region','State','RO Code','RO Name','OTP Status','OTP Date','RO Type','Material Description','Material Code','UOM','Req. Qty','Actual Qty','Diff (Req−Actual)','Status','Unit','Device Type','Make','Model','Serial No','IP address','Installation Status','Site Inventory Make / Model','Remarks'];
