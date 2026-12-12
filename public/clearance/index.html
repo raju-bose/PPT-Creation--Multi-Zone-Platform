@@ -92,9 +92,17 @@ const tbl=(head,rows)=>rows.length?`<table ${TB}><tr>${head.map(h=>`<th style="b
 let INV=null;fetch('/materials/inventory.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{INV=j;if(SUB)openSub(SUB)}).catch(()=>{});
 const STC={Assam:'AS',Bihar:'BR',Jharkhand:'JH','West Bengal':'WB',Odisha:'OD',Orissa:'OD',Tripura:'TR',Meghalaya:'ML',Manipur:'MN',Nagaland:'NL',Mizoram:'MZ','Arunachal Pradesh':'AR',Sikkim:'SK'};
 const ok=v=>v&&!/^(NA|N\/A|-)$/i.test(String(v).trim());
-function invRows(ro){if(!INV)return[];const c=INV.cols,i=n=>c.indexOf(n);return INV.rows.filter(x=>x[i('RO Code')]===ro).map(x=>({state:x[i('State')],name:x[i('RO Name')],d:x[i('Material Description')]||'',make:x[i('Make')],model:x[i('Model')],sn:x[i('Serial No')],ip:x[i('IP address')]}))}
+function invRows0(ro){if(!INV)return[];const c=INV.cols,i=n=>c.indexOf(n);return INV.rows.filter(x=>x[i('RO Code')]===ro).map(x=>({state:x[i('State')],name:x[i('RO Name')],d:x[i('Material Description')]||'',make:x[i('Make')],model:x[i('Model')],sn:x[i('Serial No')],ip:x[i('IP address')]}))}
+/* IP scheme saved on the platform (🌐 IP Scheme) wins over the site inventory: same IPs everywhere */
+const SCH={};const schN=x=>String(x||'').toLowerCase().replace(/\s+\d+$/,'').replace(/[^a-z0-9]/g,'');
+function schLoad(ro){if(!ro||SCH[ro]!==undefined)return;SCH[ro]=null;fetch('/api/ipscheme?ro='+encodeURIComponent(ro),{credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(j=>{SCH[ro]=j&&j.ok?j:{rows:[]};if(CUR===ro&&(j.rows||[]).length){if(SUB)openSub(SUB);else openSite(ro)}}).catch(()=>{SCH[ro]={rows:[]}})}
+function invRows(ro){const R=invRows0(ro);schLoad(ro);const sc=SCH[ro];if(!sc||!sc.rows||!sc.rows.length)return R;const left=sc.rows.slice();
+ const take=d=>{const n=schN(d);if(!n)return null;let k=left.findIndex(x=>schN(x.name)===n);if(k<0)k=left.findIndex(x=>{const m=schN(x.name);return m&&(m.includes(n)||n.includes(m))});return k<0?null:left.splice(k,1)[0]};
+ R.forEach(x=>{const h=take(x.d);if(h){x.ip=h.ip;if(!ok(x.sn)&&ok(h.sn))x.sn=h.sn;if(!ok(x.make)&&h.make)x.make=h.make;if(!ok(x.model)&&h.model)x.model=h.model}});
+ const st=(R[0]||{}).state||'',nm=(R[0]||{}).name||'';left.forEach(h=>R.push({state:st,name:nm,d:h.name,make:h.make,model:h.model,sn:h.sn,ip:h.ip}));return R}
 const find=(rows,re)=>rows.filter(x=>re.test(x.d));
-function invDefaults(s){const R=invRows(s.ro);if(!R.length)return{};const one=re=>find(R,re)[0]||{};
+function invDefaults(s){const d=invDefaults0(s),sc=SCH[s.ro];if(sc&&sc.rows&&sc.rows.length){const g=(n,k)=>sc[n]&&ok(sc[n][k])?sc[n][k]:'';if(g('main','gw'))d.gw=g('main','gw');if(g('cctv','gw'))d.cctvgw=g('cctv','gw');if(g('cctv','mask'))d.mask=g('cctv','mask')}return d}
+function invDefaults0(s){const R=invRows(s.ro);if(!R.length)return{};const one=re=>find(R,re)[0]||{};
  const router=one(/ISR|ROUTER/i),atg=one(/ATG Controller/i),ipc=one(/INDUSTRIAL PC/i),nvr=one(/^NVR/i);
  const du=find(R,/DU Sump/i),stp=find(R,/STP Sump/i),ints=find(R,/INTERSTITIAL/i),probes=find(R,/ATG PROBE/i),opt=find(R,/^OPT/i);
  let cctvgw='';if(ok(nvr.ip)){const p=nvr.ip.split('.').map(Number);p[3]=(p[3]&~31)+1;cctvgw=p.join('.')}
