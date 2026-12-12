@@ -594,6 +594,63 @@ Reply ONLY with JSON: {"device": "<what it is, e.g. ATG Probe, Tank Sump Sensor,
         }
         return json({ ok: true, ...r, ro, saved }, 200, freshCookie);
       }
+      case 'comments': {
+        // site chat: the PPT team and engineers talk about a site / folder (reshoots, questions)
+        const siteId = String(payload.siteId || '');
+        await assertSiteAccess(siteId, session);
+        const { data, error } = await sb().from('site_comments').select('id,folder_id,by_name,role,body,photo_id,at').eq('scope', isProjects() ? 'prj' : 'nro').eq('site_id', siteId).order('at', { ascending: true }).limit(500);
+        if (error) throw new Error(error.message);
+        return json({ ok: true, comments: data || [] }, 200, freshCookie);
+      }
+      case 'comment': {
+        if (session.role === 'viewer') return json({ ok: false, error: 'View-only logins cannot write in the chat.' }, 403);
+        const siteId = String(payload.siteId || ''), text = String(payload.text || '').trim().slice(0, 2000);
+        await assertSiteAccess(siteId, session);
+        if (!text) throw new Error('Type a message.');
+        const row = { scope: isProjects() ? 'prj' : 'nro', site_id: siteId, folder_id: payload.folderId ? String(payload.folderId).slice(0, 80) : null, by_name: session.name, role: session.role, body: text, photo_id: payload.photoId ? String(payload.photoId).slice(0, 80) : null, at: nowMs() };
+        const { error } = await sb().from('site_comments').insert(row);
+        if (error) throw new Error(error.message);
+        return json({ ok: true, comment: row }, 200, freshCookie);
+      }
+      case 'commentFeed': {
+        // newest chat messages on the sites this login can see (for the 🔔 badge)
+        const since = Number(payload.since) || 0;
+        const { data } = await sb().from('site_comments').select('site_id,by_name,body,at').eq('scope', isProjects() ? 'prj' : 'nro').gt('at', since).order('at', { ascending: false }).limit(50);
+        const { data: st } = await sb().from(T('sites')).select('id,engineers');
+        const open = new Set((st || []).filter((r: any) => siteOpenTo(r.engineers, session)).map((r: any) => String(r.id)));
+        return json({ ok: true, feed: (data || []).filter((c: any) => open.has(String(c.site_id)) && c.by_name !== session.name) }, 200, freshCookie);
+      }
+      case 'siteAsk': {
+        // AI chat about one site: answers only from this site's folders, photos, serials, clearance, material and IP scheme
+        const siteId = String(payload.siteId || ''), q = String(payload.q || '').trim().slice(0, 400);
+        await assertSiteAccess(siteId, session);
+        if (!q) throw new Error('Type a question.');
+        const { data: st } = await sb().from(T('sites')).select('*').eq('id', siteId).maybeSingle();
+        if (!st) throw new Error('Site not found');
+        const code = String(st.code || '').toUpperCase();
+        const [ph, clr, mat] = await Promise.all([
+          sb().from(T('photos')).select('folder_id,file_name,caption,serial,uploaded_by,uploaded_at').eq('site_id', siteId).limit(2000),
+          sb().from('clr_sites').select('data').eq('ro', code).maybeSingle(),
+          sb().from('mat_sites').select('data').eq('ro', code).maybeSingle(),
+        ]);
+        const folders = (Array.isArray(st.subfolders) ? st.subfolders : []).map((f: any) => ({ id: String(f.id || f), name: String(f.name || f) })).filter((f: any) => !f.name.startsWith('~NR~'));
+        const byF: Record<string, any[]> = {};
+        for (const p of ph.data || []) (byF[p.folder_id] = byF[p.folder_id] || []).push(p);
+        const d = (t: number) => (t ? new Date(Number(t) + 5.5 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : '');
+        const facts = {
+          site: { code, name: st.name, state: st.state, address: st.address, latlong: st.latlong, engineers: st.engineers, pptMade: d(st.ppt_created_at || st.ppt_updated_at) || 'no' },
+          folders: folders.map((f: any) => ({ name: f.name, photos: (byF[f.id] || []).length, last: d(Math.max(0, ...(byF[f.id] || []).map((p: any) => Number(p.uploaded_at) || 0))), by: [...new Set((byF[f.id] || []).map((p: any) => p.uploaded_by))].join(', '),
+            captions: (byF[f.id] || []).map((p: any) => p.caption).filter(Boolean).slice(0, 5), serials: (byF[f.id] || []).map((p: any) => p.serial).filter(Boolean).slice(0, 10) })),
+          ipScheme: (st.ip_scheme?.rows || []).filter((r: any) => r.ip).map((r: any) => r.name + ' ' + r.ip),
+          clearance: clr.data?.data ? { sent: Object.keys(clr.data.data.sent || {}), devices: clr.data.data.devices || '', details: String(clr.data.data.details || '').slice(0, 1500) } : 'no clearance folder',
+          material: mat.data?.data ? (mat.data.data.items || []).slice(0, 200).map((i: any) => [i.desc, 'req ' + i.req, 'act ' + (i.act ?? ''), i.serial || '', i.ip || ''].join(' | ')) : 'no material sheet',
+        };
+        const o = await geminiJson([{ text: `You help the team of a fuel retail outlet (petrol pump) installation project in India. Answer the question about ONE site using ONLY these facts (JSON). If the facts do not contain the answer, say so. Be short and exact (max 5 sentences, or a short list).
+FACTS: ${JSON.stringify(facts).slice(0, 60000)}
+QUESTION: "${q.replace(/"/g, "'")}"
+Reply ONLY with JSON: {"answer":"<answer>"}` }]);
+        return json({ ok: true, answer: String(o.answer || 'No answer.') }, 200, freshCookie);
+      }
       case 'twoStep': {
         // switch the two-step login on / off for the signed-in PPT team member
         if (!isPpt && session.role !== 'viewer') return pptOnly('use two-step login');
