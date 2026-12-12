@@ -157,3 +157,7 @@ alter table public.coordinator_contacts add column if not exists phone text not 
 -- Material Balance Sheet (/reco)
 create table if not exists public.reco_sheets (ro text primary key, data jsonb not null default '{}'::jsonb, updated_by text not null default '', updated_at bigint not null default (extract(epoch from now())*1000)::bigint);
 alter table public.reco_sheets enable row level security;
+
+-- sort indexes for the startup list query
+create index if not exists photos_uploaded_at_idx on public.photos (uploaded_at);
+create index if not exists sites_created_at_idx on public.sites (created_at);
