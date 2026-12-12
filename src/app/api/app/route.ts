@@ -19,7 +19,7 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const MAX_UPLOAD = 12 * 1024 * 1024;
+const MAX_UPLOAD = 20 * 1024 * 1024;
 const BUCKET = 'photos';
 /**
  * The same API serves NRO and PPT Projects. A request with scope "projects" (the /projects page) reads and writes
@@ -478,7 +478,7 @@ async function postHandler(req: NextRequest, body: any) {
         // big files (over ~3 MB) skip the 4.5 MB request limit of the server: the browser sends them straight to storage
         const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || '');
         if (!siteId || !folderId) throw new Error('Site and folder are required');
-        if (Number(payload.size) > MAX_UPLOAD) throw new Error('That file is too large. The limit is 12 MB.');
+        if (Number(payload.size) > MAX_UPLOAD) throw new Error('That file is too large. The limit is 20 MB.');
         await assertSiteAccess(siteId, session);
         const path = storagePath(siteId, folderId, String(payload.fileName || 'file'));
         const { data, error } = await sb().storage.from(B()).createSignedUploadUrl(path);
@@ -658,7 +658,7 @@ async function upload(payload: any, session: any) {
   if (!siteId || !folderId) throw new Error('Site and folder are required');
   await assertSiteAccess(siteId, session);
   const buf = Buffer.from(String(payload.data || ''), 'base64');
-  if (buf.length > MAX_UPLOAD) throw new Error('That file is too large. The limit is 12 MB.');
+  if (buf.length > MAX_UPLOAD) throw new Error('That file is too large. The limit is 20 MB.');
   const path = storagePath(siteId, folderId, fileName);
   const up = await sb().storage.from(B()).upload(path, buf, { contentType: mime, upsert: true });
   if (up.error) throw new Error(up.error.message);
