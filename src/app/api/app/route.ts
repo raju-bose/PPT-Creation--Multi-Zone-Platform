@@ -1,3 +1,4 @@
+import { checkCode, newSecret, otpUri } from '@/lib/totp';
 import { NextRequest, NextResponse } from 'next/server';
 import { geminiModels } from '@/lib/gemini';
 import * as XLSX from 'xlsx';
@@ -109,6 +110,7 @@ function mapPhoto(row: any) {
     uploadedAt: row.uploaded_at || 0,
     uploadedBy: row.uploaded_by || '',
     caption: row.caption || '',
+    serial: row.serial || null,
   };
 }
 
@@ -322,6 +324,14 @@ async function login(req: NextRequest, payload: any) {
         { ok: false, error: 'Wrong password for ' + member.login_id + '. PPT team members sign in with their own password.' },
         401,
       );
+    }
+    // two-step login: once switched on for this login, the 6-digit authenticator code is also needed
+    if (member.totp_secret) {
+      if (!payload.otp) return json({ ok: false, need2fa: true, error: 'Enter the 6-digit code from your authenticator app.' }, 200);
+      if (!checkCode(member.totp_secret, payload.otp)) {
+        await logAccess(req, member.login_id, 'ppt', 'login_failed', 'Wrong two-step code');
+        return json({ ok: false, need2fa: true, error: 'That code is not right. Use the current 6-digit code from your authenticator app.' }, 401);
+      }
     }
     const role: Role = member.role === 'viewer' ? 'viewer' : 'ppt';
     const sess = makeSession(member.login_id, role, role === 'ppt' && !!member.is_owner);
@@ -583,6 +593,58 @@ Reply ONLY with JSON: {"device": "<what it is, e.g. ATG Probe, Tank Sump Sensor,
           }
         }
         return json({ ok: true, ...r, ro, saved }, 200, freshCookie);
+      }
+      case 'twoStep': {
+        // switch the two-step login on / off for the signed-in PPT team member
+        if (!isPpt && session.role !== 'viewer') return pptOnly('use two-step login');
+        const u = await findPptUser(session.name);
+        if (!u) throw new Error('Login not found');
+        const op = String(payload.op || 'status');
+        if (op === 'status') return json({ ok: true, on: !!u.totp_secret }, 200, freshCookie);
+        if (op === 'start') {
+          const secret = newSecret();
+          await sb().from('app_users').update({ totp_pending: secret }).eq('id', u.id);
+          return json({ ok: true, secret, uri: otpUri(secret, u.login_id) }, 200, freshCookie);
+        }
+        if (op === 'confirm') {
+          if (!checkCode(u.totp_pending, payload.code)) throw new Error('That code is not right. Type the current 6-digit code shown in the app.');
+          await sb().from('app_users').update({ totp_secret: u.totp_pending, totp_pending: null }).eq('id', u.id);
+          await logAccess(req, u.login_id, session.role, 'user', 'Two-step login switched on');
+          return json({ ok: true, on: true }, 200, freshCookie);
+        }
+        if (op === 'off') {
+          if (!checkCode(u.totp_secret, payload.code)) throw new Error('That code is not right.');
+          await sb().from('app_users').update({ totp_secret: null, totp_pending: null }).eq('id', u.id);
+          await logAccess(req, u.login_id, session.role, 'user', 'Two-step login switched off');
+          return json({ ok: true, on: false }, 200, freshCookie);
+        }
+        throw new Error('Unknown option');
+      }
+      case 'pptVersionUrl': {
+        // every generated PPT is kept (bucket ppt-versions/<siteId>/<time>__<who>.pptx) so older ones can be opened again
+        if (!isPpt) return pptOnly('save a PPT version');
+        const siteId = String(payload.siteId || '').replace(/[^\w-]/g, '');
+        if (!siteId) throw new Error('Site is required');
+        const who = String(session.name || 'user').replace(/[^\w ]/g, '').trim().slice(0, 40).replace(/ /g, '_') || 'user';
+        const ext = String(payload.ext || 'pptx') === 'pdf' ? 'pdf' : 'pptx';
+        const path = `${siteId}/${Date.now()}__${who}.${ext}`;
+        const { data, error } = await sb().storage.from('ppt-versions').createSignedUploadUrl(path);
+        if (error || !data) throw new Error(error?.message || 'Could not save the version');
+        return json({ ok: true, path, url: data.signedUrl }, 200, freshCookie);
+      }
+      case 'pptVersions': {
+        if (!isPpt && session.role !== 'viewer') return pptOnly('see PPT versions');
+        const siteId = String(payload.siteId || '').replace(/[^\w-]/g, '');
+        if (!siteId) throw new Error('Site is required');
+        const { data, error } = await sb().storage.from('ppt-versions').list(siteId, { limit: 100, sortBy: { column: 'name', order: 'desc' } });
+        if (error) throw new Error(error.message);
+        const files = (data || []).filter((f) => /\.(pptx|pdf)$/.test(f.name));
+        const signed = files.length ? (await sb().storage.from('ppt-versions').createSignedUrls(files.map((f) => siteId + '/' + f.name), 3600)).data || [] : [];
+        const versions = files.map((f, i) => {
+          const [t, w] = f.name.replace(/\.(pptx|pdf)$/, '').split('__');
+          return { at: Number(t) || 0, by: String(w || '').replace(/_/g, ' '), size: Number((f.metadata as any)?.size) || 0, kind: f.name.endsWith('.pdf') ? 'pdf' : 'pptx', url: signed[i]?.signedUrl || '' };
+        });
+        return json({ ok: true, versions }, 200, freshCookie);
       }
       case 'checkIn':
       case 'checkOut': {

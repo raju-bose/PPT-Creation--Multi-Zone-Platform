@@ -13,6 +13,7 @@ const nextConfig = {
       { source: '/reco', destination: '/reco/index.html' },
       { source: '/pending', destination: '/pending/index.html' },
       { source: '/clearance', destination: '/clearance/index.html' },
+      { source: '/signoff', destination: '/signoff/index.html' },
     ];
   },
 };

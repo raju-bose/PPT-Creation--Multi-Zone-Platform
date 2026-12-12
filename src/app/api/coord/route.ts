@@ -22,6 +22,7 @@ export async function POST(req: NextRequest) {
         const { rows, photos } = await overview();
         return json({ ok: true, user: s.name, rows, eng: engineerStats(rows, photos), summary: summaryLines(rows, photos) });
       }
+      case 'work': return json({ ok: true, ...(await work(String(body.day || ''))) });
       case 'search': return json({ ok: true, ...(await search(String(body.q || ''))) });
       case 'ask': return json({ ok: true, ...(await ask(String(body.q || ''))) });
       default: return json({ ok: false, error: 'Unknown action' }, 400);
@@ -93,4 +94,32 @@ Answer briefly and exactly from the data (no guessing). Reply ONLY with JSON: {"
   }
   console.error('[coord] ask failed', last);
   throw new Error('AI is busy, please try again.');
+}
+
+/** Daily work report: who checked in where, for how long, and how many photos each person uploaded that day (IST). */
+async function work(day: string) {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+  const from = Date.parse(d + 'T00:00:00+05:30'), to = from + 86400000;
+  const db = sb();
+  const [v, a, b, pa, pb] = await Promise.all([
+    db.from('site_visits').select('*').gte('in_at', from).lt('in_at', to).limit(5000),
+    db.from('sites').select('id,code,name').limit(5000),
+    db.from('prj_sites').select('id,code,name').limit(5000),
+    db.from('photos').select('site_id,uploaded_by,uploaded_at').gte('uploaded_at', from).lt('uploaded_at', to).limit(50000),
+    db.from('prj_photos').select('site_id,uploaded_by,uploaded_at').gte('uploaded_at', from).lt('uploaded_at', to).limit(50000),
+  ]);
+  if (v.error) throw new Error(v.error.message);
+  const site: Record<string, string> = {};
+  for (const r of [...(a.data || []), ...(b.data || [])]) site[r.id] = (r.code || '') + ' ' + (r.name || '');
+  const people: Record<string, { name: string; visits: any[]; photos: number; sites: Set<string> }> = {};
+  const P = (n: string) => (people[n] = people[n] || { name: n, visits: [], photos: 0, sites: new Set() });
+  for (const r of v.data || []) {
+    const p = P(String(r.user_name || '?'));
+    p.visits.push({ site: site[r.site_id] || '?', in: Number(r.in_at) || 0, out: Number(r.out_at) || 0, inDist: r.in_dist, outDist: r.out_dist });
+    p.sites.add(site[r.site_id] || '?');
+  }
+  for (const r of [...(pa.data || []), ...(pb.data || [])]) { const p = P(String(r.uploaded_by || '?')); p.photos++; p.sites.add(site[r.site_id] || '?'); }
+  const list = Object.values(people).map((p) => ({ name: p.name, photos: p.photos, sites: [...p.sites], visits: p.visits.sort((x, y) => x.in - y.in),
+    minutes: p.visits.reduce((t, x) => t + (x.out && x.out > x.in ? Math.round((x.out - x.in) / 60000) : 0), 0) })).sort((x, y) => y.photos + y.minutes - (x.photos + x.minutes));
+  return { day: d, people: list };
 }

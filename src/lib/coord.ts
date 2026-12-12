@@ -9,6 +9,14 @@ const CLR_CORE = ['JIO_AIRFIBER', 'ATG', 'AUTOMATION', 'CCTV'];
 const CLR_LABEL: Record<string, string> = { JIO_AIRFIBER: 'Jio Air-Fiber', ATG: 'ATG', AUTOMATION: 'Automation', CCTV: 'CCTV', OEM_AMS: 'AMS', OEM_EPS: 'EPS', OEM_IPC: 'IPC', OEM_MMS: 'MMS', OEM_OPT: 'OPT' };
 const DAY = 86400000;
 const STUCK_DAYS = 3;
+export const CLR_DUE_DAYS = 7;
+/** "Lat 24.646445° Long 84.953309°" or "24.64, 84.95" -> numbers */
+function latLng(v: any): { lat: number | null; lng: number | null } {
+  const n = String(v || '').match(/-?\d+(?:\.\d+)?/g);
+  if (!n || n.length < 2) return { lat: null, lng: null };
+  const lat = Number(n[0]), lng = Number(n[1]);
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng) ? { lat, lng } : { lat: null, lng: null };
+}
 
 export type Stage = 'green' | 'yellow' | 'red';
 export type SiteRow = {
@@ -18,6 +26,7 @@ export type SiteRow = {
   clrSent: string[]; clrPending: string[]; material: 'sheet' | 'reco' | '';
   stages: { photos: Stage; ppt: Stage; clearance: Stage; material: Stage };
   stuck: boolean; done: boolean; uploaders: string[];
+  lat: number | null; lng: number | null; clrDueAt: number; clrOverdue: boolean;
 };
 
 const folderList = (r: any) => (Array.isArray(r.subfolders) ? r.subfolders : [])
@@ -71,6 +80,10 @@ export async function overview() {
       region: r.region || '', zone: zoneLabel(r.region), engineers: String(r.engineers || ''), folders: folders.length, filled, missing, photos: ph.length,
       firstUpload: times.length ? Math.min(...times) : 0, lastUpload, createdAt: Number(r.created_at) || 0, pptAt, clrSent: clrSent.map((t) => CLR_LABEL[t]), clrPending, material, stages,
       stuck: !done && !!since && now - since > STUCK_DAYS * DAY, done, uploaders: [...new Set(ph.map((p) => String(p.uploaded_by || '')).filter(Boolean))],
+      ...latLng(r.latlong),
+      // clearance mails are due CLR_DUE_DAYS after the first photo upload (or site creation)
+      clrDueAt: ((times.length ? Math.min(...times) : 0) || Number(r.created_at) || now) + CLR_DUE_DAYS * DAY,
+      clrOverdue: clrPending.length > 0 && now > ((times.length ? Math.min(...times) : 0) || Number(r.created_at) || now) + CLR_DUE_DAYS * DAY,
     };
   });
   return { rows, photos: allPhotos };
@@ -122,6 +135,6 @@ export function summaryLines(rows: SiteRow[], photos: any[]) {
   L.push(`⏸ Stuck (no upload for ${STUCK_DAYS}+ days, not finished): ${stuck.length}`);
   stuck.slice(0, 25).forEach((s) => L.push(`  • ${s.code} ${s.name}: last upload ${s.lastUpload ? fmt(s.lastUpload) : 'never'}, ${s.missing.length} folder${s.missing.length === 1 ? '' : 's'} empty${s.engineers ? ' – ' + s.engineers : ''}`));
   L.push(`✉ Clearance mails pending: ${clr.length} site${clr.length === 1 ? '' : 's'}`);
-  clr.slice(0, 25).forEach((s) => L.push(`  • ${s.code} ${s.name}: ${s.clrPending.join(', ')}`));
+  clr.sort((x, y) => x.clrDueAt - y.clrDueAt).slice(0, 25).forEach((s) => L.push(`  • ${s.clrOverdue ? '🔴 OVERDUE ' : ''}${s.code} ${s.name}: ${s.clrPending.join(', ')} (due ${fmt(s.clrDueAt)})`));
   return L;
 }

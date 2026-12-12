@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Document sign-off</title>
+<style>
+body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f3f6f4;color:#1b2a22}
+header{background:#00A44F;color:#fff;padding:14px 18px}header h1{margin:0;font-size:19px}
+main{max-width:640px;margin:16px auto;padding:0 14px}.card{background:#fff;border:1px solid #dbe5df;border-radius:12px;padding:16px;margin-bottom:14px}
+label{display:block;font-weight:600;margin:10px 0 4px}input,textarea{width:100%;box-sizing:border-box;font:inherit;padding:9px 10px;border:1px solid #c8d4cd;border-radius:8px}
+.btn{display:inline-block;border:0;border-radius:8px;padding:11px 16px;font:600 15px system-ui;cursor:pointer;text-decoration:none;background:#00A44F;color:#fff}
+.btn.o{background:#fff;color:#b26a00;border:1px solid #e0a040}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.ok{color:#00843f}.bad{color:#c62828}.muted{color:#5e6f66;font-size:13px}
+</style></head><body>
+<header><h1>✍ Installation &amp; Certification Document – sign-off</h1></header>
+<main id="m"><div class="card">Loading…</div></main>
+<script>
+const $=s=>document.querySelector(s),esc=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const T=new URLSearchParams(location.hash.slice(1)).get('t')||'',when=t=>new Date(t).toLocaleString('en-IN');
+async function api(action,p={}){const r=await fetch('/api/signoff',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action,t:T,...p})});const j=await r.json().catch(()=>({}));if(!j.ok)throw new Error(j.error||'Server problem');return j}
+const hist=h=>h.length?'<div class="card"><b>Sign-off record</b>'+h.map(x=>`<p>${x.decision==='approved'?'<span class="ok">✔ Approved</span>':'<span class="bad">✎ Changes asked</span>'} by <b>${esc(x.client_name)}</b>${x.designation?' ('+esc(x.designation)+')':''} on ${esc(when(x.at))}${x.comment?'<br><span class="muted">'+esc(x.comment)+'</span>':''}</p>`).join('')+'</div>':'';
+(async()=>{let j;try{j=await api('view')}catch(e){$('#m').innerHTML='<div class="card bad">'+esc(e.message)+'</div>';return}
+ $('#m').innerHTML=`<div class="card"><h2 style="margin:0 0 4px">${esc(j.code)} ${esc(j.name)}</h2><p class="muted">${esc(j.address)}</p>
+ ${j.doc?`<p>Document of ${esc(when(j.doc.at))}</p><a class="btn" target="_blank" href="${esc(j.doc.url)}">📄 Open the document (${j.doc.kind.toUpperCase()})</a>`:'<p class="bad">The document has not been uploaded yet.</p>'}</div>
+ <div class="card"><b>Your decision</b><label for="n">Full name</label><input id="n" autocomplete="name"><label for="d">Designation / company</label><input id="d"><label for="c">Comments <span class="muted">(needed if you ask for changes)</span></label><textarea id="c" rows="3"></textarea>
+ <div class="row"><button class="btn" id="ap">✔ I approve this document</button><button class="btn o" id="ch">✎ Ask for changes</button></div><p id="msg"></p></div><div id="h">${hist(j.history)}</div>`;
+ const go=async decision=>{$('#msg').textContent='Saving…';try{const r=await api('sign',{decision,name:$('#n').value,designation:$('#d').value,comment:$('#c').value});$('#msg').innerHTML='<span class="ok">✔ Recorded on '+esc(when(r.at))+'. Thank you.</span>';$('#h').innerHTML=hist(r.history)}catch(e){$('#msg').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}};
+ $('#ap').onclick=()=>go('approved');$('#ch').onclick=()=>go('changes')})();
+</script></body></html>
