@@ -19,7 +19,7 @@ rep(`if(el.k==="line") return '<div style="position:absolute;left:'+px(el.x)+';t
 
 const code = String.raw`
 /* ===== label boxes with arrows for the panel / rack photos ===== */
-const LBL={fill:"00A44F",line:"005C2B",text:"FFFFFF",arrow:"E53935",pt:3,size:12};
+const LBL={fill:"00A44F",line:"005C2B",text:"FFFFFF",arrow:"00A44F",pt:4.5,size:12};
 function labelEls(L){ const o=[], h=L.h||(L.t.length>11&&L.bw<1.3?0.46:0.38), y=L.cy-h/2;
   o.push({k:"rect",x:L.bx,y,w:L.bw,h,fill:LBL.fill,line:LBL.line,pt:1});
   o.push({k:"text",x:L.bx+0.03,y,w:L.bw-0.06,h,text:L.t,size:L.size||LBL.size,bold:true,color:LBL.text,align:"center",valign:"middle"});
