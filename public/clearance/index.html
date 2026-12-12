@@ -268,7 +268,7 @@ async function aiSort(){api('clientlog',{msg:'aiSort start: '+SHARED.length+' fi
  const res=new Array(files.length);
  const one=async i=>{const f=files[i];let r={sl:'',conf:0,why:'',ro:''};
   if(/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name)){const img=await tiny(f);
-   if(img)try{const j=await api('classify',{image:img,slots:R,type:(typ(SUB)||{}).label||SUB,ro:s.ro||CUR});if(j.slot>=0&&j.slot<R.length)r={sl:slug(R[j.slot]),conf:j.conf||0,why:j.why||'',ro:j.ro||''};else r.why=j.why||'AI not sure'}catch(e){r.why='AI error: '+e.message;api('clientlog',{msg:'classify error: '+e.message}).catch(()=>{})}
+   if(img)try{const j=await api('classify',{image:img,slots:R,type:(typ(SUB)||{}).label||SUB,ro:s.ro||CUR});if(j.online===false){r.why='⚠ '+((typ(SUB)||{}).label||SUB)+' shows OFFLINE in this status photo – not used. Take a new Device Status photo after it is online.';r.off=1}else if(j.slot>=0&&j.slot<R.length)r={sl:slug(R[j.slot]),conf:j.conf||0,why:j.why||'',ro:j.ro||''};else r.why=j.why||'AI not sure'}catch(e){r.why='AI error: '+e.message;api('clientlog',{msg:'classify error: '+e.message}).catch(()=>{})}
    else r.why='Photo format not readable here'}else r.why='Video – choose the folder';
   res[i]=r;++done;aiMsg(`🤖 AI sorting ${done}/${files.length}`);if(bar)bar.innerHTML=`🤖 AI is sorting photos… ${done}/${files.length}`};
  let k=0;await Promise.all([0,1,2].map(async()=>{while(k<files.length)await one(k++)}));

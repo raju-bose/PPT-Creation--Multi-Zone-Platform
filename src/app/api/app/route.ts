@@ -73,7 +73,28 @@ function mapSite(row: any) {
     pptCreatedAt: row.ppt_created_at || 0,
     pptUpdatedBy: row.ppt_updated_by || '',
     pptUpdatedAt: row.ppt_updated_at || 0,
+    engineers: row.engineers || '',
   };
+}
+
+/** Engineer names assigned to a site (comma / new-line separated). Empty = open to every engineer. */
+const engList = (v: unknown) => String(v || '').split(/[,;\n]+/).map((x) => loginKey(x)).filter(Boolean);
+const siteOpenTo = (engineers: unknown, session: any) => {
+  if (session.role === 'ppt') return true;
+  const l = engList(engineers);
+  return !l.length || l.includes(loginKey(session.name));
+};
+const NOT_YOURS = 'This site is not assigned to you. Ask the coordinator (PPT team) to add your name to the site.';
+async function assertSiteAccess(siteId: string, session: any) {
+  if (session.role === 'ppt') return;
+  const { data } = await sb().from(T('sites')).select('engineers').eq('id', siteId).maybeSingle();
+  if (!data) throw new Error('Site not found');
+  if (!siteOpenTo(data.engineers, session)) throw new Error(NOT_YOURS);
+}
+async function assertPhotoAccess(photoId: string, session: any) {
+  if (session.role === 'ppt') return;
+  const { data } = await sb().from(T('photos')).select('site_id').eq('id', photoId).maybeSingle();
+  if (data) await assertSiteAccess(String(data.site_id), session);
 }
 
 function mapPhoto(row: any) {
@@ -410,6 +431,7 @@ async function postHandler(req: NextRequest, body: any) {
         if (!isPpt) return pptOnly('edit site details');
         return json(await updateSite(payload), 200, freshCookie);
       case 'setWork': {
+        await assertSiteAccess(String(payload.id), session);
         const st = String(payload.status || '');
         if (!['green', 'yellow', 'red', ''].includes(st)) throw new Error('Bad status');
         const { error } = await sb().from(T('sites')).update({ work_status: st, work_by: session.name, work_at: nowMs() }).eq('id', String(payload.id));
@@ -417,6 +439,7 @@ async function postHandler(req: NextRequest, body: any) {
         return json({ ok: true, by: session.name, at: nowMs() }, 200, freshCookie);
       }
       case 'setIpScheme': {
+        await assertSiteAccess(String(payload.id), session);
         const sc = payload.scheme;
         if (!sc || typeof sc !== 'object' || !Array.isArray(sc.rows) || sc.rows.length > 2000) throw new Error('Bad IP scheme');
         if (JSON.stringify(sc).length > 400000) throw new Error('IP scheme too large');
@@ -427,8 +450,19 @@ async function postHandler(req: NextRequest, body: any) {
         return json({ ok: true, by: session.name, at: val.at }, 200, freshCookie);
       }
       case 'setCaption':
+        await assertPhotoAccess(String(payload.id), session);
         return json(await setCaption(payload), 200, freshCookie);
+      case 'setEngineers': {
+        if (!isPpt) return pptOnly('assign engineers to a site');
+        const names = String(payload.engineers || '').split(/[,;\n]+/).map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 30);
+        const val = Array.from(new Map(names.map((n) => [loginKey(n), n])).values()).join(', ');
+        const { error } = await sb().from(T('sites')).update({ engineers: val, updated_at: nowMs() }).eq('id', String(payload.id));
+        if (error) throw new Error(error.message);
+        await logAccess(req, session.name, session.role, 'site_engineers', String(payload.id) + ': ' + (val || '(open to all)'));
+        return json({ ok: true, engineers: val }, 200, freshCookie);
+      }
       case 'setSubfolders':
+        await assertSiteAccess(String(payload.id), session);
         return json(await setSubfolders(payload, isPpt), 200, freshCookie);
       case 'deleteSite': {
         if (!isPpt) return pptOnly('delete site folders');
@@ -441,6 +475,7 @@ async function postHandler(req: NextRequest, body: any) {
         const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || '');
         if (!siteId || !folderId) throw new Error('Site and folder are required');
         if (Number(payload.size) > MAX_UPLOAD) throw new Error('That file is too large. The limit is 12 MB.');
+        await assertSiteAccess(siteId, session);
         const path = storagePath(siteId, folderId, String(payload.fileName || 'file'));
         const { data, error } = await sb().storage.from(B()).createSignedUploadUrl(path);
         if (error || !data) throw new Error(error?.message || 'Could not start the upload');
@@ -449,6 +484,7 @@ async function postHandler(req: NextRequest, body: any) {
       case 'uploadDone': {
         const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || ''), path = String(payload.path || '');
         if (!siteId || !folderId || !path.startsWith(siteId + '/' + folderId + '/') || path.includes('..')) throw new Error('Bad upload');
+        await assertSiteAccess(siteId, session);
         const out = await recordPhoto(siteId, folderId, path, String(payload.fileName || 'file'), String(payload.type || 'application/octet-stream'), Number(payload.size) || 0, session);
         await touchUser(session.name, session.role);
         return json(out, 200, freshCookie);
@@ -459,6 +495,7 @@ async function postHandler(req: NextRequest, body: any) {
         return json(out, 200, freshCookie);
       }
       case 'deletePhoto':
+        await assertPhotoAccess(String(payload.id), session);
         return json(await deletePhoto(payload), 200, freshCookie);
       case 'getPhoto':
         return json(await getPhoto(payload), 200, freshCookie);
@@ -519,8 +556,10 @@ async function list(payload: any, session: any) {
     s.from(T('photos')).select('*').order('uploaded_at', { ascending: true }),
   ]);
   if (siteRes.error) throw new Error(siteRes.error.message);
-  const sites = (siteRes.data || []).map(mapSite);
-  const photos = (photoRes.data || []).map(mapPhoto);
+  // engineers only see the sites assigned to them (and sites with nobody assigned yet)
+  const sites = (siteRes.data || []).filter((r: any) => siteOpenTo(r.engineers, session)).map(mapSite);
+  const ids = new Set(sites.map((x: any) => x.id));
+  const photos = (photoRes.data || []).filter((r: any) => ids.has(r.site_id)).map(mapPhoto);
   const ver = version(sites, photos);
   const since = payload && payload.since ? String(payload.since) : '';
   const who = { role: session.role === 'ppt' ? 'admin' : session.role === 'viewer' ? 'viewer' : 'user', viewOnly: session.role === 'viewer', owner: !!session.owner, me: session.name };
@@ -613,6 +652,7 @@ async function upload(payload: any, session: any) {
   const fileName = String(payload.fileName || 'photo.jpg');
   const mime = String(payload.type || 'image/jpeg');
   if (!siteId || !folderId) throw new Error('Site and folder are required');
+  await assertSiteAccess(siteId, session);
   const buf = Buffer.from(String(payload.data || ''), 'base64');
   if (buf.length > MAX_UPLOAD) throw new Error('That file is too large. The limit is 12 MB.');
   const path = storagePath(siteId, folderId, fileName);

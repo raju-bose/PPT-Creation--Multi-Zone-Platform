@@ -161,3 +161,7 @@ alter table public.reco_sheets enable row level security;
 -- sort indexes for the startup list query
 create index if not exists photos_uploaded_at_idx on public.photos (uploaded_at);
 create index if not exists sites_created_at_idx on public.sites (created_at);
+
+-- Site-wise engineer access: comma-separated engineer names; empty = open to every engineer
+alter table sites add column if not exists engineers text not null default '';
+alter table prj_sites add column if not exists engineers text not null default '';

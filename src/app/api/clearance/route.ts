@@ -95,11 +95,12 @@ export async function POST(req: NextRequest) {
           const { data: sites } = await db.from(st).select('id,code').ilike('code', ro);
           const ids = (sites || []).map((r: any) => r.id);
           if (!ids.length) continue;
-          const { data: ph } = await db.from(pt).select('file_id,file_name,mime,folder_id').in('site_id', ids).limit(300);
+          // newest first: when there are several Device Status photos, the latest (taken after every device came online) wins
+          const { data: ph } = await db.from(pt).select('file_id,file_name,mime,folder_id,uploaded_at').in('site_id', ids).order('uploaded_at', { ascending: false }).limit(300);
           const imgs = (ph || []).filter((p: any) => p.file_id && /^image\//.test(String(p.mime || 'image/')));
           if (!imgs.length) continue;
           const { data: signed } = await db.storage.from(bk).createSignedUrls(imgs.map((p: any) => p.file_id), 3600);
-          imgs.forEach((p: any, i: number) => signed?.[i]?.signedUrl && out.push({ name: p.file_name || p.file_id.split('/').pop(), folder: p.folder_id, mime: p.mime || 'image/jpeg', url: signed[i].signedUrl }));
+          imgs.forEach((p: any, i: number) => signed?.[i]?.signedUrl && out.push({ name: p.file_name || p.file_id.split('/').pop(), folder: p.folder_id, mime: p.mime || 'image/jpeg', url: signed[i].signedUrl, at: Number(p.uploaded_at) || 0 }));
         }
         return json({ ok: true, photos: out });
       }
@@ -151,7 +152,8 @@ export async function POST(req: NextRequest) {
 Pick the ONE photo folder this photo belongs to. Folders (index: name):
 ${slots.map((l: string, i: number) => i + ': ' + l).join('\n')}
 If the photo fits none of them, use -1. Also read any retail outlet code printed or written in the photo (3 letters + 3-4 digits, e.g. JHF100), else "".
-Reply ONLY with JSON: {"slot": <index or -1>, "conf": <0..1 how sure>, "why": "<max 8 words: what the photo shows>", "ro": "<code or empty>"}`;
+If the photo is a device status / online-offline screen (FCC, BOS or dashboard list of devices), say whether the device this "${type}" clearance is about is shown ONLINE ("online": true) or OFFLINE / not communicating ("online": false). For any other photo use "online": null.
+Reply ONLY with JSON: {"slot": <index or -1>, "conf": <0..1 how sure>, "why": "<max 8 words: what the photo shows>", "ro": "<code or empty>", "online": <true|false|null>}`;
         const [, mime, b64] = img.match(/^data:(image\/\w+);base64,(.*)$/) || [];
         let last = '';
         const pick = (txt: string, model: string) => {
@@ -159,7 +161,7 @@ Reply ONLY with JSON: {"slot": <index or -1>, "conf": <0..1 how sure>, "why": "<
           const o = m ? JSON.parse(m[0]) : {};
           const slot = Number.isInteger(o.slot) && o.slot >= 0 && o.slot < slots.length ? o.slot : -1;
           const conf = Math.max(0, Math.min(1, Number(o.conf) || 0));
-          return json({ ok: true, slot, conf, why: String(o.why || '').slice(0, 80), ro: roOf(o.ro), model });
+          return json({ ok: true, slot, conf, why: String(o.why || '').slice(0, 80), ro: roOf(o.ro), online: typeof o.online === 'boolean' ? o.online : null, model });
         };
         if (process.env.ANTHROPIC_API_KEY) {
           try { return pick(await claudeVision(prompt, mime, b64), CLAUDE_MODEL); }
@@ -180,7 +182,7 @@ Reply ONLY with JSON: {"slot": <index or -1>, "conf": <0..1 how sure>, "why": "<
             const o = m ? JSON.parse(m[0]) : {};
             const slot = Number.isInteger(o.slot) && o.slot >= 0 && o.slot < slots.length ? o.slot : -1;
             const conf = Math.max(0, Math.min(1, Number(o.conf) || 0));
-            return json({ ok: true, slot, conf, why: String(o.why || '').slice(0, 80), ro: roOf(o.ro), model: gm });
+            return json({ ok: true, slot, conf, why: String(o.why || '').slice(0, 80), ro: roOf(o.ro), online: typeof o.online === 'boolean' ? o.online : null, model: gm });
           } catch (e: any) { last += ' | ' + gm + ': ' + (e?.message || e); }
         }
         console.error('[clearance] classify failed', last);
