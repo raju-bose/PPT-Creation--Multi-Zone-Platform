@@ -541,6 +541,101 @@ Reply ONLY with JSON: {"ok": true|false, "issue": "<if not ok: max 12 words, wha
 Reply ONLY with JSON: {"text": "<caption, max 120 characters>"}` }, { inline_data: { mime_type: mime, data: audio } }]);
         return json({ ok: true, text: String(o.text || '').trim().slice(0, 120) }, 200, freshCookie);
       }
+      case 'readSerial': {
+        // Read device name / make / model / serial from a label photo and copy it into the clearance + material sheets.
+        const img = String(payload.image || '');
+        const m = img.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+        if (!m || img.length > 2_500_000) throw new Error('Bad image');
+        const siteId = String(payload.siteId || '');
+        await assertSiteAccess(siteId, session);
+        const { data: st } = await sb().from(T('sites')).select('code').eq('id', siteId).maybeSingle();
+        const ro = String(st?.code || '').toUpperCase();
+        const folder = String(payload.folder || '').slice(0, 100);
+        const o = await geminiJson([{ text: `This photo was taken at an Indian fuel retail outlet, in the folder "${folder}". Read the equipment label / name plate.
+Reply ONLY with JSON: {"device": "<what it is, e.g. ATG Probe, Tank Sump Sensor, NVR, Router, max 5 words>", "make": "<maker or empty>", "model": "<model number or empty>", "serial": "<serial number exactly as printed, or empty if not readable>"}` }, { inline_data: { mime_type: m[1], data: m[2] } }]);
+        const r = { device: String(o.device || folder).trim().slice(0, 60), make: String(o.make || '').trim().slice(0, 60), model: String(o.model || '').trim().slice(0, 60), serial: String(o.serial || '').replace(/\s+/g, '').slice(0, 60) };
+        const saved: string[] = [];
+        if (r.serial && ro) {
+          if (/^[0-9a-f-]{36}$/.test(String(payload.photoId || ''))) await sb().from(T('photos')).update({ serial: r }).eq('id', String(payload.photoId));
+          // clearance: append "DEVICE | SERIAL" to the device table if that serial is not there yet
+          const { data: c } = await sb().from('clr_sites').select('data').eq('ro', ro).maybeSingle();
+          if (c?.data) {
+            const d = c.data as any; d.notes = d.notes || {};
+            const cur = String(d.devices || d.notes.devices || '');
+            if (!cur.toUpperCase().includes(r.serial.toUpperCase())) {
+              const line = r.device.toUpperCase() + ' | ' + r.serial;
+              if (d.devices !== undefined || !d.notes.devices) d.devices = (cur ? cur.replace(/\s+$/, '') + '\n' : '') + line; else d.notes.devices = cur + '\n' + line;
+              await sb().from('clr_sites').update({ data: d, updated_by: session.name, updated_at: Date.now() }).eq('ro', ro);
+              saved.push('clearance');
+            } else saved.push('clearance (already there)');
+          }
+          // material: fill the first empty serial of a matching unit (same model, or same device name)
+          const { data: mt } = await sb().from('mat_sites').select('data').eq('ro', ro).maybeSingle();
+          if (mt?.data && Array.isArray((mt.data as any).items)) {
+            const d = mt.data as any, U = (x: any) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            const all = d.items.flatMap((i: any) => (Array.isArray(i.units) ? i.units : []));
+            if (all.some((u: any) => U(u.serial) === U(r.serial))) saved.push('material (already there)');
+            else {
+              const hit = all.find((u: any) => !u.serial && r.model && U(u.model) === U(r.model))
+                || all.find((u: any) => !u.serial && U(u.dev) && (U(u.dev).includes(U(r.device)) || U(r.device).includes(U(u.dev))));
+              if (hit) { hit.serial = r.serial; if (!hit.make && r.make) hit.make = r.make; await sb().from('mat_sites').update({ data: d, updated_by: session.name, updated_at: Date.now() }).eq('ro', ro); saved.push('material'); }
+            }
+          }
+        }
+        return json({ ok: true, ...r, ro, saved }, 200, freshCookie);
+      }
+      case 'checkIn':
+      case 'checkOut': {
+        const siteId = String(payload.siteId || '');
+        await assertSiteAccess(siteId, session);
+        const num = (v: any) => (Number.isFinite(Number(v)) ? Number(v) : null);
+        const lat = num(payload.lat), lng = num(payload.lng), dist = num(payload.dist) === null ? null : Math.round(Number(payload.dist));
+        const scope = isProjects() ? 'prj' : 'nro';
+        const open = await sb().from('site_visits').select('id').eq('scope', scope).eq('site_id', siteId).eq('user_name', session.name).is('out_at', null).order('in_at', { ascending: false }).limit(1);
+        if (action === 'checkIn') {
+          if (open.data && open.data[0]) throw new Error('You are already checked in at this site.');
+          const { error } = await sb().from('site_visits').insert({ scope, site_id: siteId, user_name: session.name, in_at: Date.now(), in_lat: lat, in_lng: lng, in_dist: dist });
+          if (error) throw new Error(error.message);
+        } else {
+          if (!open.data || !open.data[0]) throw new Error('You are not checked in at this site.');
+          const { error } = await sb().from('site_visits').update({ out_at: Date.now(), out_lat: lat, out_lng: lng, out_dist: dist }).eq('id', open.data[0].id);
+          if (error) throw new Error(error.message);
+        }
+        await logAccess(req, session.name, session.role, action, siteId);
+      }
+      // falls through: return the updated visit list
+      case 'visits': {
+        const siteId = String(payload.siteId || '');
+        await assertSiteAccess(siteId, session);
+        const { data } = await sb().from('site_visits').select('*').eq('scope', isProjects() ? 'prj' : 'nro').eq('site_id', siteId).order('in_at', { ascending: false }).limit(20);
+        return json({ ok: true, me: session.name, visits: (data || []).map((v: any) => ({ id: v.id, by: v.user_name, in: Number(v.in_at), out: v.out_at ? Number(v.out_at) : 0, inDist: v.in_dist, outDist: v.out_dist })) }, 200, freshCookie);
+      }
+      case 'i18n': {
+        // Hindi interface: translations of the app's own UI strings, cached in ui_i18n; missing ones are translated once with Gemini.
+        const lang = String(payload.lang || '') === 'hi' ? 'hi' : '';
+        if (!lang) throw new Error('Unknown language');
+        const want: string[] = (Array.isArray(payload.texts) ? payload.texts : []).map((t: any) => String(t).slice(0, 300)).filter(Boolean).slice(0, 3000);
+        const map: Record<string, string> = {};
+        for (let i = 0; i < want.length; i += 500) {
+          const { data } = await sb().from('ui_i18n').select('src,txt').eq('lang', lang).in('src', want.slice(i, i + 500));
+          for (const r of data || []) map[r.src] = r.txt;
+        }
+        const miss = want.filter((t) => !(t in map)).slice(0, 150);
+        if (miss.length) {
+          try {
+            const o = await geminiJson([{ text: `Translate these user-interface texts of a photo-upload app for field engineers at petrol pumps into simple, everyday Hindi (Devanagari). Keep emojis, numbers, codes, "PPT", "ATG", "CCTV", "NVR", "DU", "RO", "Excel", "PDF" and brand names as they are. Keep it short like app buttons.
+Reply ONLY with JSON: {"t": [<translations, same order and count>]}
+TEXTS: ${JSON.stringify(miss)}` }]);
+            const t = Array.isArray(o.t) ? o.t : [];
+            if (t.length === miss.length) {
+              const rows = miss.map((src, i) => ({ lang, src, txt: String(t[i] || src).slice(0, 400) }));
+              await sb().from('ui_i18n').upsert(rows, { onConflict: 'lang,src' });
+              for (const r of rows) map[r.src] = r.txt;
+            }
+          } catch (e) { /* try again next time */ }
+        }
+        return json({ ok: true, map, more: want.some((t) => !(t in map)) }, 200, freshCookie);
+      }
       case 'upload': {
         const out = await upload(payload, session);
         await touchUser(session.name, session.role);
