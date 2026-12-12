@@ -229,8 +229,39 @@ function render(){const s=SITES[CUR];if(!s)return back();document.getElementById
  <th class="gd">Unit</th><th class="gd">Device type</th><th class="gd">Make</th><th class="gd">Model</th><th class="gi">Serial No</th><th class="gi">IP address</th><th class="gi">Installation Status</th><th class="gr">Site inventory make / model</th><th class="gr">Remarks</th>${EDIT||VIEWONLY?'':'<th class="gr noprint"></th>'}</tr></thead>
  <tbody>${rows}</tbody></table></div>
  <p class="mut noprint"><small>Countable materials get one row per unit (Req. Qty 11 → 11 rows), each with its own make, model, serial no, 📷 scan and IP; cables and other bulk items (metre, kg, roll…) stay on one row. Picking a model on one unit also fills the units below it that are still empty. Diff = Req. Qty − Actual Qty (positive = short, negative = excess). Make and Model come only from the Device Master (${MASTER.length} models, ${MAKES.length} makes); models that fit the material are listed first. Values saved earlier that are not in the master are kept and marked ⚠. IP must be IPv4.</small></p>`;
+ el.insertAdjacentHTML('beforeend',kitHtml(s));
  const w=el.querySelector('.wrap');if(w){w.scrollLeft=sx;w.scrollTop=sy}
  const q=el.querySelector('#q');q.oninput=()=>{Q=clean(q.value).toUpperCase();const p=q.selectionStart;render();const nq=document.getElementById('q');nq.focus();nq.setSelectionRange(p,p)}}
+
+/* ---------- 🧰 IT Cabling Kit: separate check of the kit items (BOM columns A–D: Sr No., Item Description, Qty, UOM) ---------- */
+let KIT=null;fetch('/materials/cabling-kit.json?'+Date.now(),{cache:'no-cache'}).then(r=>r.json()).then(j=>{KIT=j.items||[];if(CUR&&!document.getElementById('site').hidden)render()}).catch(()=>{KIT=[]});
+function kitOf(s){if(!Array.isArray(s.kit)){if(!KIT||!KIT.length)return[];s.kit=KIT.map(k=>({sr:k.sr,desc:k.desc,qty:k.qty,uom:k.uom,act:'',rem:''}))}return s.kit}
+const kDiff=k=>k.act===''||k.act==null?'':(+k.qty||0)-(+k.act);
+const kStat=k=>{const d=kDiff(k);return d===''?['Pending','c-pend']:d===0?['OK','c-ok']:d>0?['Short '+d,'c-short']:['Excess '+(-d),'c-excess']};
+function kitHtml(s){const K=kitOf(s);if(!K.length)return'';const ok=K.filter(k=>kDiff(k)===0).length,pend=K.filter(k=>kDiff(k)==='').length,mm=K.length-ok-pend;
+ return `<h3 style="margin:22px 0 6px">🧰 IT Cabling Kit <span class="mut" style="font-size:13px;font-weight:400">${K.length} items · ✅ ${ok} OK · ⚠ ${mm} mismatch · ⏳ ${pend} pending</span></h3>
+ ${EDIT?`<div class="noprint" style="margin:0 0 6px"><button class="btn b" type="button" onclick="kitImport()" title="Excel with columns A–D: Sr No., Item Description, Qty, UOM">📥 Load kit list (Excel, columns A–D)</button> <button class="btn g" type="button" onclick="kitReset()">↺ Standard kit list</button></div>`:''}
+ <div class="wrap"><table><thead><tr><th class="gm">Sr No.</th><th class="gm">Item Description</th><th class="gm">Qty</th><th class="gm">UOM</th><th class="gq">Actual Qty</th><th class="gq">Diff<br><small>Qty−Actual</small></th><th class="gq">Status</th><th class="gr">Remarks</th></tr></thead><tbody>
+ ${K.map((k,n)=>{const [t,c]=kStat(k),d=kDiff(k);return `<tr${n%2?' style="background:#f7f9fa"':''}><td style="text-align:center">${esc(k.sr)}</td><td>${esc(k.desc)}</td><td style="text-align:right">${esc(k.qty)}</td><td>${esc(k.uom)}</td>
+  <td>${EDIT?`<input data-kit="${n}" data-kk="act" value="${esc(k.act)}" inputmode="decimal" style="width:70px">`:esc(k.act)}</td><td style="text-align:center">${dbox(d)}</td><td><span class="chip ${c}" style="padding:2px 8px;border-radius:10px">${t}</span></td>
+  <td>${EDIT?`<input data-kit="${n}" data-kk="rem" value="${esc(k.rem)}" style="width:180px">`:esc(k.rem)}</td></tr>`}).join('')}</tbody></table></div>`}
+document.getElementById('site').addEventListener('input',e=>{const t=e.target;if(t.dataset.kit==null)return;const s=SITES[CUR],k=kitOf(s)[+t.dataset.kit];if(!k)return;
+ k[t.dataset.kk]=t.dataset.kk==='act'?t.value.replace(/[^\d.]/g,''):t.value;save();if(t.dataset.kk==='act'){const tr=t.closest('tr'),[x,c]=kStat(k);tr.children[5].innerHTML=dbox(kDiff(k));tr.children[6].innerHTML=`<span class="chip ${c}" style="padding:2px 8px;border-radius:10px">${x}</span>`}});
+function kitReset(){if(!confirm('Replace this site\'s kit list with the standard IT Cabling Kit (actual qty entered here will be cleared)?'))return;delete SITES[CUR].kit;kitOf(SITES[CUR]);save();render()}
+function kitImport(){const f=document.createElement('input');f.type='file';f.accept='.xlsx,.xls,.xlsm,.csv';f.onchange=async()=>{const file=f.files[0];if(!file)return;
+ try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'}),a=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+  const rows=a.filter(r=>String(r[1]||'').trim()&&String(r[0]).trim()!==''&&!/^sr/i.test(String(r[0]).trim())&&!/description/i.test(String(r[1])));
+  if(!rows.length)return alert('No items found. Columns must be A: Sr No., B: Item Description, C: Qty, D: UOM.');
+  const old=kitOf(SITES[CUR]),byD={};old.forEach(k=>byD[clean(k.desc).toUpperCase()]=k);
+  SITES[CUR].kit=rows.map(r=>{const o=byD[clean(r[1]).toUpperCase()]||{};return{sr:r[0],desc:clean(r[1]),qty:r[2]===''?'':+r[2]||r[2],uom:clean(r[3]),act:o.act||'',rem:o.rem||''}});
+  save();render();alert('✔ '+rows.length+' kit items loaded from '+file.name)}catch(e){alert('Could not read the file: '+e.message)}};f.click()}
+function kitSheet(wb,s,st,A){const K=kitOf(s);if(!K.length)return;const h=['Sr No.','Item Description','Qty','UOM','Actual Qty','Diff (Qty−Actual)','Status','Remarks'];
+ const a=[[`IT Cabling Kit – ${s.ro} – ${s.name}`],[],h,...K.map(k=>[k.sr,k.desc,k.qty,k.uom,k.act===''?'':+k.act,kDiff(k),kStat(k)[0],k.rem||''])];
+ const w=XLSX.utils.aoa_to_sheet(a);w['!merges']=[{s:{r:0,c:0},e:{r:0,c:7}}];
+ for(let r=0;r<a.length;r++)for(let c=0;c<h.length;c++){const x=A(r,c);if(r===1)continue;if(!w[x])w[x]={t:'s',v:''};
+  if(r===0)w[x].s=st('00A650',{b:1,c:'FFFFFF',sz:14,nob:1});else if(r===2)w[x].s=st(c<4?'D7F0E2':c<7?'FFEFC2':'E3E7EB',{b:1,h:'center',w:1});
+  else{const k=K[r-3],d=kDiff(k);let f=r%2?null:'F7F9FA',o={w:c===1,h:c===0||c===6?'center':[2,4,5].includes(c)?'right':'left'};if(c===6){f=d===''?'ECEFF1':d===0?'E8F5E9':'FFEBEE';o.b=1;o.c=d===''?'5B6573':d===0?'2E7D32':'C62828'}w[x].s=st(f,o)}}
+ w['!cols']=[7,46,7,9,10,12,12,26].map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,w,'IT Cabling Kit')}
 let SCAN_U=0;
 document.getElementById('site').addEventListener('click',e=>{const b=e.target.closest('[data-act],[data-f],[data-edit],[data-scan]');if(!b)return;
  if(b.dataset.f){FILTER=b.dataset.f;return render()}if(b.dataset.scan){SCAN_U=+b.dataset.u||0;return scan(+b.dataset.scan)}if(b.dataset.edit)return editRow(+b.dataset.edit);
@@ -293,6 +324,7 @@ function exportX(){if(!window.XLSX)return alert('Excel library did not load – 
  const w2=XLSX.utils.aoa_to_sheet(ia);for(let r=0;r<ia.length;r++)for(let c=0;c<ih.length;c++){const a=A(r,c);if(!w2[a])w2[a]={t:'s',v:''};w2[a].s=r?st(r%2?null:'F7F9FA'):st('D7F0E2',{b:1,h:'center',w:1})}
  w2['!cols']=[5,7,8,12,10,18,10,11,8,40,13,22,26,22,14,13].map(w=>({wch:w}));w2['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:ia.length-1,c:ih.length-1}})};
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Reconciliation');XLSX.utils.book_append_sheet(wb,w2,'Inventory format');
+ kitSheet(wb,s,st,A);
  XLSX.writeFile(wb,`Material_Reconciliation_${s.ro}-${clean(s.name).replace(/[\\\/:*?"<>|]/g,'')}.xlsx`)}
 /* serial number scan: barcode/QR first (BarcodeDetector), then text recognition (Tesseract OCR) */
 /* ---- serial number reading: barcode/QR (BarcodeDetector) + text recognition (Tesseract OCR) on an enhanced crop ---- */

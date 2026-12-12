@@ -1,0 +1,233 @@
+{
+"source": "IT Cabling KIT BOM.xlsx",
+"items": [
+{
+"sr": 1,
+"desc": "Jack Panel Assembly",
+"qty": 2,
+"uom": "Nos"
+},
+{
+"sr": 2,
+"desc": "Single Port Face Plate",
+"qty": 26,
+"uom": "Each"
+},
+{
+"sr": 3,
+"desc": "Assembly SL110 Jack",
+"qty": 26,
+"uom": "Each"
+},
+{
+"sr": 4,
+"desc": "Cat 6 Patch Cord 2-Mtr",
+"qty": 20,
+"uom": "Each"
+},
+{
+"sr": 5,
+"desc": "Cat 6 Patch Cord 5-Mtr",
+"qty": 4,
+"uom": "Each"
+},
+{
+"sr": 6,
+"desc": "Standard PVC Tape Roll",
+"qty": 4,
+"uom": "Nos"
+},
+{
+"sr": 7,
+"desc": "RS232 Cable",
+"qty": 1,
+"uom": "Each"
+},
+{
+"sr": 8,
+"desc": "Earthing cable, 1 CORE X 6 SQ.",
+"qty": 10,
+"uom": "Meters"
+},
+{
+"sr": 9,
+"desc": "Tubular Lugs, 1.5 mm2, Pack of 100, BLACK",
+"qty": 1,
+"uom": "Pack"
+},
+{
+"sr": 10,
+"desc": "Tubular Lugs, 0.50 mm2, Pack of 100, WHITE",
+"qty": 1,
+"uom": "Pack"
+},
+{
+"sr": 11,
+"desc": "Tubular Lugs, 0.75 mm2, Pack of 100, GREY",
+"qty": 1,
+"uom": "Pack"
+},
+{
+"sr": 12,
+"desc": "U Type Lugs, 0.75 mm2, Pack of 50, RED",
+"qty": 1,
+"uom": "Pack"
+},
+{
+"sr": 13,
+"desc": "U Type Lugs, 1.5 mm2, Pack of 50, RED",
+"qty": 1,
+"uom": "Pack"
+},
+{
+"sr": 14,
+"desc": "Terminal Blocks (1 Set = 20 TB)",
+"qty": 3,
+"uom": "Set"
+},
+{
+"sr": 15,
+"desc": "Z201 Puffseal Aerosoal Foam",
+"qty": 6,
+"uom": "Each"
+},
+{
+"sr": 16,
+"desc": "Cable Tie, 100 mm, Pack of 100",
+"qty": 1,
+"uom": "Pack"
+},
+{
+"sr": 17,
+"desc": "Cable Tie, 150 mm, Pack of 100",
+"qty": 1,
+"uom": "pack"
+},
+{
+"sr": 18,
+"desc": "Cable Tie, 200 mm, Pack of 100",
+"qty": 1,
+"uom": "pack"
+},
+{
+"sr": 19,
+"desc": "Ferrules",
+"qty": 1,
+"uom": "Set"
+},
+{
+"sr": 20,
+"desc": "3 Pin Plug Top",
+"qty": 5,
+"uom": "Each"
+},
+{
+"sr": 21,
+"desc": "Cable, 3C*2.5 mm2",
+"qty": 25,
+"uom": "Meters"
+},
+{
+"sr": 22,
+"desc": "Power extension board",
+"qty": 1,
+"uom": "Each"
+},
+{
+"sr": 23,
+"desc": "Silicon Sealant",
+"qty": 1,
+"uom": "Each"
+},
+{
+"sr": 24,
+"desc": "Cable, 6C*0.5 mm2",
+"qty": 100,
+"uom": "Meters"
+},
+{
+"sr": 25,
+"desc": "Cable Glands, Metallic, M25",
+"qty": 5,
+"uom": "Each"
+},
+{
+"sr": 26,
+"desc": "Cable gland, PVC, M25 / M20",
+"qty": 10,
+"uom": "Each"
+},
+{
+"sr": 27,
+"desc": "Cable Tags, Pack of 100",
+"qty": 1,
+"uom": "Pack"
+},
+{
+"sr": 28,
+"desc": "Cable duct, 40 mm",
+"qty": 12,
+"uom": "Meters"
+},
+{
+"sr": 29,
+"desc": "Din rail for TB Mounting",
+"qty": 2,
+"uom": "Each"
+},
+{
+"sr": 30,
+"desc": "PVC Casing capping, white color, 30mm*10mm",
+"qty": 10,
+"uom": "Meters"
+},
+{
+"sr": 31,
+"desc": "06 Way Junction Box (Zone 1)",
+"qty": 3,
+"uom": "Each"
+},
+{
+"sr": 32,
+"desc": "RJ45 male connector",
+"qty": 100,
+"uom": "Each"
+},
+{
+"sr": 33,
+"desc": "Ring lug 6 mm2",
+"qty": 10,
+"uom": "Each"
+},
+{
+"sr": 34,
+"desc": "25 mm Reinforced Flexible Conduit / HDPE",
+"qty": 50,
+"uom": "Meters"
+},
+{
+"sr": 35,
+"desc": "50 mm Reinforced Flexible Conduit / HDPE",
+"qty": 30,
+"uom": "Meters"
+},
+{
+"sr": 36,
+"desc": "LOCTITE 567",
+"qty": 1,
+"uom": "Each"
+},
+{
+"sr": 37,
+"desc": "CMS Battery (CR2032 3V Lithium Battery)",
+"qty": 1,
+"uom": "Each"
+},
+{
+"sr": 38,
+"desc": "HDPE End Cap",
+"qty": 1,
+"uom": "Each"
+}
+]
+}
