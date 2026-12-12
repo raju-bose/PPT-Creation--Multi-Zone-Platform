@@ -92,15 +92,17 @@ export async function POST(req: NextRequest) {
         if (!ro) throw new Error('No RO code.');
         const out: any[] = [];
         for (const [st, pt, bk] of [['sites', 'photos', 'photos'], ['prj_sites', 'prj_photos', 'project-photos']]) {
-          const { data: sites } = await db.from(st).select('id,code').ilike('code', ro);
+          const { data: sites } = await db.from(st).select('id,code,subfolders').ilike('code', ro);
           const ids = (sites || []).map((r: any) => r.id);
+          const fname: Record<string, string> = {};
+          for (const r of sites || []) for (const f of (Array.isArray((r as any).subfolders) ? (r as any).subfolders : [])) if (f && f.id) fname[f.id] = String(f.name || '');
           if (!ids.length) continue;
           // newest first: when there are several Device Status photos, the latest (taken after every device came online) wins
           const { data: ph } = await db.from(pt).select('file_id,file_name,mime,folder_id,uploaded_at').in('site_id', ids).order('uploaded_at', { ascending: false }).limit(300);
           const imgs = (ph || []).filter((p: any) => p.file_id && /^image\//.test(String(p.mime || 'image/')));
           if (!imgs.length) continue;
           const { data: signed } = await db.storage.from(bk).createSignedUrls(imgs.map((p: any) => p.file_id), 3600);
-          imgs.forEach((p: any, i: number) => signed?.[i]?.signedUrl && out.push({ name: p.file_name || p.file_id.split('/').pop(), folder: p.folder_id, mime: p.mime || 'image/jpeg', url: signed[i].signedUrl, at: Number(p.uploaded_at) || 0 }));
+          imgs.forEach((p: any, i: number) => signed?.[i]?.signedUrl && out.push({ name: p.file_name || p.file_id.split('/').pop(), folder: p.folder_id, folderName: fname[p.folder_id] || '', mime: p.mime || 'image/jpeg', url: signed[i].signedUrl, at: Number(p.uploaded_at) || 0 }));
         }
         return json({ ok: true, photos: out });
       }
