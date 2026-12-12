@@ -9,6 +9,7 @@ const nextConfig = {
       { source: '/projects', destination: '/projects.html' },
       { source: '/site-certificate', destination: '/site-certificate/index.html' },
       { source: '/materials', destination: '/materials/index.html' },
+      { source: '/reco', destination: '/reco/index.html' },
       { source: '/pending', destination: '/pending/index.html' },
       { source: '/clearance', destination: '/clearance/index.html' },
     ];

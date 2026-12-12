@@ -96,6 +96,27 @@ export async function POST(req: NextRequest) {
         console.error('materials ocr failed', last);
         throw new Error('AI reader failed.');
       }
+      case 'recoList': {
+        const { data, error } = await db.from('reco_sheets').select('*').order('ro');
+        if (error) throw new Error(error.message);
+        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', sheets: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
+      }
+      case 'recoSave': {
+        const sh = body.sheet || {};
+        const ro = roOf(sh.ro);
+        if (!ro) throw new Error('RO code missing.');
+        const rows = Array.isArray(sh.rows) ? sh.rows.slice(0, 300) : [];
+        const data = { ...sh, ro, rows };
+        if (JSON.stringify(data).length > 300000) throw new Error('This sheet is too large.');
+        const { error } = await db.from('reco_sheets').upsert({ ro, data, updated_by: s.name, updated_at: nowMs() }, { onConflict: 'ro' });
+        if (error) throw new Error(error.message);
+        return json({ ok: true, updatedBy: s.name, updatedAt: nowMs() });
+      }
+      case 'recoDelete': {
+        const { error } = await db.from('reco_sheets').delete().eq('ro', roOf(body.ro));
+        if (error) throw new Error(error.message);
+        return json({ ok: true });
+      }
       case 'delete': {
         const ro = roOf(body.ro);
         const { error } = await db.from('mat_sites').delete().eq('ro', ro);

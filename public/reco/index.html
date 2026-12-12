@@ -1,0 +1,104 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Material Balance Sheet</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<style>
+:root{--g:#00a650;--b:#1565c0;--r:#c62828;--line:#d6dbe1;--mut:#5b6573}
+body{margin:0;font:14px system-ui,sans-serif;background:#f4f6f8;color:#1b2430}
+header{background:var(--g);color:#fff;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header a{color:#fff;text-decoration:none;font-weight:600}h1{font-size:18px;margin:0;flex:1}
+main{padding:14px;max-width:1400px;margin:auto}.card{background:#fff;border-radius:10px;padding:14px;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.btn{background:var(--g);color:#fff;border:0;border-radius:6px;padding:9px 13px;font-weight:600;cursor:pointer;font-size:13px;text-decoration:none;display:inline-block}
+.btn.b{background:var(--b)}.btn.r{background:var(--r)}.btn.g{background:var(--mut)}.btn.o{background:#fff;color:var(--b);border:1px solid #90caf9}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{flex:1}.mut{color:var(--mut)}
+input,select,textarea{padding:7px;border:1px solid #c5ccd4;border-radius:5px;font:inherit;box-sizing:border-box}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:10px}
+.it{border:1px solid var(--line);border-left:5px solid #f0b400;border-radius:8px;padding:10px;cursor:pointer;background:#fff}.it.done{border-left-color:var(--g)}.it:hover{box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 14px}.meta label{font-size:12px;color:var(--mut);display:block}.meta input{width:100%}
+.wrap{overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid var(--line);padding:4px 6px}th{background:#e8f5ee;position:sticky;top:0;font-size:12px}
+td input{width:100%;border:1px solid transparent;background:transparent;padding:5px}td input:focus{border-color:#90caf9;background:#fff}
+td.n input{text-align:right;width:85px}td.bal{text-align:right;font-weight:700;white-space:nowrap}.neg{color:var(--r)}.zero{color:#2e7d32}
+tr.miss td{background:#fff8e1}.x{background:none;border:0;color:var(--r);cursor:pointer;font-size:16px}
+#msg{font-weight:600}.kp{display:inline-block;padding:3px 9px;border-radius:12px;background:#eceff1;font-size:12px;font-weight:700;margin-right:4px}
+@media(max-width:700px){main{padding:8px}td input{min-width:70px}.hide-m{display:none}}
+</style></head><body>
+<header><a href="/platform.html">← Platform</a><h1>🧾 Material Balance Sheet</h1><span id="who"></span></header>
+<main><div id="app" class="card">Loading…</div></main>
+<script>
+const TPL=[["3348483", "Instrument Cabling Kit", 1], ["NA", "Pad Lock", 2], ["2002123957", "PROBE,F/HSD,MTG-111,BFK-95", 1], ["2002123958", "PROBE,F/GAS,MTG-111,BF-85", 1], ["2002217841", "PROBE FLOAT KIT FOR HSD", 1], ["2002217694", "ATG CONTROL WITH IN-TANK LEAK DETECTION", 1], ["2002451707", "REMOTE ANNUNCIATOR SYSTEM 12VDC & 110DB", 1], ["2002217695", "INTERSTITIAL LEAK SENSOR DW TANKS", 2], ["2002217717", "DISPENSER PAN/SUMP LEAK SENSOR", 2], ["2002217696", "TANK SUMP LEAK SENSOR", 2], ["2002217969", "FILL PIPE LOCK W/CAM LOCK COUPLER", 2], ["2002217866", "ATG RISER CAP LOCK", 2], ["2002217902", "CAP TH A105N NPTF 20 BAR - 2\"", 2], ["2002217889", "CPL FLOW 4\" 4\" API 5B", 1], ["2002217920", "AMS Cabinet", 1], ["2002336776", "OPT MEDIA CAPABLE W/O PAYMENT F/WAYNE", 4], ["5000036450", "FORE COURT CONTROLLER", 1], ["2002232232", "DEVICE,HEAD COUNT MONITORING", 1], ["5000049037", "INDUSTRIAL PC;MM:DYNA-EC-5000-JB", 1], ["2002278104", "POLE MOUNTING BRACKET FOR CAMERA", 13], ["2002315545", "NVR, 32 CHANNEL", 1], ["2002227688", "HDD - SEAGATE", 2], ["2002229433", "JUNCTION BOX,CAMERA", 17], ["2002264692", "CAMERA,MULTIPLE DIMENSION DOME", 3], ["2002315534", "CAMERA, INDOOR DOME  TYPE,  5MP", 3], ["2002315544", "CAMERA, VARIFOCAL,  5MP", 13], ["2002315552", "CAMERA, BULLET,  5MP", 2], ["5000077123", "DESKTOP,HP 280G6 I3_8GB_500GB_W10P", 1], ["5000077126", "MONITOR,HP P204V 19.5-INCH MONITOR", 1], ["2002248999", "MERAKI MS120-24 1G L2 MANAGED SWITCH", 1], ["2002249001", "MERAKI MS120-24P 370W POE SWITCH", 1], ["2002347157", "ISR1100 8P SFP WAN ROUTER DNA ESSENTIALS", 1], ["2001448152", "RACK,15U,WALL MOUNT,600X500;PN:103769", 1], ["3348483", "Instrument Cabling Kit", 1], ["2001152728", "PUFF SEALENT", 6], ["2002045250", "CABLE SIGNAL INSTRU 3-CORE 0.75 SQ CM", 915], ["2002015112", "CABLE, CAT 6, 4 PAIR", 1220], ["2002386516", "CAT6 BRAIDED CABLE", 400]];
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let SHEETS={},CUR=null,VIEW=false,DIRTY=false,INV=null;
+const api=(action,o)=>fetch('/api/materials',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(Object.assign({action},o))}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw Object.assign(new Error(j.error||('Error '+r.status)),{status:r.status});return j});
+const num=v=>{if(v===''||v==null)return null;const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?null:n};
+const bal=r=>{if(String(r.bal||'').trim())return r.bal;const a=num(r.rcd),b=num(r.used);return a==null||b==null?'':String(+(a-b).toFixed(2))};
+const filled=s=>s.rows.length&&s.rows.every(r=>String(r.used??'').trim()!=='');
+const stamp=t=>t?new Date(t).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+async function inv(){if(!INV)INV=await fetch('/materials/inventory.json').then(r=>r.json()).catch(()=>({rows:[]}));return INV}
+async function load(){
+ try{const j=await api('recoList');VIEW=j.viewOnly;$('#who').textContent=j.user+(VIEW?' (view only)':'');SHEETS={};j.sheets.forEach(s=>SHEETS[s.ro]=s)}
+ catch(e){if(e.status===401){$('#app').innerHTML='<p>Please <a href="/platform.html">sign in on the platform</a> first, then come back.</p>';return}$('#app').textContent=e.message;return}
+ const q=new URLSearchParams(location.search),ro=(q.get('ro')||'').toUpperCase();
+ if(ro){if(!SHEETS[ro]&&!VIEW)SHEETS[ro]=await fresh(ro,q.get('name')||'');if(SHEETS[ro])return open(ro)}
+ home()}
+async function fresh(ro,name){
+ const d=await inv(),mine=d.rows.filter(r=>String(r[1]).toUpperCase()===ro);if(!name&&mine[0])name=mine[0][2];
+ const cnt={};mine.forEach(r=>{const c=String(r[7]).trim();cnt[c]=cnt[c]||{n:0,d:r[6]};cnt[c].n++});
+ const rows=TPL.map(([code,desc])=>({code,desc,rcd:cnt[code]?String(cnt[code].n):'',used:'',bal:''}));
+ Object.keys(cnt).forEach(c=>{if(!TPL.some(t=>t[0]===c))rows.push({code:c,desc:cnt[c].d,rcd:String(cnt[c].n),used:'',bal:''})});
+ return{ro,name:name.trim(),rows,leave:'',visits:'',eng:'',rbml:'',owner:'',notes:'',isNew:true}}
+function home(){
+ CUR=null;history.replaceState(null,'','/reco');const list=Object.values(SHEETS).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+ $('#app').innerHTML='<div class="bar">'+(VIEW?'':'<input id="nro" placeholder="RO code e.g. ORR034" style="width:170px"><input id="nnm" placeholder="RO name (optional)"><button class="btn" id="bnew">＋ New sheet</button><label class="btn o">⬆ Import Excel<input type="file" id="imp" accept=".xlsx,.xls" hidden></label>')+'<span class="sp"></span><input id="flt" placeholder="Search RO code / name"></div>'
+ +'<p class="mut">Engineers fill <b>QTY. Used</b> for every item; balance is worked out automatically (type in the Balance box to override, e.g. "Dispatch Pending"). Export as PDF or Excel when done.</p><div class="list" id="lst"></div>';
+ const draw=()=>{const f=$('#flt').value.trim().toUpperCase();$('#lst').innerHTML=list.filter(s=>!f||(s.ro+' '+s.name).toUpperCase().includes(f)).map(s=>'<div class="it'+(filled(s)?' done':'')+'" data-ro="'+esc(s.ro)+'"><b>'+esc(s.ro)+' – '+esc(s.name)+'</b><div class="mut" style="font-size:12px">'+s.rows.length+' items · '+(filled(s)?'✅ Filled':'✏️ In progress ('+s.rows.filter(r=>String(r.used??'').trim()!=='').length+'/'+s.rows.length+')')+'<br>'+esc(s.updatedBy||'')+' '+stamp(s.updatedAt)+'</div></div>').join('')||'<p class="mut">No sheets yet.</p>'};
+ draw();$('#flt').oninput=draw;$('#lst').onclick=e=>{const d=e.target.closest('.it');if(d)open(d.dataset.ro)};
+ if(!VIEW){$('#bnew').onclick=async()=>{const ro=$('#nro').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'');if(!ro)return alert('Enter the RO code');if(!SHEETS[ro])SHEETS[ro]=await fresh(ro,$('#nnm').value);open(ro)};
+  $('#imp').onchange=e=>importX(e.target.files[0])}}
+async function importX(f){if(!f)return;const wb=XLSX.read(await f.arrayBuffer());const a=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+ const t=String(a[0]?.[0]||''),m=t.match(/NAME-\s*([A-Z0-9]+)-?\s*(.*?)\s*MATERIAL/i);const h=a.findIndex(r=>r.some(c=>/desc/i.test(c)));if(h<0)return alert('Could not find the Description column.');
+ const H=a[h].map(c=>String(c).toLowerCase()),ix=k=>H.findIndex(c=>k.test(c));const ci=ix(/material code/),di=ix(/desc/),ri=ix(/rcd|received/),ui=ix(/used/),bi=ix(/bal/),roi=ix(/ro code/),nmi=ix(/ro name/);
+ const rows=[];let ro=m?m[1].toUpperCase():'',name=m?m[2]:'';
+ for(const r of a.slice(h+1)){const d=String(r[di]).trim();if(!d)continue;if(roi>=0&&r[roi]){ro=ro||String(r[roi]).trim().toUpperCase();name=name||String(r[nmi]||'').trim()}rows.push({code:String(r[ci]??'').replace(/ /g,'').trim(),desc:d.replace(/ /g,' '),rcd:String(r[ri]??''),used:ui>=0?String(r[ui]??''):'',bal:bi>=0?String(r[bi]??''):''})}
+ ro=prompt('RO code for this sheet:',ro);if(!ro)return;ro=ro.toUpperCase();if(SHEETS[ro]&&!confirm(ro+' already has a sheet. Replace its items?'))return;
+ SHEETS[ro]=Object.assign(SHEETS[ro]||{leave:'',visits:'',eng:'',rbml:'',owner:'',notes:''},{ro,name:SHEETS[ro]?.name||name,rows});DIRTY=true;open(ro)}
+function open(ro){CUR=SHEETS[ro];history.replaceState(null,'','/reco?ro='+encodeURIComponent(ro));render()}
+function render(){const s=CUR,ro=VIEW?' readonly':'';const f=(k,l,t)=>'<div><label>'+l+'</label><input data-k="'+k+'" type="'+(t||'text')+'" value="'+esc(s[k])+'"'+ro+'></div>';
+ $('#app').innerHTML='<div class="bar"><button class="btn g" id="back">← All sheets</button><b style="font-size:16px">'+esc(s.ro)+' – <input data-k="name" value="'+esc(s.name)+'" style="width:200px"'+ro+'></b><span class="sp"></span><span id="msg" class="mut"></span>'+(VIEW?'':'<button class="btn" id="save">💾 Save</button>')+'<button class="btn b" id="pdf">⬇ PDF</button><button class="btn b" id="xls">⬇ Excel</button></div>'
+ +'<div class="meta" style="margin-top:12px">'+f('leave','Site leaving date','date')+f('visits','Nos. of visit','number')+f('eng','Site engineer name')+f('rbml','RBML site engineer name')+f('owner','Site owner name')+'</div><div id="kp" style="margin-top:10px"></div>'
+ +'<div class="wrap"><table><thead><tr><th>SR</th><th>Material Code</th><th>Description</th><th>QTY Rcd.</th><th>QTY. Used</th><th>Balance</th>'+(VIEW?'':'<th></th>')+'</tr></thead><tbody id="tb"></tbody></table></div>'
+ +(VIEW?'':'<div class="bar" style="margin-top:8px"><button class="btn o" id="add">＋ Add item</button><button class="btn o" id="fillz">Used = Rcd for empty rows</button><span class="sp"></span><button class="btn r" id="del">Delete sheet</button></div>')
+ +'<div style="margin-top:10px"><label class="mut" style="font-size:12px">Remarks (e.g. items handed over to site owner)</label><textarea data-k="notes" rows="3" style="width:100%"'+ro+'>'+esc(s.notes)+'</textarea></div>';
+ drawRows();
+ $('#app').addEventListener('input',e=>{const k=e.target.dataset.k,c=e.target.dataset.c;if(k)s[k]=e.target.value;else if(c){const i=+e.target.closest('tr').dataset.i;s.rows[i][c]=e.target.value;const tr=e.target.closest('tr'),b=bal(s.rows[i]);if(c!=='bal'){tr.querySelector('.bal input').placeholder=b}tr.classList.toggle('miss',String(s.rows[i].used).trim()==='');kp()}else return;DIRTY=true;$('#msg').textContent='Unsaved changes'});
+ $('#back').onclick=()=>{if(DIRTY&&!confirm('Leave without saving?'))return;DIRTY=false;load()};$('#pdf').onclick=pdf;$('#xls').onclick=xls;
+ if(!VIEW){$('#save').onclick=save;$('#add').onclick=()=>{s.rows.push({code:'',desc:'',rcd:'',used:'',bal:''});DIRTY=true;drawRows();$('#tb tr:last-child input[data-c=code]').focus()};
+  $('#fillz').onclick=()=>{s.rows.forEach(r=>{if(String(r.used).trim()===''&&String(r.rcd).trim()!=='')r.used=r.rcd});DIRTY=true;drawRows()};
+  $('#del').onclick=async()=>{if(!confirm('Delete the sheet for '+s.ro+'?'))return;if(!s.isNew)await api('recoDelete',{ro:s.ro}).catch(e=>alert(e.message));delete SHEETS[s.ro];DIRTY=false;load()};
+  $('#tb').onclick=e=>{if(e.target.classList.contains('x')){s.rows.splice(+e.target.closest('tr').dataset.i,1);DIRTY=true;drawRows()}}}}
+function drawRows(){const s=CUR,ro=VIEW?' readonly':'';$('#tb').innerHTML=s.rows.map((r,i)=>'<tr data-i="'+i+'" class="'+(String(r.used??'').trim()===''?'miss':'')+'"><td>'+(i+1)+'</td><td><input data-c="code" value="'+esc(r.code)+'"'+ro+' style="width:110px"></td><td><input data-c="desc" value="'+esc(r.desc)+'"'+ro+' style="min-width:240px"></td><td class="n"><input data-c="rcd" inputmode="decimal" value="'+esc(r.rcd)+'"'+ro+'></td><td class="n"><input data-c="used" inputmode="decimal" value="'+esc(r.used)+'"'+ro+'></td><td class="bal"><input data-c="bal" value="'+esc(r.bal)+'" placeholder="'+esc(bal(Object.assign({},r,{bal:''})))+'"'+ro+' style="width:120px"></td>'+(VIEW?'':'<td><button class="x" title="Remove item">✕</button></td>')+'</tr>').join('');kp()}
+function kp(){const s=CUR,d=s.rows.filter(r=>String(r.used??'').trim()!=='').length,neg=s.rows.filter(r=>num(bal(r))<0).length,left=s.rows.filter(r=>num(bal(r))>0).length;
+ $('#kp').innerHTML='<span class="kp">Items '+s.rows.length+'</span><span class="kp" style="background:#e8f5e9">Filled '+d+'/'+s.rows.length+'</span><span class="kp" style="background:#fff3e0">With balance '+left+'</span>'+(neg?'<span class="kp" style="background:#ffebee;color:#c62828">Used more than received '+neg+'</span>':'')}
+async function save(){const b=$('#save');b.disabled=true;$('#msg').textContent='Saving…';try{const s=Object.assign({},CUR);delete s.isNew;delete s.updatedAt;delete s.updatedBy;const j=await api('recoSave',{sheet:s});CUR.isNew=false;CUR.updatedBy=j.updatedBy;CUR.updatedAt=j.updatedAt;DIRTY=false;$('#msg').textContent='✅ Saved '+stamp(j.updatedAt)}catch(e){$('#msg').textContent='❌ '+e.message}b.disabled=false}
+const title=s=>'ADITYA INFONET: - (RO CODE & NAME- '+s.ro+'-'+s.name+') MATERIAL RECO SHEET';
+const fname=(s,x)=>('Material_Reco_'+s.ro+'-'+s.name).replace(/[\\/:*?"<>|]/g,'').trim()+'.'+x;
+const dmy=d=>d?d.split('-').reverse().join('-'):'';
+const body=s=>s.rows.map((r,i)=>[i+1,s.ro,s.name,r.code,r.desc,r.rcd,r.used,bal(r)]);
+function xls(){const s=CUR,H=['SR','RO Code','RO Name','Material Code','Description','QTY Rcd.','QTY. Used','Balance'];
+ const aoa=[[title(s)],['Site Leaving Dt.',dmy(s.leave),'','','','Nos. of Visit',s.visits],H,...body(s).map(r=>r.map(v=>{const n=num(v);return n!=null&&String(v).trim()===String(n)?n:v})),[],['','Site Engineer Name:',s.eng,'','RBML Site Engineer:',s.rbml,'Site Owner:',s.owner],['','Signature :','','','Signature :','','Signature :'],...(s.notes?[[],['','Remarks: '+s.notes]]:[])];
+ const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:7}}];ws['!cols']=[6,10,16,14,44,10,10,16].map(w=>({wch:w}));
+ const bd={style:'thin',color:{rgb:'999999'}},B={top:bd,bottom:bd,left:bd,right:bd};
+ for(const k in ws){if(k[0]==='!')continue;const c=XLSX.utils.decode_cell(k);ws[k].s={font:{sz:10},border:c.r>=2&&c.r<3+s.rows.length?B:undefined,alignment:{vertical:'center',wrapText:c.c===4}};if(c.r===0)ws[k].s={font:{bold:true,sz:12},alignment:{horizontal:'center'}};if(c.r===2)ws[k].s={font:{bold:true,sz:10},fill:{fgColor:{rgb:'E8F5EE'}},border:B,alignment:{horizontal:'center'}}}
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Sheet1');XLSX.writeFile(wb,fname(s,'xlsx'))}
+function pdf(){const s=CUR,{jsPDF}=window.jspdf,doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+ doc.setFontSize(11);doc.setFont(undefined,'bold');doc.text(title(s),105,12,{align:'center',maxWidth:190});doc.setFont(undefined,'normal');doc.setFontSize(9);
+ doc.text('Site Leaving Dt.: '+dmy(s.leave),12,20);doc.text('Nos. of Visit: '+(s.visits||''),150,20);
+ doc.autoTable({startY:23,head:[['SR','RO Code','RO Name','Material Code','Description','QTY Rcd.','QTY. Used','Balance']],body:body(s),styles:{fontSize:7.5,cellPadding:1.2,lineColor:150,lineWidth:.1},headStyles:{fillColor:[232,245,238],textColor:20},columnStyles:{0:{cellWidth:8},4:{cellWidth:62},5:{halign:'right'},6:{halign:'right'},7:{halign:'right'}},margin:{left:10,right:10}});
+ let y=doc.lastAutoTable.finalY+10;if(y>255){doc.addPage();y=20}
+ [['Site Engineer',s.eng],['RBML Site Engineer',s.rbml],['Site Owner',s.owner]].forEach(([l,v],i)=>{const x=12+i*65;doc.setFont(undefined,'bold');doc.text(l,x,y);doc.setFont(undefined,'normal');doc.text('Name: '+(v||''),x,y+6);doc.text('Signature: ____________',x,y+16)});
+ if(s.notes){doc.text(doc.splitTextToSize('Remarks: '+s.notes,186),12,y+28)}
+ doc.save(fname(s,'pdf'))}
+addEventListener('beforeunload',e=>{if(DIRTY){e.preventDefault();e.returnValue=''}});
+load();
+</script><script src="/assets/support.js" defer></script></body></html>
