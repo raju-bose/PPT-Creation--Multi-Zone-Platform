@@ -1,0 +1,37 @@
+:root{--g:#00843f;--g2:#00A44F;--bg:#f4f7f5;--card:#fff;--line:#dfe7e2;--t:#1c2a22;--m:#66756c;--r:#d93025;--y:#e8a200;--b:#1565c0}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--t)}
+header{background:linear-gradient(90deg,#006b33,var(--g2));color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header h1{font-size:17px;margin:0;flex:1}header small{opacity:.85}
+nav{display:flex;gap:4px;flex-wrap:wrap;padding:8px 12px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:46px;z-index:4}
+nav button{border:0;background:none;padding:8px 12px;border-radius:8px;font-weight:600;color:var(--m);cursor:pointer}
+nav button.on{background:#e3f4ea;color:var(--g)}
+main{max-width:1200px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}
+.kpi b{font-size:26px;display:block}.kpi span{color:var(--m);font-size:13px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer;color:var(--t)}
+.btn.pri{background:var(--g);border-color:var(--g);color:#fff}.btn:disabled{opacity:.55;cursor:default}
+.btn.sm{padding:3px 8px;font-size:12px}
+input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;width:100%;background:#fff}
+label{font-size:13px;color:var(--m);display:block}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>*{flex:1;min-width:140px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--m);font-weight:600}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:700}
+.P1{background:#fde3e1;color:var(--r)}.P2{background:#fff1cc;color:#9a6a00}.P3{background:#e3eefc;color:var(--b)}.P4{background:#eee;color:#555}
+.kan{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}@media(max-width:800px){.kan{grid-template-columns:1fr}}
+.col{background:#eef3f0;border-radius:12px;padding:8px;min-height:120px}.col h3{margin:4px 6px 8px;font-size:14px}
+.col.over{outline:2px dashed var(--g2)}
+.tk{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 8px;cursor:grab}
+.tk .m{font-size:12px;color:var(--m)}
+.msg{margin:8px 0;display:flex}.msg.me{justify-content:flex-end}.msg>div{max-width:85%;padding:8px 12px;border-radius:12px;background:#fff;border:1px solid var(--line)}.msg.me>div{background:#dff5e7}
+.md h1,.md h2,.md h3{font-size:16px;margin:10px 0 4px}.md p{margin:4px 0}.md ul{margin:4px 0;padding-left:20px}.md table{margin:6px 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.chips button{font-size:12px}
+.err{color:var(--r)}.muted{color:var(--m)}.ok{color:var(--g)}
+.login{max-width:380px;margin:9vh auto}.login .card{padding:22px}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:50;max-width:90vw}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:2px}.green{background:var(--g2)}.yellow{background:var(--y)}.red{background:var(--r)}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}@media(max-width:900px){.week{grid-template-columns:1fr}}
+.day{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;min-height:110px}.day.today{border-color:var(--g2);box-shadow:0 0 0 2px #c8eed6}
+.day h4{margin:0 0 6px;font-size:13px}.vis{font-size:12px;border-left:3px solid var(--g2);background:#f3faf6;padding:3px 6px;margin:0 0 4px;border-radius:4px}
+.vis.done{opacity:.55;text-decoration:line-through}.vis.cancelled{border-color:#aaa;opacity:.5}
