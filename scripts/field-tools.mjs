@@ -44,6 +44,7 @@ setInterval(()=>{ if(navigator.onLine!==false) ftFlush(); },60000);
 setTimeout(()=>{ ftCount().then(n=>{ if(n) ftFlush(); }); },4000);
 
 /* ---- 3. photo check ---- */
+window.ftWarn=(h)=>ftWarn(h);
 function ftWarn(html){ let w=document.getElementById("ft-warn"); if(!w){ w=document.createElement("div"); w.id="ft-warn"; w.style.cssText="position:fixed;right:10px;left:10px;top:10px;z-index:70;display:flex;flex-direction:column;gap:6px;max-width:460px;margin:auto"; document.body.appendChild(w); }
   const c=document.createElement("div"); c.style.cssText="background:#fff8e1;border:2px solid #f9a825;border-radius:10px;padding:8px 10px;font:13px system-ui;color:#333;display:flex;gap:8px;align-items:center;box-shadow:0 2px 10px #0003";
   c.innerHTML=html+'<button type="button" style="margin-left:auto;border:0;background:none;font-size:18px;cursor:pointer" aria-label="Close">×</button>'; c.querySelector("button:last-child").onclick=()=>c.remove(); w.appendChild(c); setTimeout(()=>c.remove(),20000); }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import { APP_COOKIE, nowMs, sb, verifySession, zoneLabel } from '@/lib/core';
+import { overview, summaryLines } from '@/lib/coord';
 
 /**
  * Pending uploads (/pending): for every site folder, the photo folders that are still empty,
@@ -103,12 +104,14 @@ async function sendDaily(only?: string, via: 'all' | 'email' | 'whatsapp' = 'all
   if (via === 'email' && !smtp) throw new Error('Email is not set up yet (SMTP_HOST, SMTP_USER, SMTP_PASS).');
   if (via === 'whatsapp' && !wa) throw new Error('WhatsApp is not set up yet (WA_TOKEN, WA_PHONE_ID).');
   const tx = smtp ? nodemailer.createTransport({ host: SMTP_HOST, port: Number(process.env.SMTP_PORT || 465), secure: Number(process.env.SMTP_PORT || 465) === 465, auth: { user: SMTP_USER, pass: SMTP_PASS } }) : null;
-  const [sites, c] = await Promise.all([pending(), contacts()]);
+  const [sites, c, ov] = await Promise.all([pending(), contacts(), overview()]);
   const sent: string[] = [], failed: string[] = [];
   for (const name of COORDINATORS) {
     if (only && name !== only) continue;
     const list = sites.filter((s) => covers(name, s.region) && s.missing.length);
-    if (!list.length) continue;
+    const mine = ov.rows.filter((r) => covers(name, r.region)), keys = new Set(mine.map((r) => r.key));
+    const daily = summaryLines(mine, ov.photos.filter((p: any) => keys.has(p.scope + ':' + p.site_id)));
+    if (!list.length && !mine.length) continue;
     const lines = list.map((s) => `${s.code} ${s.name} (${s.kind}, ${s.state}): ${s.missing.join(', ')}`);
     const to = c.email[name];
     if (tx && to && via !== 'whatsapp') {
@@ -116,15 +119,15 @@ async function sendDaily(only?: string, via: 'all' | 'email' | 'whatsapp' = 'all
         from: process.env.SMTP_FROM || SMTP_USER,
         to,
         cc: CC.map((n) => c.email[n]).filter(Boolean),
-        subject: `PPT pending uploads: ${list.length} site${list.length > 1 ? 's' : ''}`,
-        text: `Hi ${name},\n\nThese site folders still need photos before the PPT can be completed:\n\n${lines.map((l) => '- ' + l).join('\n')}\n\nFull list: https://ppt-creation-multi-zone-platform.vercel.app/pending\n`,
+        subject: `Daily site summary · ${list.length} site${list.length === 1 ? '' : 's'} pending uploads`,
+        text: `Hi ${name},\n\nDaily summary for your sites:\n\n${daily.join('\n')}\n\nSite folders that still need photos before the PPT can be completed:\n\n${lines.map((l) => '- ' + l).join('\n') || '- none'}\n\nCoordinator dashboard: https://ppt-creation-multi-zone-platform.vercel.app/coord\nFull pending list: https://ppt-creation-multi-zone-platform.vercel.app/pending\n`,
       });
       sent.push(name + ' (email)');
     }
     const ph = c.phone[name];
     if (wa && ph && via !== 'email') {
       try {
-        await sendWhatsApp(ph, name, lines.join('; ') + ' | Full list: ppt-creation-multi-zone-platform.vercel.app/pending');
+        await sendWhatsApp(ph, name, daily.filter((l) => !l.startsWith('  ')).join(' | ') + ' | Pending: ' + lines.slice(0, 10).join('; ') + ' | ppt-creation-multi-zone-platform.vercel.app/coord');
         sent.push(name + ' (WhatsApp)');
       } catch (e: any) {
         console.error('[pending] whatsapp', name, e?.message);

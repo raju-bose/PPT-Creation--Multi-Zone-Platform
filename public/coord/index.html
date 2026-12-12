@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coordinator dashboard</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#16202a;--ink2:#5a6875;--line:#dde3e8;--g:#2e7d32;--y:#f9a825;--r:#c62828;--acc:#1565c0}
+@media (prefers-color-scheme:dark){:root{--bg:#12161b;--card:#1b2128;--ink:#e8edf2;--ink2:#a3afbb;--line:#2c353f;--acc:#64b5f6}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:#0d2b45;color:#fff}
+header h1{font-size:18px;margin:0;flex:1}header a{color:#bbdefb;text-decoration:none;font-size:13px}
+nav{display:flex;gap:4px;padding:8px 14px;flex-wrap:wrap;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav button{border:1px solid var(--line);background:none;color:var(--ink);border-radius:18px;padding:6px 12px;font:inherit;cursor:pointer}
+nav button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+main{padding:12px 14px;max-width:1300px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+input,select,textarea{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.btn{border:0;border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer;background:var(--acc);color:#fff;text-decoration:none;display:inline-block}
+.btn.g{background:var(--line);color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--ink2);position:sticky;top:46px;background:var(--card)}
+.st{display:inline-block;min-width:74px;padding:2px 7px;border-radius:10px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap}
+.st.green{background:var(--g)}.st.yellow{background:var(--y);color:#222}.st.red{background:var(--r)}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px}
+.kpi div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}.kpi b{display:block;font-size:22px}
+.muted{color:var(--ink2);font-size:12px}.wk{display:inline-block;width:26px;text-align:center;font-size:11px;border-radius:4px;margin-right:2px}
+pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,Consolas,monospace;margin:0}
+.modal{position:fixed;inset:0;background:#0007;display:flex;align-items:center;justify-content:center;z-index:20;padding:12px}
+.modal>div{background:var(--card);border-radius:12px;padding:16px;max-width:460px;width:100%}
+.modal .btn{display:block;width:100%;margin:8px 0;text-align:center;padding:11px}
+@media (max-width:760px){.hide-m{display:none}}
+</style>
+</head>
+<body>
+<header><h1>📊 Coordinator dashboard</h1><span id="who" class="muted" style="color:#cfd8dc"></span><a href="/platform.html">← Platform</a><a href="/projects">Projects</a><a href="/clearance">Clearance</a><a href="/reco">Material sheet</a></header>
+<nav id="tabs"><button data-t="dash" aria-pressed="true">🚦 Site progress</button><button data-t="eng">👷 Engineers</button><button data-t="find">🔎 Search &amp; Ask AI</button><button data-t="sum">📰 Daily summary</button></nav>
+<main id="v"><div class="card">Loading…</div></main>
+<script>
+const $=s=>document.querySelector(s),esc=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let D=null,TAB=(location.hash.slice(1)||'dash'),F={q:'',zone:'',kind:'',stage:''};
+async function api(action,p={}){const r=await fetch('/api/coord',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action,...p})});let j={};try{j=await r.json()}catch(e){throw new Error('Server problem – try again.')}if(r.status===401){location.href='/platform.html';throw new Error('Sign in')}if(!j.ok)throw new Error(j.error||'Request failed');return j}
+const day=t=>t?new Date(t).toLocaleDateString('en-GB'):'–',ago=t=>{if(!t)return'never';const d=Math.floor((Date.now()-t)/864e5);return d<1?'today':d===1?'yesterday':d+' days ago'};
+function chips(r){const s=r.stages;return `<span class="st ${s.photos}" title="Photo folders filled">📷 ${r.filled}/${r.folders}</span> <span class="st ${s.ppt}" title="PPT">📊 ${r.pptAt?day(r.pptAt):s.ppt==='yellow'?'Ready':'–'}</span> <span class="st ${s.clearance}" title="Clearance mails sent: ${esc(r.clrSent.join(', ')||'none')}">✉ ${r.clrSent.length?r.clrSent.length+' sent':'–'}</span> <span class="st ${s.material}" title="Material">🧾 ${r.material==='sheet'?'Sheet':r.material==='reco'?'Reco':'–'}</span>`}
+function siteRow(r){return `<tr><td><b>${esc(r.code)}</b><br><span class="muted">${esc(r.kind)}</span></td><td>${esc(r.name)}<br><span class="muted">${esc(r.state)} · ${esc(r.zone)}</span></td><td class="hide-m">${esc(r.engineers||'–')}</td><td>${chips(r)}${r.clrPending.length&&r.stages.photos!=='red'?`<div class="muted">Mail pending: ${esc(r.clrPending.join(', '))}</div>`:''}${r.missing.length&&r.missing.length<=6?`<div class="muted">Empty: ${esc(r.missing.join(', '))}</div>`:''}</td><td>${r.stuck?'<b style="color:var(--r)">⏸ ':''}${ago(r.lastUpload)}${r.stuck?'</b>':''}</td><td><button class="btn" onclick="genAll('${esc(r.key)}')">⚡ Generate all</button></td></tr>`}
+function table(rows){return rows.length?`<div style="overflow:auto"><table><thead><tr><th>Code</th><th>Site</th><th class="hide-m">Engineers</th><th>Stage (photos → PPT → clearance → material)</th><th>Last upload</th><th></th></tr></thead><tbody>${rows.map(siteRow).join('')}</tbody></table></div>`:'<p class="muted">No sites.</p>'}
+function dash(){const R=D.rows,z=[...new Set(R.map(r=>r.zone))].sort(),k=[...new Set(R.map(r=>r.kind))].sort();
+ const rows=R.filter(r=>(!F.q||(r.code+' '+r.name+' '+r.state+' '+r.engineers).toLowerCase().includes(F.q.toLowerCase()))&&(!F.zone||r.zone===F.zone)&&(!F.kind||r.kind===F.kind)&&(!F.stage||(F.stage==='stuck'?r.stuck:F.stage==='done'?r.done:F.stage==='ppt'?r.stages.ppt==='yellow':F.stage==='clr'?r.stages.clearance!=='green'&&r.stages.photos!=='red':F.stage==='mat'?r.stages.material!=='green':true)))
+  .sort((a,b)=>(b.stuck-a.stuck)||((a.lastUpload||0)-(b.lastUpload||0)));
+ const n=f=>R.filter(f).length;
+ $('#v').innerHTML=`<div class="kpi"><div><b>${R.length}</b>sites</div><div><b style="color:var(--g)">${n(r=>r.done)}</b>photos + PPT done</div><div><b style="color:var(--y)">${n(r=>r.stages.ppt==='yellow')}</b>ready for PPT</div><div><b style="color:var(--r)">${n(r=>r.stuck)}</b>stuck 3+ days</div><div><b>${n(r=>r.stages.clearance!=='green'&&r.stages.photos!=='red')}</b>clearance mails pending</div><div><b>${n(r=>r.stages.material!=='green')}</b>no material sheet</div></div>
+ <div class="card"><div class="bar"><input id="fq" placeholder="🔍 Filter by code, name, state, engineer" value="${esc(F.q)}" style="flex:1;min-width:200px">
+ <select id="fz"><option value="">All zones</option>${z.map(x=>`<option${x===F.zone?' selected':''}>${esc(x)}</option>`).join('')}</select>
+ <select id="fk"><option value="">All kinds</option>${k.map(x=>`<option${x===F.kind?' selected':''}>${esc(x)}</option>`).join('')}</select>
+ <select id="fs"><option value="">All stages</option>${[['stuck','⏸ Stuck'],['ppt','📊 Ready for PPT'],['clr','✉ Clearance pending'],['mat','🧾 No material sheet'],['done','✅ Done']].map(([v,l])=>`<option value="${v}"${v===F.stage?' selected':''}>${l}</option>`).join('')}</select>
+ <span class="muted">${rows.length} shown · <span class="st green">done</span> <span class="st yellow">partly</span> <span class="st red">not started</span></span></div>${table(rows)}</div>`;
+ $('#fq').oninput=e=>{F.q=e.target.value;const p=e.target.selectionStart;dash();const i=$('#fq');i.focus();i.setSelectionRange(p,p)};
+ $('#fz').onchange=e=>{F.zone=e.target.value;dash()};$('#fk').onchange=e=>{F.kind=e.target.value;dash()};$('#fs').onchange=e=>{F.stage=e.target.value;dash()}}
+function eng(){const E=D.eng,mx=Math.max(1,...E.engineers.flatMap(e=>e.weeks));
+ $('#v').innerHTML=`<div class="card"><p class="muted">Photos uploaded per engineer, week by week (weeks start Monday). “Completed” = sites they worked on where every photo folder is filled and the PPT is made. Turnaround = days from the first photo to the PPT.</p><div style="overflow:auto"><table><thead><tr><th>Engineer</th><th>This week</th><th>Last 6 weeks (${E.weeks.map(esc).join(', ')})</th><th>Total photos</th><th>Sites</th><th>Completed</th><th>Avg turnaround</th><th>Last upload</th></tr></thead><tbody>
+ ${E.engineers.map(e=>`<tr><td><b>${esc(e.name)}</b></td><td><b>${e.thisWeek}</b></td><td>${e.weeks.map(w=>`<span class="wk" style="background:rgba(21,101,192,${(.08+.8*w/mx).toFixed(2)});color:${w/mx>.5?'#fff':'inherit'}">${w}</span>`).join('')}</td><td>${e.total}</td><td>${e.sites}</td><td>${e.completed}</td><td>${e.avgDays==null?'–':e.avgDays+' days'}</td><td>${ago(e.last)}</td></tr>`).join('')}</tbody></table></div></div>`}
+function find(){$('#v').innerHTML=`<div class="card"><h3 style="margin-top:0">🤖 Ask AI about all sites</h3><div class="bar"><input id="aq" style="flex:1;min-width:240px" placeholder='e.g. "show all sites where the ATG photo is missing" or "which Odisha sites are still pending PPT"'><button class="btn" id="ab">Ask</button></div><div id="ar"></div></div>
+ <div class="card"><h3 style="margin-top:0">🔎 Search</h3><div class="bar"><input id="sq" style="flex:1;min-width:240px" placeholder="Site code, name, engineer, date (12/12/2026) or device serial number"><button class="btn" id="sb">Search</button></div><div id="sr"></div></div>`;
+ const go=async()=>{const q=$('#aq').value.trim();if(!q)return;$('#ar').innerHTML='<p class="muted">🤖 Thinking…</p>';try{const j=await api('ask',{q});$('#ar').innerHTML=`<p>${esc(j.answer)}</p>${table(j.sites)}`}catch(e){$('#ar').innerHTML='<p style="color:var(--r)">'+esc(e.message)+'</p>'}};
+ const se=async()=>{const q=$('#sq').value.trim();if(!q)return;$('#sr').innerHTML='<p class="muted">Searching…</p>';try{const j=await api('search',{q});
+  $('#sr').innerHTML=`<h4>Sites (${j.sites.length})</h4>${table(j.sites)}<h4>Photos (${j.photos.length})</h4>${j.photos.length?`<table><tr><th>Site</th><th>File / caption</th><th>By</th><th>When</th></tr>${j.photos.map(p=>`<tr><td>${esc(p.site)}</td><td>${esc(p.caption||p.file)}</td><td>${esc(p.by)}</td><td>${day(p.at)}</td></tr>`).join('')}</table>`:'<p class="muted">None.</p>'}<h4>Clearance data / serial numbers (${j.serials.length})</h4>${j.serials.map(x=>`<p><b>${esc(x.code)}</b> <span class="muted">…${esc(x.text)}…</span> <a href="/clearance#ro=${encodeURIComponent(x.code)}">open</a></p>`).join('')||'<p class="muted">None.</p>'}`}catch(e){$('#sr').innerHTML='<p style="color:var(--r)">'+esc(e.message)+'</p>'}};
+ $('#ab').onclick=go;$('#aq').onkeydown=e=>e.key==='Enter'&&go();$('#sb').onclick=se;$('#sq').onkeydown=e=>e.key==='Enter'&&se();$('#aq').focus()}
+function sum(){const t='Daily site summary – '+new Date().toLocaleDateString('en-GB')+'\n\n'+D.summary.join('\n')+'\n\nDashboard: '+location.origin+'/coord';
+ $('#v').innerHTML=`<div class="card"><div class="bar"><button class="btn" id="cp">📋 Copy</button><a class="btn" style="background:#25d366" target="_blank" href="https://wa.me/?text=${encodeURIComponent(t)}">🟢 Share on WhatsApp</a><a class="btn g" href="mailto:?subject=${encodeURIComponent('Daily site summary')}&body=${encodeURIComponent(t)}">✉ Email</a><button class="btn g" id="sn">📤 Send today’s alert to all coordinators now</button><span id="sm" class="muted"></span></div>
+ <p class="muted">This summary is also added automatically to the daily 9:00 AM alert (email / WhatsApp) each coordinator gets for their zones – set emails and numbers on the <a href="/pending">Pending uploads</a> page.</p><pre>${esc(t)}</pre></div>`;
+ $('#cp').onclick=()=>navigator.clipboard.writeText(t).then(()=>$('#cp').textContent='✔ Copied');
+ $('#sn').onclick=async()=>{if(!confirm('Send the daily alert to every coordinator now?'))return;$('#sm').textContent='Sending…';try{const r=await fetch('/api/pending',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'sendNow'})});const j=await r.json();if(!j.ok)throw new Error(j.error);$('#sm').textContent='✔ Sent: '+(j.sent.join(', ')||'nobody (no email / number set)')+(j.failed.length?' · failed: '+j.failed.join('; '):'')}catch(e){$('#sm').textContent='⚠ '+e.message}}}
+function genAll(key){const r=D.rows.find(x=>x.key===key);if(!r)return;const c=encodeURIComponent(r.code);
+ const ppt=(r.scope==='prj'?'/projects':'/platform.html')+'#gen='+c,clr='/clearance#ro='+c,mat='/reco?ro='+c+'&name='+encodeURIComponent(r.name);
+ const m=document.createElement('div');m.className='modal';m.innerHTML=`<div><h3 style="margin-top:0">⚡ Generate all – ${esc(r.code)} ${esc(r.name)}</h3><p class="muted">Opens each tool ready for this site. ${r.missing.length?'⚠ '+r.missing.length+' photo folder(s) are still empty.':'All photo folders are filled ✅'}</p>
+ <a class="btn" target="_blank" href="${ppt}">📊 1. Generate the PPT</a><a class="btn" target="_blank" href="${clr}">✉ 2. Clearance mail drafts</a><a class="btn" target="_blank" href="${mat}">🧾 3. Material balance sheet</a>
+ <button class="btn" style="background:#2e7d32" id="oa">⚡ Open all three</button><button class="btn g" id="cx">Close</button></div>`;document.body.appendChild(m);
+ m.querySelector('#cx').onclick=()=>m.remove();m.onclick=e=>{if(e.target===m)m.remove()};
+ m.querySelector('#oa').onclick=()=>{const w=[ppt,clr,mat].map(u=>window.open(u,'_blank'));if(w.some(x=>!x))alert('Your browser blocked some tabs. Allow pop-ups for this site, or tap the three buttons one by one.');m.remove()}}
+const VIEWS={dash,eng,find,sum};
+function show(t){TAB=VIEWS[t]?t:'dash';history.replaceState(null,'','#'+TAB);document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===TAB));if(D)VIEWS[TAB]()}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+(async()=>{try{D=await api('overview');$('#who').textContent='👤 '+D.user;show(TAB)}catch(e){$('#v').innerHTML='<div class="card" style="color:var(--r)">'+esc(e.message)+'</div>'}})();
+</script>
+</body>
+</html>
