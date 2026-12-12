@@ -153,3 +153,7 @@ insert into storage.buckets (id, name, public) values ('clearance','clearance',f
 create table if not exists public.coordinator_contacts (name text primary key, email text not null default '', updated_by text, updated_at bigint);
 alter table public.coordinator_contacts enable row level security;
 alter table public.coordinator_contacts add column if not exists phone text not null default '';
+
+-- Material Balance Sheet (/reco)
+create table if not exists public.reco_sheets (ro text primary key, data jsonb not null default '{}'::jsonb, updated_by text not null default '', updated_at bigint not null default (extract(epoch from now())*1000)::bigint);
+alter table public.reco_sheets enable row level security;
