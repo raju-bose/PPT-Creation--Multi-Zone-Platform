@@ -18,6 +18,7 @@ main{padding:16px;max-width:1600px;margin:auto}.card{background:#fff;border-radi
 .folder:hover{box-shadow:0 2px 8px rgba(0,0,0,.12)}.folder.done{border-left-color:var(--g)}.folder.mm{border-left-color:var(--r)}
 .folder b{display:block}.prog{height:6px;background:#eceff1;border-radius:3px;margin:8px 0 6px;overflow:hidden}.prog i{display:block;height:100%;background:var(--g)}
 /* chips & KPIs */
+.dbox{display:inline-block;min-width:44px;padding:4px 8px;border:2px solid #cbd5e1;border-radius:6px;font-weight:800;font-size:14px;text-align:center;background:#f8fafc;color:#64748b}.dbox.short{border-color:#dc2626;background:#fee2e2;color:#b91c1c}.dbox.excess{border-color:#d97706;background:#fef3c7;color:#b45309}.dbox.ok{border-color:#16a34a;background:#dcfce7;color:#15803d}
 .chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:700;white-space:nowrap}
 .c-ok{background:#e8f5e9;color:#2e7d32}.c-short,.c-excess{background:#ffebee;color:var(--r)}.c-pend{background:#eceff1;color:var(--mut)}.c-warn{background:#fff3e0;color:var(--a)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
@@ -66,7 +67,7 @@ const clean=v=>v==null?'':String(v).replace(/ /g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 function uniq(a){return[...new Set(a.filter(x=>x&&x!=='NA'))]}
-const VER='v15'
+const VER='v16'
 /* OTP Status is Yes/No; older inventory values like "OTPed" count as Yes */
 const otpYN=v=>{const t=clean(v).toUpperCase();return!t||t==='NA'||t==='#N/A'?'':/^(Y|YES|OTPED|OTP DONE|DONE|COMPLETED?)$/.test(t)?'Yes':/^(N|NO|NOT|PENDING|NOT OTPED)/.test(t)?'No':''};
 /* dates are kept as dd-mm-yyyy (the inventory format); the calendar input works in yyyy-mm-dd */
@@ -148,6 +149,7 @@ document.getElementById('f').onchange=async e=>{const M=document.getElementById(
  renderFolders();M.innerHTML=(n?'✔ '+n+' site(s) loaded. ':'')+(errs.length?'<b class="bad">'+esc(errs.join(' · '))+'</b>':'');if(n===1)openSite(last)};
 
 /* ---------- status & stats ---------- */
+function dbox(d){return d===''?'<span class="dbox" title="Enter actual qty">–</span>':d>0?`<span class="dbox short" title="Short by ${d}">${d}</span>`:d<0?`<span class="dbox excess" title="Excess by ${-d}">+${-d}</span>`:'<span class="dbox ok" title="Matches">0</span>'}
 function diff(i){return i.act===''||i.act==null?'':i.req-(+i.act)}
 function status(i){const d=diff(i);return d===''?['Pending','c-pend']:d===0?['OK','c-ok']:d>0?['Short '+d,'c-short']:['Excess '+(-d),'c-excess']}
 const unitsOf=i=>Array.isArray(i.units)&&i.units.length?i.units:[{make:i.make,model:i.model,dev:i.dev,serial:i.serial,ip:i.ip}];
@@ -195,7 +197,7 @@ function itemRows(s,i,n,sr){const [st,sc]=status(i),d=diff(i),inv=invFor(s.ro,i.
   const site=`<td class="c">${sr+k}</td><td class="sc">${esc(s.project)||'–'}</td><td class="sc">${esc(s.region)||'–'}</td><td class="sc">${esc(s.state)||'–'}</td><td class="sc">${esc(s.ro)}</td><td class="sc">${esc(s.name)}</td>${EDIT?`<td class="sc"><select data-site="otpStatus" style="width:72px">${['','Yes','No'].map(v=>`<option value="${v}"${otpYN(s.otpStatus)===v?' selected':''}>${v||'–'}</option>`).join('')}</select></td><td class="sc"><input type="date" data-site="otpDate" value="${toISO(s.otpDate)}" style="width:128px"></td>`:`<td class="sc">${otpYN(s.otpStatus)||'–'}</td><td class="sc">${esc(s.otpDate)||'–'}</td>`}<td class="sc">${esc(s.roType)||'–'}</td>`;
   let mat='';if(!k){mat=`<td class="desc"${rs}>${esc(i.desc)}</td><td${rs}>${esc(i.code)}</td><td class="c"${rs}>${esc(i.uom)}</td><td class="n"${rs}>${i.req}</td>`+
    (EDIT?`<td class="qa"${rs}><input class="q" type="number" min="0" value="${esc(i.act)}" data-n="${n}" data-k="act"></td>`:`<td class="n qa"${rs}>${i.act===''?'–':esc(i.act)}</td>`)+
-   `<td class="n" id="d${n}"${rs}><b>${d===''?'–':d}</b></td><td class="c" id="s${n}"${rs}><span class="chip ${sc}">${st}</span></td>`}
+   `<td class="c" id="d${n}"${rs}>${dbox(d)}</td><td class="c" id="s${n}"${rs}><span class="chip ${sc}">${st}</span></td>`}
   const unit=`<td class="c ut">${bulk?'<span class="mut">bulk</span>':L>1?`${k+1}<small>/${L}</small>`:'1'}</td><td class="dt">${m?`<b>${esc(m.device)}</b>${esc(m.sub)}`:EDIT?'<span class="mut">pick a model</span>':'–'}</td>`;
   const body=EDIT?`<td${nm?' class="nm"':''}><select data-n="${n}" data-u="${k}" data-k="make">${makeOpts(u,sg)}</select></td>
    <td${nm?' class="nm"':''}><select data-n="${n}" data-u="${k}" data-k="model" style="width:210px">${modelOpts(u,sg)}</select></td>
@@ -246,7 +248,7 @@ function refreshKpi(){const k=document.getElementById('kpi');if(k&&SITES[CUR])k.
 function editRow(n){FILTER='all';Q='';openSite(CUR);const r=document.getElementById('r'+n);if(r){r.scrollIntoView({block:'center'});r.style.outline='3px solid #1565c0';const x=r.querySelector('input[type=number]');x&&x.focus()}}
 function upd(n,k,v,inp,uk){const i=SITES[CUR].items[n];
  if(uk!=null){const U=unitsOf(i);U[uk][k]=v;i.units=U;syncItem(i)}else i[k]=v;save();
- if(k==='act'){const [st,sc]=status(i),d=diff(i);document.getElementById('d'+n).innerHTML=`<b>${d===''?'–':d}</b>`;document.getElementById('s'+n).innerHTML=`<span class="chip ${sc}">${st}</span>`;
+ if(k==='act'){const [st,sc]=status(i),d=diff(i);document.getElementById('d'+n).innerHTML=dbox(d);document.getElementById('s'+n).innerHTML=`<span class="chip ${sc}">${st}</span>`;
   document.querySelectorAll(`tr[data-it="${n}"]`).forEach((r,j)=>r.className=`it${n%2?' alt':''}${d?' mm':''}${d===''?' pend':''}${j?'':' first'}`);
   /* more units arrived than requested: add rows for them */
   if(!isBulk(i)&&(+v||0)>unitsOf(i).length){ensureUnits(i);syncItem(i);render();const x=document.querySelector(`tr#r${n} input.q`);if(x){x.focus();x.setSelectionRange&&0}}}
