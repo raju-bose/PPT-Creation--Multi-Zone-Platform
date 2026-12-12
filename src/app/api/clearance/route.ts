@@ -140,6 +140,48 @@ export async function POST(req: NextRequest) {
         if (error) throw new Error(error.message);
         return json({ ok: true, urls: (data || []).map((x: any) => x.signedUrl) });
       }
+      case 'ask': {
+        // "Ask AI": find the photos the user asks for among up to 8 thumbnails and say which folder each belongs in (Gemini).
+        const q = String(body.q || '').slice(0, 400) || 'Find the right photo for every folder';
+        const slots = (Array.isArray(body.slots) ? body.slots : []).map((x: any) => String(x).slice(0, 80)).slice(0, 40);
+        const imgs = (Array.isArray(body.images) ? body.images : []).map(String).filter((x: string) => /^data:image\/(jpeg|png|webp);base64,/.test(x)).slice(0, 8);
+        if (!slots.length || !imgs.length) throw new Error('Nothing to search.');
+        if (imgs.reduce((n: number, x: string) => n + x.length, 0) > 4_000_000) throw new Error('Photos too large.');
+        const gkey = process.env.GEMINI_API_KEY;
+        if (!gkey) throw new Error('AI is not configured (GEMINI_API_KEY missing).');
+        const type = String(body.type || '').slice(0, 60), ro = roOf(body.ro);
+        const prompt = `You help prepare a "${type}" site-clearance mail for fuel retail outlet (petrol pump) ${ro} in India.
+The user asks: "${q.replace(/"/g, "'")}"
+Photo folders of this mail (index: name):
+${slots.map((l: string, i: number) => i + ': ' + l).join('\n')}
+You get ${imgs.length} photos, numbered 0 to ${imgs.length - 1} in order. Pick the photos that answer the user's request and the folder each belongs in.
+Skip photos that fit no folder, are blurred, or show a device OFFLINE / not communicating on a status screen. At most one photo per folder (the clearest).
+Reply ONLY with JSON: {"matches":[{"img":<photo number>,"slot":<folder index>,"conf":<0..1>,"why":"<max 8 words: what it shows>"}],"answer":"<one short sentence for the user>"}`;
+        const parts: any[] = [{ text: prompt }];
+        imgs.forEach((x: string, i: number) => { const [, mime, b64] = x.match(/^data:(image\/\w+);base64,(.*)$/) || []; parts.push({ text: 'Photo ' + i + ':' }, { inline_data: { mime_type: mime, data: b64 } }); });
+        let last = '';
+        for (const gm of await geminiModels(gkey)) {
+          try {
+            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'x-goog-api-key': gkey },
+              body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }),
+              signal: AbortSignal.timeout(40000),
+            });
+            const t = await r.text();
+            if (!r.ok) { last += ' | ' + gm + ': ' + r.status + ' ' + t.slice(0, 200); continue; }
+            const txt = (JSON.parse(t)?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
+            const m = txt.match(/\{[\s\S]*\}/);
+            const o = m ? JSON.parse(m[0]) : {};
+            const matches = (Array.isArray(o.matches) ? o.matches : [])
+              .map((x: any) => ({ img: Number(x.img), slot: Number(x.slot), conf: Math.max(0, Math.min(1, Number(x.conf) || 0)), why: String(x.why || '').slice(0, 80) }))
+              .filter((x: any) => Number.isInteger(x.img) && x.img >= 0 && x.img < imgs.length && Number.isInteger(x.slot) && x.slot >= 0 && x.slot < slots.length);
+            return json({ ok: true, matches, answer: String(o.answer || '').slice(0, 200), model: gm });
+          } catch (e: any) { last += ' | ' + gm + ': ' + (e?.message || e); }
+        }
+        console.error('[clearance] ask failed', last);
+        throw new Error('AI search failed.');
+      }
       case 'classify': {
         const img = String(body.image || '');
         if (!/^data:image\/(jpeg|png|webp);base64,/.test(img) || img.length > 3_000_000) throw new Error('Bad image.');
