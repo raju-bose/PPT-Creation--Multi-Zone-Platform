@@ -43,3 +43,27 @@ export async function geminiModels(key: string): Promise<string[]> {
   }
   return FALLBACK;
 }
+
+/** One Gemini call that returns parsed JSON, trying each available flash model in turn. */
+export async function geminiJSON(parts: any[], temperature = 0): Promise<any> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error('AI is not configured (GEMINI_API_KEY missing).');
+  let last = '';
+  for (const gm of await geminiModels(key)) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm.trim()}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature, responseMimeType: 'application/json' } }),
+        signal: AbortSignal.timeout(40000),
+      });
+      const t = await r.text();
+      if (!r.ok) { last += ' | ' + gm + ': ' + r.status; continue; }
+      const txt = (JSON.parse(t)?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
+      const m = txt.match(/\{[\s\S]*\}/);
+      return m ? JSON.parse(m[0]) : {};
+    } catch (e: any) { last += ' | ' + gm + ': ' + (e?.message || e); }
+  }
+  console.error('[gemini] all models failed', last);
+  throw new Error('AI is busy, please try again.');
+}
