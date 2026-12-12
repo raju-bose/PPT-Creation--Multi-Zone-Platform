@@ -23,6 +23,8 @@ export async function POST(req: NextRequest) {
         return json({ ok: true, user: s.name, rows, eng: engineerStats(rows, photos), summary: summaryLines(rows, photos) });
       }
       case 'work': return json({ ok: true, ...(await work(String(body.day || ''))) });
+      case 'calendar': return json({ ok: true, ...(await calendar(String(body.month || ''))) });
+      case 'live': return json({ ok: true, ...(await live()) });
       case 'search': return json({ ok: true, ...(await search(String(body.q || ''))) });
       case 'ask': return json({ ok: true, ...(await ask(String(body.q || ''))) });
       default: return json({ ok: false, error: 'Unknown action' }, 400);
@@ -122,4 +124,63 @@ async function work(day: string) {
   const list = Object.values(people).map((p) => ({ name: p.name, photos: p.photos, sites: [...p.sites], visits: p.visits.sort((x, y) => x.in - y.in),
     minutes: p.visits.reduce((t, x) => t + (x.out && x.out > x.in ? Math.round((x.out - x.in) / 60000) : 0), 0) })).sort((x, y) => y.photos + y.minutes - (x.photos + x.minutes));
   return { day: d, people: list };
+}
+
+/** Calendar: photos uploaded and site check-ins per day of one month (IST), per site. */
+async function calendar(month: string) {
+  const m = /^\d{4}-\d{2}$/.test(month) ? month : new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 7);
+  const from = Date.parse(m + '-01T00:00:00+05:30');
+  const d = new Date(from + 5.5 * 3600000); d.setUTCMonth(d.getUTCMonth() + 1);
+  const to = d.getTime() - 5.5 * 3600000;
+  const db = sb();
+  const [pa, pb, v, a, b] = await Promise.all([
+    db.from('photos').select('site_id,uploaded_by,uploaded_at').gte('uploaded_at', from).lt('uploaded_at', to).limit(100000),
+    db.from('prj_photos').select('site_id,uploaded_by,uploaded_at').gte('uploaded_at', from).lt('uploaded_at', to).limit(100000),
+    db.from('site_visits').select('site_id,user_name,in_at').gte('in_at', from).lt('in_at', to).limit(20000),
+    db.from('sites').select('id,code').limit(5000),
+    db.from('prj_sites').select('id,code').limit(5000),
+  ]);
+  const code: Record<string, string> = {};
+  for (const r of [...(a.data || []), ...(b.data || [])]) code[r.id] = r.code || '?';
+  const dayOf = (t: number) => new Date(t + 5.5 * 3600000).toISOString().slice(0, 10);
+  const days: Record<string, { photos: Record<string, number>; people: Record<string, number>; visits: string[] }> = {};
+  const D = (k: string) => (days[k] = days[k] || { photos: {}, people: {}, visits: [] });
+  for (const p of [...(pa.data || []), ...(pb.data || [])]) {
+    const x = D(dayOf(Number(p.uploaded_at))), c = code[p.site_id] || '?', n = String(p.uploaded_by || '?');
+    x.photos[c] = (x.photos[c] || 0) + 1; x.people[n] = (x.people[n] || 0) + 1;
+  }
+  for (const r of v.data || []) D(dayOf(Number(r.in_at))).visits.push(String(r.user_name || '?') + ' @ ' + (code[r.site_id] || '?'));
+  return { month: m, days };
+}
+
+/** Live map: each engineer's latest known position today (site check-in / check-out GPS), newest first. */
+async function live() {
+  const since = Date.now() - 36 * 3600000;
+  const db = sb();
+  const [v, a, b, pa, pb] = await Promise.all([
+    db.from('site_visits').select('site_id,user_name,in_at,in_lat,in_lng,out_at,out_lat,out_lng').gte('in_at', since).order('in_at', { ascending: false }).limit(5000),
+    db.from('sites').select('id,code,name,latlong').limit(5000),
+    db.from('prj_sites').select('id,code,name,latlong').limit(5000),
+    db.from('photos').select('site_id,uploaded_by,uploaded_at').gte('uploaded_at', since).order('uploaded_at', { ascending: false }).limit(20000),
+    db.from('prj_photos').select('site_id,uploaded_by,uploaded_at').gte('uploaded_at', since).order('uploaded_at', { ascending: false }).limit(20000),
+  ]);
+  const site: Record<string, any> = {};
+  for (const r of [...(a.data || []), ...(b.data || [])]) {
+    const m = String(r.latlong || '').match(/(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)/);
+    site[r.id] = { code: r.code || '', name: r.name || '', lat: m ? +m[1] : null, lng: m ? +m[2] : null };
+  }
+  const people: Record<string, any> = {};
+  for (const r of v.data || []) {
+    const n = String(r.user_name || '?'), out = Number(r.out_at) || 0, t = Math.max(Number(r.in_at) || 0, out);
+    const lat = out && r.out_lat != null ? r.out_lat : r.in_lat, lng = out && r.out_lng != null ? r.out_lng : r.in_lng;
+    if (lat == null || (people[n] && people[n].at >= t)) continue;
+    const s = site[r.site_id] || {};
+    people[n] = { name: n, at: t, lat, lng, src: out ? 'check-out' : 'check-in', onSite: !out, site: (s.code || '') + ' ' + (s.name || '') };
+  }
+  for (const p of [...(pa.data || []), ...(pb.data || [])]) {
+    const n = String(p.uploaded_by || '?'), t = Number(p.uploaded_at) || 0, s = site[p.site_id];
+    if (!s || s.lat == null || (people[n] && people[n].at >= t)) continue;
+    people[n] = { name: n, at: t, lat: s.lat, lng: s.lng, src: 'photo upload', onSite: false, site: s.code + ' ' + s.name };
+  }
+  return { at: Date.now(), people: Object.values(people).sort((x: any, y: any) => y.at - x.at) };
 }
