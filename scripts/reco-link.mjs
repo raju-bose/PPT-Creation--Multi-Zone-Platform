@@ -7,6 +7,6 @@ let js = fs.readFileSync(ap, 'utf8');
 if (js.includes('id="reco-link"')) { log('already applied'); process.exit(0); }
 const rep = (a, b) => { if (js.split(a).length !== 2) { log('anchor not found exactly once:', a.slice(0, 60)); process.exit(1); } js = js.replace(a, () => b); };
 rep(`'<a class="zb-prj" id="mat-link" href="/materials"`, `'<a class="zb-prj" id="reco-link" href="/reco" style="border-color:#81c784;color:#a5d6a7">🧾 Material Balance Sheet →</a>'+'<a class="zb-prj" id="mat-link" href="/materials"`);
-rep(`'</button>'+'<button class="btn" data-act="mat-req"`, `'</button>'+'<a class="btn" href="/reco?ro='+encodeURIComponent(site.code||'')+'&name='+encodeURIComponent(site.name||'')+'" title="Fill the material balance (reco) sheet for this site">🧾 Material Balance Sheet</a>'+'<button class="btn" data-act="mat-req"`);
+rep(`'</button>'+'<button class="btn" data-act="mat-req"`, `'</button>'+'<a class="btn" href="/reco?ro='+encodeURIComponent(site.code||'')+'&name='+encodeURIComponent(site.name||'')+(/^PRJ:/.test(String(site.layout||''))?'&prj='+encodeURIComponent(String(site.layout).slice(4)):'')+'" title="Fill the material balance (reco) sheet for this site">🧾 Material Balance Sheet</a>'+'<button class="btn" data-act="mat-req"`);
 fs.writeFileSync(ap, js);
 log('applied');
