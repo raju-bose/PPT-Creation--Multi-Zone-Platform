@@ -66,7 +66,7 @@ const clean=v=>v==null?'':String(v).replace(/ /g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 function uniq(a){return[...new Set(a.filter(x=>x&&x!=='NA'))]}
-const VER='v14'
+const VER='v15'
 /* OTP Status is Yes/No; older inventory values like "OTPed" count as Yes */
 const otpYN=v=>{const t=clean(v).toUpperCase();return!t||t==='NA'||t==='#N/A'?'':/^(Y|YES|OTPED|OTP DONE|DONE|COMPLETED?)$/.test(t)?'Yes':/^(N|NO|NOT|PENDING|NOT OTPED)/.test(t)?'No':''};
 /* dates are kept as dd-mm-yyyy (the inventory format); the calendar input works in yyyy-mm-dd */
@@ -192,7 +192,7 @@ function itemRows(s,i,n,sr){const [st,sc]=status(i),d=diff(i),inv=invFor(s.ro,i.
  const rs=L>1?` rowspan="${L}"`:'',cls=`it${n%2?' alt':''}${d?' mm':''}${d===''?' pend':''}`;
  const sg=EDIT?suggest(i.desc):[];
  return U.map((u,k)=>{const m=masterOf(u.make,u.model),nm=!!u.model&&!m,ipBad=u.ip&&!u.ip.split(/,\s*/).every(x=>IPRE.test(x));
-  const site=`<td class="c">${sr+k}</td><td class="sc">${esc(s.project)||'–'}</td><td class="sc">${esc(s.region)||'–'}</td><td class="sc">${esc(s.state)||'–'}</td><td class="sc">${esc(s.ro)}</td><td class="sc">${esc(s.name)}</td><td class="sc">${otpYN(s.otpStatus)||'–'}</td><td class="sc">${esc(s.otpDate)||'–'}</td><td class="sc">${esc(s.roType)||'–'}</td>`;
+  const site=`<td class="c">${sr+k}</td><td class="sc">${esc(s.project)||'–'}</td><td class="sc">${esc(s.region)||'–'}</td><td class="sc">${esc(s.state)||'–'}</td><td class="sc">${esc(s.ro)}</td><td class="sc">${esc(s.name)}</td>${EDIT?`<td class="sc"><select data-site="otpStatus" style="width:72px">${['','Yes','No'].map(v=>`<option value="${v}"${otpYN(s.otpStatus)===v?' selected':''}>${v||'–'}</option>`).join('')}</select></td><td class="sc"><input type="date" data-site="otpDate" value="${toISO(s.otpDate)}" style="width:128px"></td>`:`<td class="sc">${otpYN(s.otpStatus)||'–'}</td><td class="sc">${esc(s.otpDate)||'–'}</td>`}<td class="sc">${esc(s.roType)||'–'}</td>`;
   let mat='';if(!k){mat=`<td class="desc"${rs}>${esc(i.desc)}</td><td${rs}>${esc(i.code)}</td><td class="c"${rs}>${esc(i.uom)}</td><td class="n"${rs}>${i.req}</td>`+
    (EDIT?`<td class="qa"${rs}><input class="q" type="number" min="0" value="${esc(i.act)}" data-n="${n}" data-k="act"></td>`:`<td class="n qa"${rs}>${i.act===''?'–':esc(i.act)}</td>`)+
    `<td class="n" id="d${n}"${rs}><b>${d===''?'–':d}</b></td><td class="c" id="s${n}"${rs}><span class="chip ${sc}">${st}</span></td>`}
