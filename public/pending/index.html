@@ -44,4 +44,5 @@ document.addEventListener('click',async e=>{const sd=e.target.dataset&&e.target.
 (async()=>{D=await api('list');document.getElementById('who').textContent=D.user;
  if(D.canAssign){const b=document.getElementById('ccbox');b.hidden=false;b.innerHTML='<b>CC on every email</b> '+D.cc.map(n=>esc(n)+' <input type="email" placeholder="email" data-email="'+esc(n)+'" value="'+esc(D.emails[n]||'')+'">').join(' ')}
  document.getElementById('fc').innerHTML+=D.coordinators.map(c=>'<option>'+esc(c)+'</option>').join('');render()})();
-</script></body></html>
+</script><script src="/assets/pdash.js" data-kind="all" data-site-link="/platform.html" defer></script>
+</body></html>

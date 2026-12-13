@@ -3,6 +3,7 @@
  * It lets that app read a compact snapshot of all sites, use this app's Gemini key and send mail,
  * without copying any keys. Every call needs `Authorization: Bearer <OPS_BRIDGE_TOKEN>`.
  */
+import { dashboard } from '@/lib/dash';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import nodemailer from 'nodemailer';
@@ -48,6 +49,8 @@ export async function POST(req: Request) {
   try { body = await req.json(); } catch {}
   try {
     switch (body.action) {
+      case 'dash':
+        return NextResponse.json(await dashboard({ zone: String(body.zone || 'all'), kind: String(body.kind || 'all') }));
       case 'snapshot':
         return NextResponse.json({ ok: true, ...(await snapshot()) });
       case 'ai': {
