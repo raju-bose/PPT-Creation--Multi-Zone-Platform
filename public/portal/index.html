@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Site progress</title>
+<style>
+body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f3f6f4;color:#1b2a22}
+header{background:#00A44F;color:#fff;padding:14px 18px}header h1{margin:0;font-size:19px}header p{margin:2px 0 0;opacity:.9;font-size:13px}
+main{max-width:1000px;margin:16px auto;padding:0 14px}.card{background:#fff;border:1px solid #dbe5df;border-radius:12px;padding:14px;margin-bottom:12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.tile{background:#fff;border:1px solid #dbe5df;border-radius:12px;padding:12px}.tile b{font-size:26px;display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.bar{height:8px;background:#e5ece8;border-radius:4px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:#00A44F}
+.btn{display:inline-block;border:0;border-radius:8px;padding:8px 12px;font:600 14px system-ui;cursor:pointer;text-decoration:none;background:#00A44F;color:#fff;margin:4px 6px 0 0}.btn.o{background:#fff;color:#00843f;border:1px solid #00A44F}
+.pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600}.ok{background:#c8e6c9;color:#1b5e20}.wait{background:#fff3c4;color:#7a5c00}.ch{background:#ffcdd2;color:#b71c1c}.prog{background:#e3f2fd;color:#0d47a1}
+.muted{color:#5e6f66;font-size:13px}input{font:inherit;padding:8px 10px;border:1px solid #c8d4cd;border-radius:8px;width:100%;box-sizing:border-box}
+</style></head><body>
+<header><h1 id="h">Site progress</h1><p>Installation &amp; certification status, updated live</p></header>
+<main id="m"><div class="card">Loading…</div></main>
+<script>
+const $=s=>document.querySelector(s),esc=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const T=new URLSearchParams(location.hash.slice(1)).get('t')||'',day=t=>t?new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
+let D=null,q='',f='all';
+function status(s){ if(s.signoff&&s.signoff.decision==='approved') return ['ok','✔ Signed off'];
+  if(s.signoff&&s.signoff.decision==='changes') return ['ch','✎ Changes asked'];
+  if(s.doc) return ['wait','⏳ Waiting for your sign-off']; return ['prog','🔧 Work in progress']; }
+function draw(){
+  const S=D.sites, n=k=>S.filter(s=>status(s)[0]===k).length;
+  const list=S.filter(s=>(f==='all'||status(s)[0]===f)&&(!q||(s.code+' '+s.name+' '+s.state).toLowerCase().includes(q)));
+  $('#m').innerHTML='<div class="tiles" style="margin-bottom:12px">'+[['all','Sites',S.length],['prog','In progress',n('prog')],['wait','Waiting for sign-off',n('wait')],['ch','Changes asked',n('ch')],['ok','Signed off',n('ok')]].map(([k,l,v])=>'<button class="tile" data-f="'+k+'" style="text-align:left;cursor:pointer;font:inherit;'+(f===k?'border:2px solid #00A44F':'')+'"><b>'+v+'</b>'+l+'</button>').join('')+'</div>'+
+   '<div class="card"><input id="q" placeholder="Search site code or name" value="'+esc(q)+'"></div><div class="grid">'+
+   (list.map(s=>{ const [c,l]=status(s); return '<div class="card"><b>'+esc(s.code)+'</b> '+esc(s.name)+'<div class="muted">'+esc(s.state||s.zone)+'</div><div class="bar"><i style="width:'+s.pct+'%"></i></div><div class="muted">'+s.pct+'% of photos'+(s.lastUpload?' · last update '+day(s.lastUpload):'')+(s.target&&!s.doc?' · planned '+day(s.target):'')+'</div>'+
+     '<p style="margin:8px 0 0"><span class="pill '+c+'">'+l+'</span>'+(s.signoff?' <span class="muted">by '+esc(s.signoff.by)+', '+day(s.signoff.at)+'</span>':'')+'</p>'+
+     (s.doc?'<a class="btn o" target="_blank" href="'+esc(s.doc.url)+'">📄 '+s.doc.kind+' ('+day(s.doc.at)+')</a>':'')+(s.signUrl&&c!=='ok'?'<a class="btn" target="_blank" href="'+esc(s.signUrl)+'">✍ Review &amp; sign off</a>':'')+'</div>'; }).join('')||'<div class="card muted">No sites match.</div>')+'</div>';
+  $('#q').oninput=e=>{ q=e.target.value.toLowerCase().trim(); const p=e.target.selectionStart; draw(); const i=$('#q'); i.focus(); i.setSelectionRange(p,p); };
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ f=b.dataset.f; draw(); }); }
+(async()=>{ try{ const r=await fetch('/api/portal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'view',t:T})}); const j=await r.json(); if(!j.ok) throw new Error(j.error||'Could not load');
+  D=j; $('#h').textContent=j.name+' – site progress'; document.title=j.name+' – site progress'; draw(); }
+  catch(e){ $('#m').innerHTML='<div class="card" style="color:#c62828">'+esc(e.message)+'</div>'; } })();
+</script></body></html>

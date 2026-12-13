@@ -14,6 +14,7 @@ const nextConfig = {
       { source: '/pending', destination: '/pending/index.html' },
       { source: '/clearance', destination: '/clearance/index.html' },
       { source: '/signoff', destination: '/signoff/index.html' },
+      { source: '/portal', destination: '/portal/index.html' },
     ];
   },
 };

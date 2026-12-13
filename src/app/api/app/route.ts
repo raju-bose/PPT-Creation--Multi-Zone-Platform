@@ -4,6 +4,7 @@ import { geminiModels } from '@/lib/gemini';
 import * as XLSX from 'xlsx';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readyCheck, saveGeo } from '@/lib/plus3';
+import { audit, plans, samplePhoto, timeline } from '@/lib/plus5';
 import { pushTo } from '@/lib/push';
 import {
   APP_COOKIE,
@@ -40,7 +41,7 @@ const MAX_FAILED_LOGINS = 8; // per login ID in 15 minutes
 /** Roles: "ppt" = PPT team (own password, can create folders and generate the PPT); "uploader" = shared Admin login (photo upload only). */
 type Role = 'ppt' | 'uploader' | 'viewer';
 /** View-only logins (own password): may look at everything, change nothing. */
-const VIEWER_ACTIONS = new Set(['list', 'getPhoto', 'photoUrls', 'changePassword']);
+const VIEWER_ACTIONS = new Set(['list', 'getPhoto', 'photoUrls', 'changePassword', 'siteTimeline']);
 
 function json(data: any, status = 200, cookie?: string) {
   const res = NextResponse.json(data, { status });
@@ -450,7 +451,7 @@ async function postHandler(req: NextRequest, body: any) {
       }
       case 'updateSite':
         if (!isPpt) return pptOnly('edit site details');
-        return json(await updateSite(payload), 200, freshCookie);
+        { const out = await updateSite(payload); await audit(isProjects() ? 'prj' : 'nro', String(payload.id || ''), 'updateSite', 'Site details changed: ' + Object.keys(payload.site || {}).join(', '), session.name); return json(out, 200, freshCookie); }
       case 'setWork': {
         await assertSiteAccess(String(payload.id), session);
         const st = String(payload.status || '');
@@ -484,7 +485,7 @@ async function postHandler(req: NextRequest, body: any) {
       }
       case 'setSubfolders':
         await assertSiteAccess(String(payload.id), session);
-        return json(await setSubfolders(payload, isPpt), 200, freshCookie);
+        { const out = await setSubfolders(payload, isPpt); await audit(isProjects() ? 'prj' : 'nro', String(payload.id || ''), 'setSubfolders', 'Photo folders changed (' + (Array.isArray(payload.subfolders) ? payload.subfolders.length : 0) + ' folders)', session.name); return json(out, 200, freshCookie); }
       case 'deleteSite': {
         if (!isPpt) return pptOnly('delete site folders');
         const out = await deleteSite(payload);
@@ -756,9 +757,28 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
         await touchUser(session.name, session.role);
         return json(out, 200, freshCookie);
       }
-      case 'deletePhoto':
+      case 'deletePhoto': {
         await assertPhotoAccess(String(payload.id), session);
-        return json(await deletePhoto(payload), 200, freshCookie);
+        const { data: was } = await sb().from(T('photos')).select('site_id,file_name').eq('id', String(payload.id)).maybeSingle();
+        const out = await deletePhoto(payload);
+        if (was) await audit(isProjects() ? 'prj' : 'nro', was.site_id, 'deletePhoto', `Deleted photo ${was.file_name}`, session.name);
+        return json(out, 200, freshCookie);
+      }
+      case 'siteTimeline': {
+        const siteId = String(payload.siteId || '');
+        await assertSiteAccess(siteId, session);
+        return json({ ok: true, events: await timeline(isProjects() ? 'prj' : 'nro', siteId) }, 200, freshCookie);
+      }
+      case 'samplePhoto': {
+        const siteId = String(payload.siteId || '');
+        await assertSiteAccess(siteId, session);
+        return json({ ok: true, sample: await samplePhoto(isProjects() ? 'prj' : 'nro', siteId, String(payload.folder || '').slice(0, 120)).catch(() => null) }, 200, freshCookie);
+      }
+      case 'myPlan': {
+        const who = isPpt && payload.name ? String(payload.name) : session.name;
+        const m = await plans(who);
+        return json({ ok: true, name: who, sites: [...m.values()][0] || [] }, 200, freshCookie);
+      }
       case 'getPhoto':
         return json(await getPhoto(payload), 200, freshCookie);
       case 'photoUrls':

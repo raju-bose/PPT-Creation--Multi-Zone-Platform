@@ -5,6 +5,7 @@ import { overview, summaryLines } from '@/lib/coord';
 import { pushTo } from '@/lib/push';
 import { ageDays, weeklyXlsx, AGE_WARN_DAYS, AGE_ESC_DAYS } from '@/lib/plus3';
 import { clientReminders, waAlert } from '@/lib/plus4';
+import { monthlyReport, sendPlans } from '@/lib/plus5';
 import { signoffUrl } from '@/lib/signlink';
 import { COVERAGE, COORDINATORS, CC, covers } from '@/lib/zones';
 
@@ -181,9 +182,12 @@ export async function GET(req: NextRequest) {
     } catch {}
     await ageingAlerts();
     const clientRem = await clientReminders((id) => signoffUrl(id));
+    const plansSent = await sendPlans();
+    let monthly: any = null;
+    if (new Date(Date.now() + 5.5 * 3600000).getUTCDate() === 1) { try { monthly = { sent: (await monthlyReport(true)).sent.length }; } catch (e: any) { monthly = { error: e?.message }; } }
     let weekly: any = null;
     if (new Date(Date.now() + 5.5 * 3600000).getUTCDay() === 1) { try { weekly = await sendWeekly(); } catch (e: any) { weekly = { error: e?.message }; } }
-    return json({ ok: true, ...out, weekly, clientRem });
+    return json({ ok: true, ...out, weekly, clientRem, plansSent, monthly });
   } catch (e: any) {
     console.error('[pending] daily email failed', e?.message);
     return json({ ok: false, error: e?.message }, 500);
@@ -228,6 +232,16 @@ export async function POST(req: NextRequest) {
       case 'weeklyNow': {
         if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team can send the weekly report.' }, 403);
         return json({ ok: true, ...(await sendWeekly(String(body.name || '') || undefined)) });
+      }
+      case 'monthlyNow': {
+        if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team can send the monthly report.' }, 403);
+        const r = await monthlyReport(true);
+        return json({ ok: true, label: r.label, sent: r.sent });
+      }
+      case 'monthlyXlsx': {
+        if (s.role !== 'ppt' && s.role !== 'viewer') return json({ ok: false, error: 'Only the PPT team and managers can download the report.' }, 403);
+        const r = await monthlyReport(false);
+        return json({ ok: true, label: r.label, lines: r.lines, file: r.buf.toString('base64') });
       }
       case 'weeklyXlsx': {
         if (s.role !== 'ppt' && s.role !== 'viewer') return json({ ok: false, error: 'Only the PPT team and managers can download the report.' }, 403);
