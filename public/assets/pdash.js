@@ -62,7 +62,7 @@ function render(){
     tile('all','c-total',t.total,'Total sites')+tile('completed','c-completed',t.completed,'✅ Completed')+tile('pending','c-pending',t.pending,'⏳ Pending')+tile('blocked','c-blocked',t.blocked,'⛔ Blocked')+
     tile('ppt','c-ppt',t.pptDone,'📑 PPT made')+tile('photos','c-ph',p.today+' / '+p.week,'📷 Photos today / 7 days')+'</div>';
   if(st.show){ const list=data.progress.filter(s=>st.show==='all'||s.status===st.show||(st.show==='ppt'&&s.ppt)||(st.show==='photos'&&s.last>Date.now()-7*864e5));
-    h+='<div class="pd-box" style="margin-top:10px"><h4>'+esc({all:'All sites',completed:'Completed sites',pending:'Pending sites',blocked:'Blocked sites (re-shoot open or no upload for days)',ppt:'Sites with PPT',photos:'Sites with photos in the last 7 days'}[st.show])+' ('+list.length+')</h4>'+
+    h+='<div class="pd-box" style="margin-top:10px"><h4>'+esc({all:'All sites',completed:'Completed sites',pending:'Pending sites',blocked:'Blocked sites (re-shoot open or no upload for 15 days)',ppt:'Sites with PPT',photos:'Sites with photos in the last 7 days'}[st.show])+' ('+list.length+')</h4>'+
       (list.some(x=>x.ppt)? '<div style="margin:0 0 6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="pd-btn" data-pd="selall">☑ Select all with PPT</button><button class="pd-btn" data-pd="zip" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Download PPTs (zip)</button><span class="muted" id="pd-zipmsg"></span></div>' : '')+
       siteTable(list.slice(0,100),false,true)+'</div>'; }
   h+='<div class="pd-grid">'+
@@ -84,7 +84,7 @@ function render(){
    (data.role==='ppt'||data.role==='viewer'?'<div class="pd-box" style="grid-column:1/-1"><h4>🧰 Stock, billing, attendance &amp; client rating</h4><div id="p7-box" class="muted">Loading…</div></div>':'')+
    '<div class="pd-box"><h4>📊 Weekly report</h4><p class="muted" style="margin:0 0 8px">Excel with Zones, Open sites (oldest first) and Engineers. It is also emailed to the coordinators every Monday morning.</p><button class="pd-btn" data-pd="weekly" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Download this week’s Excel</button> <span class="muted" id="pd-wkmsg"></span>'+
      '<h4 style="margin-top:12px">📅 Monthly report</h4><p class="muted" style="margin:0 0 8px">Last month: sites done vs target, average days per site, re-shoot rate, best and worst zones. Emailed to management on the 1st of every month.</p><button class="pd-btn" data-pd="monthly" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Last month’s report</button>'+(data.role==='ppt'?' <button class="pd-btn" data-pd="monthlysend">📧 Email it now</button>':'')+' <div class="muted" id="pd-momsg"></div></div></div>'+
-   '<div class="muted" style="margin-top:6px">Updated '+ago(data.at)+' · Completed = all photo folders filled and PPT made · Blocked = re-shoot open or no upload for several days</div></div></div>';
+   '<div class="muted" style="margin-top:6px">Updated '+ago(data.at)+' · Completed = all photo folders filled and PPT made · Blocked = re-shoot open or no upload for 15 days (admin can unblock)</div></div></div>';
   root.innerHTML=h; drawCharts(); drawMap(); p7Box(); }
 const dd=t=>t? new Date(t+19800000).toISOString().slice(0,10) : '';
 const dshow=t=>t? new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short'}) : '—';
@@ -173,12 +173,25 @@ async function weekly(btn){
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([u],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); a.download='Weekly_report_'+new Date().toISOString().slice(0,10)+'.xlsx'; document.body.appendChild(a); a.click(); a.remove();
     if(msg) msg.textContent='✅ '+j.summary; }catch(e){ if(msg) msg.textContent='❌ '+e.message; }
   btn.disabled=false; }
+function ubCell(s){
+  if(s.status!=='blocked') return '';
+  if(s.why==='reshoot') return '<div class="muted" style="font-size:11px">Re-shoot open</div>';
+  const ask=s.ask?'<div class="muted" style="font-size:11px">🔓 Asked by '+esc(s.ask.by)+': '+esc(s.ask.reason)+'</div>':'';
+  if(data&&data.role==='ppt') return '<div class="muted" style="font-size:11px">No photo for 15+ days</div>'+ask+'<button class="pd-btn" data-pd="unblock" data-key="'+esc(s.key)+'" data-code="'+esc(s.code)+'" style="font-size:12px;padding:2px 8px;margin-top:3px">🔓 Unblock</button>';
+  return '<div class="muted" style="font-size:11px">No photo for 15+ days</div>'+(s.ask?ask:'<button class="pd-btn" data-pd="unblockask" data-key="'+esc(s.key)+'" data-code="'+esc(s.code)+'" style="font-size:12px;padding:2px 8px;margin-top:3px">Ask admin to unblock</button>'); }
+async function unblockAct(b){ const ask=b.dataset.pd==='unblockask'; let reason='';
+  if(ask){ reason=prompt('Why has '+b.dataset.code+' had no photos for 15 days? (e.g. waiting for material, site closed)'); if(reason==null) return; }
+  else if(!confirm('Unblock '+b.dataset.code+'? It will be blocked again if no photo is uploaded for 15 days.')) return;
+  b.disabled=true;
+  try{ const r=await fetch('/api/dash',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:ask?'unblockAsk':'unblock',key:b.dataset.key,code:b.dataset.code,reason})}); const j=await r.json(); if(!j.ok) throw new Error(j.error||'Failed');
+    b.textContent=ask?'✅ Sent to admin':'✅ Unblocked'; lastSig=''; setTimeout(load,800); }
+  catch(e){ alert(e.message); b.disabled=false; } }
 function siteTable(list,short,pick){
   if(!list.length) return '<div class="muted">No sites.</div>';
   return '<table><tr>'+(pick?'<th></th>':'')+'<th>Site</th>'+(short?'':'<th>Type</th><th>Zone</th>')+'<th>Progress</th><th>Status</th>'+(short?'':'<th>Last photo</th>')+'</tr>'+list.map(s=>
    '<tr>'+(pick?'<td>'+(s.ppt?'<input type="checkbox" class="pd-pick" value="'+esc(s.key)+'" data-code="'+esc(s.code)+'" aria-label="Select '+esc(s.code)+'">':'')+'</td>':'')+'<td><a href="'+esc(LINK)+'#site='+encodeURIComponent(s.code)+'">'+esc(s.code)+'</a> '+esc(s.name)+'</td>'+(short?'':'<td>'+esc(s.kind)+'</td><td>'+esc(s.zone)+'</td>')+
    '<td><div class="bar" title="'+s.filled+' of '+s.folders+' folders"><i style="width:'+s.pct+'%"></i></div><span class="muted">'+s.pct+'% · '+s.photos+' photos</span></td>'+
-   '<td><span class="pill s-'+s.status+'">'+({completed:'Completed',pending:'Pending',blocked:'Blocked'}[s.status])+'</span></td>'+(short?'':'<td class="muted">'+ago(s.last)+'</td>')+'</tr>').join('')+'</table>'; }
+   '<td><span class="pill s-'+s.status+'">'+({completed:'Completed',pending:'Pending',blocked:'Blocked'}[s.status])+'</span>'+ubCell(s)+'</td>'+(short?'':'<td class="muted">'+ago(s.last)+'</td>')+'</tr>').join('')+'</table>'; }
 function drawCharts(){
   const el=root.querySelector('canvas'); if(!el) return;
   if('IntersectionObserver' in window && !drawCharts.seen){ const io=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ io.disconnect(); drawCharts.seen=1; drawCharts(); } }); io.observe(el); return; }
@@ -201,6 +214,7 @@ root.addEventListener('click',e=>{ const b=e.target.closest('[data-pd],[data-pd-
   if(b.dataset.pd==='selall'){ const cs=[...root.querySelectorAll('.pd-pick')]; const on=cs.some(c=>!c.checked); cs.forEach(c=>c.checked=on); }
   if(b.dataset.pd==='zip'){ zipPpts(b); }
   if(b.dataset.pd==='weekly'){ weekly(b); }
+  if(b.dataset.pd==='unblock'||b.dataset.pd==='unblockask'){ unblockAct(b); return; }
   if(/^p7/.test(b.dataset.pd||'')){ p7Act(b.dataset.pd,b); return; }
   if(b.dataset.pd==='monthly'||b.dataset.pd==='monthlysend'){ monthly(b,b.dataset.pd==='monthlysend'); }
   if(b.dataset.pd==='tgall'){ const cs=[...root.querySelectorAll('.pd-tg')]; const on=cs.some(c=>!c.checked); cs.forEach(c=>c.checked=on); }

@@ -37,6 +37,8 @@ export async function dashboard(f: DashFilter = {}) {
   for (const w of wa.data || []) work['nro:' + w.id] = w;
   for (const w of wb.data || []) work['prj:' + w.id] = w;
 
+  const { data: ua } = await sb().from('site_unblocks').select('site_key,requested_by,requested_at,reason,approved_at').not('requested_at', 'is', null).limit(5000);
+  const asks = new Map((ua || []).filter((u: any) => !u.approved_at || Number(u.requested_at) > Number(u.approved_at)).map((u: any) => [u.site_key, { by: u.requested_by, at: Number(u.requested_at), reason: u.reason || '' }]));
   const status = (r: any) => (r.done ? 'completed' : open.has(r.key) || r.stuck ? 'blocked' : 'pending');
   const count = (list: any[]) => {
     const c = { total: list.length, completed: 0, pending: 0, blocked: 0 };
@@ -65,7 +67,7 @@ export async function dashboard(f: DashFilter = {}) {
 
   const siteOf = new Map(rows.map((r) => [r.key, r]));
   const progress = rows.map((r) => ({
-    key: r.key, code: r.code, name: r.name, kind: r.kind, zone: r.zone, status: status(r),
+    key: r.key, code: r.code, name: r.name, kind: r.kind, zone: r.zone, status: status(r), why: r.done ? '' : open.has(r.key) ? 'reshoot' : r.stuck ? 'idle' : '', ask: asks.get(r.key) || null,
     pct: r.folders ? Math.round((r.filled / r.folders) * 100) : 0, filled: r.filled, folders: r.folders, photos: r.photos,
     ppt: !!r.pptAt, last: r.lastUpload, engineers: r.engineers,
     age: ageDays(r, now),
