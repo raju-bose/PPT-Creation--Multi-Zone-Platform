@@ -130,6 +130,10 @@ export function summaryLines(rows: SiteRow[], photos: any[]) {
   const stuck = rows.filter((r) => r.stuck).sort((x, y) => (x.lastUpload || x.createdAt) - (y.lastUpload || y.createdAt));
   const clr = rows.filter((r) => r.stages.photos !== 'red' && r.clrPending.length > 0);
   const L: string[] = [];
+  const zones = new Map<string, { n: number; done: number; stuck: number }>();
+  for (const r of rows) { const z = zones.get(r.zone) || { n: 0, done: 0, stuck: 0 }; z.n++; if (r.done) z.done++; else if (r.stuck) z.stuck++; zones.set(r.zone, z); }
+  L.push('📊 Progress by zone:');
+  [...zones.entries()].sort((a, b) => b[1].n - a[1].n).forEach(([z, v]) => L.push(`  • ${z}: ${v.done}/${v.n} completed (${v.n ? Math.round((v.done / v.n) * 100) : 0}%), ${v.n - v.done - v.stuck} in progress, ${v.stuck} stuck`));
   L.push(`📷 Photos in the last 24 h: ${up.length} site${up.length === 1 ? '' : 's'}`);
   up.slice(0, 25).forEach((x) => L.push(`  • ${x.s!.code} ${x.s!.name}: ${x.n} photo${x.n > 1 ? 's' : ''} (${x.s!.filled}/${x.s!.folders} folders)`));
   L.push(`⏸ Stuck (no upload for ${STUCK_DAYS}+ days, not finished): ${stuck.length}`);

@@ -62,7 +62,9 @@ function render(){
     tile('all','c-total',t.total,'Total sites')+tile('completed','c-completed',t.completed,'✅ Completed')+tile('pending','c-pending',t.pending,'⏳ Pending')+tile('blocked','c-blocked',t.blocked,'⛔ Blocked')+
     tile('ppt','c-ppt',t.pptDone,'📑 PPT made')+tile('photos','c-ph',p.today+' / '+p.week,'📷 Photos today / 7 days')+'</div>';
   if(st.show){ const list=data.progress.filter(s=>st.show==='all'||s.status===st.show||(st.show==='ppt'&&s.ppt)||(st.show==='photos'&&s.last>Date.now()-7*864e5));
-    h+='<div class="pd-box" style="margin-top:10px"><h4>'+esc({all:'All sites',completed:'Completed sites',pending:'Pending sites',blocked:'Blocked sites (re-shoot open or no upload for days)',ppt:'Sites with PPT',photos:'Sites with photos in the last 7 days'}[st.show])+' ('+list.length+')</h4>'+siteTable(list.slice(0,100))+'</div>'; }
+    h+='<div class="pd-box" style="margin-top:10px"><h4>'+esc({all:'All sites',completed:'Completed sites',pending:'Pending sites',blocked:'Blocked sites (re-shoot open or no upload for days)',ppt:'Sites with PPT',photos:'Sites with photos in the last 7 days'}[st.show])+' ('+list.length+')</h4>'+
+      (list.some(x=>x.ppt)? '<div style="margin:0 0 6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="pd-btn" data-pd="selall">☑ Select all with PPT</button><button class="pd-btn" data-pd="zip" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Download PPTs (zip)</button><span class="muted" id="pd-zipmsg"></span></div>' : '')+
+      siteTable(list.slice(0,100),false,true)+'</div>'; }
   h+='<div class="pd-grid">'+
    '<div class="pd-box"><h4>📷 Photos uploaded – last 14 days</h4><canvas id="pd-c1"></canvas><div class="muted">Total photos: '+p.total+'</div></div>'+
    '<div class="pd-box"><h4>📈 Progress by site</h4>'+siteTable(data.progress.slice(0,8),true)+'</div>'+
@@ -75,10 +77,10 @@ function render(){
    '<div class="pd-box"><h4>📅 Photos per week</h4><canvas id="pd-c5"></canvas></div></div>'+
    '<div class="muted" style="margin-top:6px">Updated '+ago(data.at)+' · Completed = all photo folders filled and PPT made · Blocked = re-shoot open or no upload for several days</div></div></div>';
   root.innerHTML=h; drawCharts(); }
-function siteTable(list,short){
+function siteTable(list,short,pick){
   if(!list.length) return '<div class="muted">No sites.</div>';
-  return '<table><tr><th>Site</th>'+(short?'':'<th>Type</th><th>Zone</th>')+'<th>Progress</th><th>Status</th>'+(short?'':'<th>Last photo</th>')+'</tr>'+list.map(s=>
-   '<tr><td><a href="'+esc(LINK)+'#site='+encodeURIComponent(s.code)+'">'+esc(s.code)+'</a> '+esc(s.name)+'</td>'+(short?'':'<td>'+esc(s.kind)+'</td><td>'+esc(s.zone)+'</td>')+
+  return '<table><tr>'+(pick?'<th></th>':'')+'<th>Site</th>'+(short?'':'<th>Type</th><th>Zone</th>')+'<th>Progress</th><th>Status</th>'+(short?'':'<th>Last photo</th>')+'</tr>'+list.map(s=>
+   '<tr>'+(pick?'<td>'+(s.ppt?'<input type="checkbox" class="pd-pick" value="'+esc(s.key)+'" data-code="'+esc(s.code)+'" aria-label="Select '+esc(s.code)+'">':'')+'</td>':'')+'<td><a href="'+esc(LINK)+'#site='+encodeURIComponent(s.code)+'">'+esc(s.code)+'</a> '+esc(s.name)+'</td>'+(short?'':'<td>'+esc(s.kind)+'</td><td>'+esc(s.zone)+'</td>')+
    '<td><div class="bar" title="'+s.filled+' of '+s.folders+' folders"><i style="width:'+s.pct+'%"></i></div><span class="muted">'+s.pct+'% · '+s.photos+' photos</span></td>'+
    '<td><span class="pill s-'+s.status+'">'+({completed:'Completed',pending:'Pending',blocked:'Blocked'}[s.status])+'</span></td>'+(short?'':'<td class="muted">'+ago(s.last)+'</td>')+'</tr>').join('')+'</table>'; }
 function drawCharts(){
@@ -99,7 +101,26 @@ root.addEventListener('change',e=>{ const k=e.target.dataset.pd; if(k==='zone'||
 root.addEventListener('click',e=>{ const b=e.target.closest('[data-pd],[data-pd-show]'); if(!b) return;
   if(b.dataset.pdShow){ st.show= st.show===b.dataset.pdShow? '' : b.dataset.pdShow; render(); return; }
   if(b.dataset.pd==='toggle'){ st.open=!st.open; save(); render(); if(st.open) load(); }
-  if(b.dataset.pd==='refresh'){ load(); } });
+  if(b.dataset.pd==='refresh'){ load(); }
+  if(b.dataset.pd==='selall'){ const cs=[...root.querySelectorAll('.pd-pick')]; const on=cs.some(c=>!c.checked); cs.forEach(c=>c.checked=on); }
+  if(b.dataset.pd==='zip'){ zipPpts(b); } });
+async function zipPpts(btn){
+  const picks=[...root.querySelectorAll('.pd-pick:checked')], msg=root.querySelector('#pd-zipmsg'); const say=t=>{ if(msg) msg.textContent=t; };
+  if(!picks.length){ say('Tick the sites first.'); return; }
+  btn.disabled=true; say('Getting '+picks.length+' PPTs…');
+  try{
+    const r=await fetch('/api/dash',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'ppts',keys:picks.map(c=>c.value)})});
+    const j=await r.json(); if(!j.ok) throw new Error(j.error||'Failed');
+    if(!window.JSZip) await new Promise((ok,no)=>{ const sc=document.createElement('script'); sc.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'; sc.onload=ok; sc.onerror=()=>no(new Error('Could not load the zip tool')); document.head.appendChild(sc); });
+    const zip=new JSZip(), code={}; picks.forEach(c=>code[c.value]=c.dataset.code); let n=0, miss=[];
+    for(const f of j.files){ if(!f.url){ miss.push(code[f.key]); continue; } say('Downloading '+(++n)+' of '+picks.length+'…');
+      const res=await fetch(f.url); if(!res.ok){ miss.push(code[f.key]); continue; } zip.file((code[f.key]||f.key)+'.pptx',await res.blob()); }
+    if(!Object.keys(zip.files).length) throw new Error('No saved PPT found for these sites');
+    say('Making the zip…'); const blob=await zip.generateAsync({type:'blob',compression:'STORE'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='PPTs_'+new Date().toISOString().slice(0,10)+'.zip'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    say('✅ Downloaded '+Object.keys(zip.files).length+' PPTs'+(miss.length?' · no saved PPT for: '+miss.join(', '):''));
+  }catch(e){ say('❌ '+e.message); }
+  btn.disabled=false; }
 setInterval(()=>{ if(!document.hidden&&st.open) load(); },300000);
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',mount); else mount();
 })();
