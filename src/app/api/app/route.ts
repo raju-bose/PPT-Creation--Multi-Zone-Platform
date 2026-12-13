@@ -809,7 +809,7 @@ async function i18n(payload: any, allowAI: boolean) {
   const miss = allowAI ? want.filter((t) => !(t in map)).slice(0, 150) : [];
   if (miss.length) {
     try {
-      const o = await geminiJson([{ text: `Translate these user-interface texts of a photo-upload app for field engineers at petrol pumps into simple, everyday Hindi (Devanagari) that a site worker understands easily. Keep emojis, codes, "PPT", "ATG", "CCTV", "NVR", "DU", "RO", "GPS", "Excel", "PDF" and brand names as they are. Keep every {n} placeholder exactly as {n} (it stands for a number) and keep their count. Keep it short like app buttons.
+      const o = await geminiJson([{ text: `Translate these user-interface texts of a photo-upload app for field engineers at petrol pumps into simple, everyday Hindi (Devanagari) that a site worker understands easily. Write place names, site names and person names in Devanagari script (transliterate, e.g. "Gissaigaon" -> "गिस्सैगांव", "NVR Rack" -> "NVR रैक"). Translate folder and subfolder names too. Keep emojis, site codes like "ASF034", "PPT", "ATG", "CCTV", "NVR", "DU", "RO", "GPS", "Excel", "PDF" and brand names as they are. Keep every {n} placeholder exactly as {n} (it stands for a number) and keep their count. Keep it short like app buttons.
 Reply ONLY with JSON: {"t": [<translations, same order and count>]}
 TEXTS: ${JSON.stringify(miss)}` }]);
       const t = Array.isArray(o.t) ? o.t : [];
