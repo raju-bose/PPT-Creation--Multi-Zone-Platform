@@ -1,5 +1,6 @@
 import { sb } from '@/lib/core';
 import { overview, engineerStats } from '@/lib/coord';
+import { ageDays, farPhotos, AGE_WARN_DAYS, AGE_ESC_DAYS } from '@/lib/plus3';
 
 const DAY = 86400000;
 const IST = 5.5 * 3600000;
@@ -16,12 +17,13 @@ export type DashFilter = { zone?: string; kind?: string };
 export async function dashboard(f: DashFilter = {}) {
   const db = sb();
   const now = Date.now(), today0 = startOfIstDay(now);
-  const [{ rows: allRows, photos: allPhotos }, rs, vis, wa, wb] = await Promise.all([
+  const [{ rows: allRows, photos: allPhotos }, rs, vis, wa, wb, farAll] = await Promise.all([
     overview(),
     db.from('reshoots').select('scope,site_id,done_at').is('done_at', null).limit(5000),
     db.from('site_visits').select('scope,site_id,user_name,in_at,out_at,in_dist').gte('in_at', today0 - 6 * DAY).order('in_at', { ascending: false }).limit(500),
     db.from('sites').select('id,work_status,work_by,work_at').limit(5000),
     db.from('prj_sites').select('id,work_status,work_by,work_at').limit(5000),
+    farPhotos().catch(() => [] as any[]),
   ]);
   const zones = [...new Set(allRows.map((r) => r.region).filter(Boolean))].sort();
   const kinds = [...new Set(allRows.map((r) => r.kind))].sort();
@@ -64,6 +66,7 @@ export async function dashboard(f: DashFilter = {}) {
     key: r.key, code: r.code, name: r.name, kind: r.kind, zone: r.zone, status: status(r),
     pct: r.folders ? Math.round((r.filled / r.folders) * 100) : 0, filled: r.filled, folders: r.folders, photos: r.photos,
     ppt: !!r.pptAt, last: r.lastUpload, engineers: r.engineers,
+    age: ageDays(r, now),
     work: work[r.key] ? String(work[r.key].work_status || '') : '', workBy: work[r.key] ? String(work[r.key].work_by || '') : '',
   })).sort((a, b) => (b.last || 0) - (a.last || 0));
 
@@ -90,5 +93,8 @@ export async function dashboard(f: DashFilter = {}) {
     engineers: { activeToday, checkins: checkins.slice(0, 60), live, top: st.engineers.slice(0, 15).map((e: any) => ({ name: e.name, thisWeek: e.thisWeek, total: e.total, sites: e.sites, completed: e.completed })) },
     weeks: { labels: st.weeks, total: st.weeks.map((_: any, i: number) => st.engineers.reduce((s: number, e: any) => s + e.weeks[i], 0)) },
     byZone: group((r) => r.zone), byKind: group((r) => r.kind),
+    map: rows.filter((r) => r.lat != null && r.lng != null).map((r) => ({ key: r.key, code: r.code, name: r.name, lat: r.lat, lng: r.lng, status: status(r), pct: r.folders ? Math.round((r.filled / r.folders) * 100) : 0, age: ageDays(r, now) })),
+    aging: { warn: AGE_WARN_DAYS, esc: AGE_ESC_DAYS, list: progress.filter((p) => p.status !== 'completed' && p.age >= AGE_WARN_DAYS).sort((a, b) => b.age - a.age).slice(0, 50) },
+    far: (farAll as any[]).filter((p) => keys.has(p.scope + ':' + p.site_id)).slice(0, 50).map((p) => { const s = siteOf.get(p.scope + ':' + p.site_id); return { code: s?.code || '', name: s?.name || '', file: p.file_name, by: p.uploaded_by, at: Number(p.uploaded_at), dist: Number(p.geo_dist) }; }),
   };
 }

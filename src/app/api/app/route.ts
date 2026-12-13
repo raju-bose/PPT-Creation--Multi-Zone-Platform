@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { geminiModels } from '@/lib/gemini';
 import * as XLSX from 'xlsx';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { readyCheck, saveGeo } from '@/lib/plus3';
 import { pushTo } from '@/lib/push';
 import {
   APP_COOKIE,
@@ -506,6 +507,7 @@ async function postHandler(req: NextRequest, body: any) {
         if (!siteId || !folderId || !path.startsWith(siteId + '/' + folderId + '/') || path.includes('..')) throw new Error('Bad upload');
         await assertSiteAccess(siteId, session);
         const out = await recordPhoto(siteId, folderId, path, String(payload.fileName || 'file'), String(payload.type || 'application/octet-stream'), Number(payload.size) || 0, session, payload.phash);
+        if (out.photo?.id && payload.geo) (out as any).geoDist = await saveGeo(isProjects(), out.photo.id, siteId, payload.geo);
         await touchUser(session.name, session.role);
         return json(out, 200, freshCookie);
       }
@@ -532,6 +534,11 @@ async function postHandler(req: NextRequest, body: any) {
           }
         } catch {}
         return json({ ok: true, reshoot: mapReshoot(data) }, 200, freshCookie);
+      }
+      case 'readyCheck': {
+        const siteId = String(payload.siteId || '');
+        await assertSiteAccess(siteId, session);
+        return json(await readyCheck(isProjects(), siteId), 200, freshCookie);
       }
       case 'resolveReshoot': {
         const id = String(payload.id || '');
@@ -745,6 +752,7 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
         return json(await i18n(payload, true), 200, freshCookie);
       case 'upload': {
         const out = await upload(payload, session);
+        if ((out as any)?.photo?.id && payload.geo) (out as any).geoDist = await saveGeo(isProjects(), (out as any).photo.id, String(payload.siteId || ''), payload.geo);
         await touchUser(session.name, session.role);
         return json(out, 200, freshCookie);
       }
