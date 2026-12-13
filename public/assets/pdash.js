@@ -78,9 +78,28 @@ function render(){
    '<div class="pd-box" style="grid-column:1/-1"><h4>🗺 Site map <span class="muted">('+(data.map||[]).length+' sites with a location · 🟢 completed 🟡 in progress 🔴 blocked)</span></h4><div id="pd-map" style="height:380px;border-radius:8px;background:#eef2f5"></div></div>'+
    '<div class="pd-box"><h4>⏰ Open the longest <span class="muted">(alert to engineers after '+((data.aging||{}).warn||7)+' days, managers after '+((data.aging||{}).esc||14)+')</span></h4>'+agingTable(((data.aging||{}).list)||[])+'</div>'+
    '<div class="pd-box"><h4>📍 Photos taken far from the site</h4>'+farTable(data.far||[])+'</div>'+
+   '<div class="pd-box" style="grid-column:1/-1"><h4>🎯 Target dates – planned vs actual</h4>'+targetBox(data.targets)+'</div>'+
+   '<div class="pd-box" style="grid-column:1/-1"><h4>🏅 Engineer scorecard <span class="muted">(last 30 days)</span></h4>'+scoreTable(data.scorecard||[])+'</div>'+
    '<div class="pd-box"><h4>📊 Weekly report</h4><p class="muted" style="margin:0 0 8px">Excel with Zones, Open sites (oldest first) and Engineers. It is also emailed to the coordinators every Monday morning.</p><button class="pd-btn" data-pd="weekly" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Download this week’s Excel</button> <span class="muted" id="pd-wkmsg"></span></div></div>'+
    '<div class="muted" style="margin-top:6px">Updated '+ago(data.at)+' · Completed = all photo folders filled and PPT made · Blocked = re-shoot open or no upload for several days</div></div></div>';
   root.innerHTML=h; drawCharts(); drawMap(); }
+const dd=t=>t? new Date(t+19800000).toISOString().slice(0,10) : '';
+const dshow=t=>t? new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short'}) : '—';
+function targetBox(T){
+  if(!T) return '<div class="muted">Loading…</div>';
+  const c=T.count, can=data.role==='ppt', SL={late:'🔴 Late',risk:'🟠 At risk',ok:'🟢 On track',done:'✅ Done'}, SC={late:'#ffcdd2',risk:'#ffe0b2',ok:'#c8e6c9',done:'#e0e0e0'};
+  let h='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">'+[['late',c.late],['risk',c.risk],['ok',c.ok],['done',c.done]].map(([k,n])=>'<span class="pill" style="background:'+SC[k]+';font-size:13px;padding:3px 10px">'+SL[k]+': '+n+'</span>').join('')+
+    '<span class="pill" style="background:#eceff1;font-size:13px;padding:3px 10px">No target: '+c.noTarget+'</span>'+(c.done?'<span class="muted" style="align-self:center">'+c.onTime+' of '+c.done+' finished on time</span>':'')+'</div>';
+  h+=T.list.length? '<div style="max-height:320px;overflow:auto"><table><tr><th>Site</th><th>Zone</th><th>Target</th><th>Progress</th><th>Status</th></tr>'+T.list.map(t=>'<tr><td><a href="'+esc(LINK)+'#site='+encodeURIComponent(t.code)+'">'+esc(t.code)+'</a> '+esc(t.name)+'</td><td>'+esc(t.zone)+'</td><td>'+(can&&!t.done?'<input type="date" data-pdt="'+esc(t.key)+'" value="'+dd(t.target)+'" style="font:inherit">':dshow(t.target))+'</td><td>'+t.pct+'%</td><td><span class="pill" style="background:'+SC[t.state]+'">'+SL[t.state]+'</span></td></tr>').join('')+'</table></div>' : '<div class="muted">No target dates set yet.</div>';
+  if(can&&T.noTarget.length) h+='<details style="margin-top:8px"><summary><b>Set a target for open sites without one ('+T.noTarget.length+')</b></summary><div style="margin:6px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="pd-btn" data-pd="tgall">☑ Select all</button><input type="date" id="pd-tgdate" style="font:inherit"><button class="pd-btn" data-pd="tgset" style="background:#0d47a1;color:#fff">Set target</button><span class="muted" id="pd-tgmsg"></span></div><div style="max-height:260px;overflow:auto"><table>'+T.noTarget.map(s=>'<tr><td><input type="checkbox" class="pd-tg" value="'+esc(s.key)+'" aria-label="'+esc(s.code)+'"></td><td>'+esc(s.code)+' '+esc(s.name)+'</td><td>'+esc(s.zone)+'</td><td>'+s.pct+'%</td></tr>').join('')+'</table></div></details>';
+  return h; }
+async function setTarget(keys,date,msg){
+  try{ const r=await fetch('/api/dash',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'setTarget',keys,date})}); const j=await r.json(); if(!j.ok) throw new Error(j.error||'Failed');
+    if(msg) msg.textContent='✅ Saved'; lastSig=''; load(); }catch(e){ if(msg) msg.textContent='❌ '+e.message; else alert(e.message); } }
+function scoreTable(list){
+  if(!list.length) return '<div class="muted">No engineer activity in the last 30 days.</div>';
+  const bad=(v,lim)=>v>lim?' style="color:#c62828;font-weight:700"':'';
+  return '<div style="max-height:360px;overflow:auto"><table><tr><th>Engineer</th><th>Sites done</th><th>Avg days / site</th><th>Open sites</th><th>Photos</th><th>Re-shoots</th><th>Far photos</th></tr>'+list.map(e=>'<tr><td><b>'+esc(e.name)+'</b></td><td>'+e.done+'</td><td>'+(e.avgDays==null?'—':e.avgDays)+'</td><td>'+e.open+'</td><td>'+e.photos+' <span class="muted">('+e.sites+' sites)</span></td><td'+bad(e.reshootPct,5)+'>'+e.reshoots+(e.photos?' <span class="muted">('+e.reshootPct+'%)</span>':'')+'</td><td'+bad(e.far,0)+'>'+e.far+'</td></tr>').join('')+'</table></div><div class="muted">Sites done = PPT made in the last 30 days. Re-shoots and far photos (over 500 m) count photos the engineer uploaded.</div>'; }
 function agingTable(list){
   if(!list.length) return '<div class="muted">No site has been open that long. 👍</div>';
   return '<table><tr><th>Site</th><th>Days open</th><th>Progress</th><th>Last photo</th></tr>'+list.slice(0,15).map(s=>'<tr><td><a href="'+esc(LINK)+'#site='+encodeURIComponent(s.code)+'">'+esc(s.code)+'</a> '+esc(s.name)+'</td><td><b style="color:'+(s.age>=((data.aging||{}).esc||14)?'#c62828':'#ef6c00')+'">'+s.age+'</b></td><td>'+s.pct+'%</td><td class="muted">'+ago(s.last)+'</td></tr>').join('')+'</table>'; }
@@ -137,7 +156,11 @@ root.addEventListener('click',e=>{ const b=e.target.closest('[data-pd],[data-pd-
   if(b.dataset.pd==='refresh'){ load(); }
   if(b.dataset.pd==='selall'){ const cs=[...root.querySelectorAll('.pd-pick')]; const on=cs.some(c=>!c.checked); cs.forEach(c=>c.checked=on); }
   if(b.dataset.pd==='zip'){ zipPpts(b); }
-  if(b.dataset.pd==='weekly'){ weekly(b); } });
+  if(b.dataset.pd==='weekly'){ weekly(b); }
+  if(b.dataset.pd==='tgall'){ const cs=[...root.querySelectorAll('.pd-tg')]; const on=cs.some(c=>!c.checked); cs.forEach(c=>c.checked=on); }
+  if(b.dataset.pd==='tgset'){ const msg=root.querySelector('#pd-tgmsg'), d=(root.querySelector('#pd-tgdate')||{}).value, ks=[...root.querySelectorAll('.pd-tg:checked')].map(c=>c.value);
+    if(!d){ msg.textContent='Choose a date first'; return; } if(!ks.length){ msg.textContent='Tick at least one site'; return; } msg.textContent='Saving…'; setTarget(ks,d,msg); } });
+root.addEventListener('change',e=>{ const k=e.target.dataset&&e.target.dataset.pdt; if(k) setTarget([k],e.target.value||null,null); });
 async function zipPpts(btn){
   const picks=[...root.querySelectorAll('.pd-pick:checked')], msg=root.querySelector('#pd-zipmsg'); const say=t=>{ if(msg) msg.textContent=t; };
   if(!picks.length){ say('Tick the sites first.'); return; }

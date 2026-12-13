@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { APP_COOKIE, verifySession } from '@/lib/core';
 import { dashboard } from '@/lib/dash';
+import { setTargets } from '@/lib/plus4';
 import { sb } from '@/lib/core';
 
 export const runtime = 'nodejs';
@@ -36,8 +37,19 @@ export async function POST(req: NextRequest) {
     }));
     return NextResponse.json({ ok: true, files: out }, { headers: { 'cache-control': 'no-store' } });
   }
+  if (body.action === 'setTarget') {
+    if (sess.role !== 'ppt') return NextResponse.json({ ok: false, error: 'Only the PPT team can set target dates' }, { status: 403 });
+    try {
+      const at = body.date ? Date.parse(String(body.date) + 'T00:00:00+05:30') : null;
+      if (body.date && !Number.isFinite(at)) throw new Error('That date does not look right.');
+      const n = await setTargets(Array.isArray(body.keys) ? body.keys : [], at as number | null, sess.name);
+      cache.clear();
+      return NextResponse.json({ ok: true, n });
+    } catch (e: any) { return NextResponse.json({ ok: false, error: e?.message || 'Failed' }, { status: 400 }); }
+  }
   try {
-    return NextResponse.json(await cached(String(body.zone || 'all'), String(body.kind || 'all')), { headers: { 'cache-control': 'no-store' } });
+    const d = await cached(String(body.zone || 'all'), String(body.kind || 'all'));
+    return NextResponse.json({ ...d, role: sess.role }, { headers: { 'cache-control': 'no-store' } });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e?.message || 'Failed' }, { status: 500 });
   }

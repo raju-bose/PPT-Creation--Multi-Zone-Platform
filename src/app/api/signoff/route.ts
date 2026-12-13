@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createHmac, timingSafeEqual } from 'node:crypto';
-import { APP_COOKIE, baseUrl, sb, sessionSecret, verifySession } from '@/lib/core';
+import { APP_COOKIE, baseUrl, sb, verifySession } from '@/lib/core';
+import { LINK_DAYS, checkToken as check, signoffUrl } from '@/lib/signlink';
+import { clientMail, mailer, okEmail } from '@/lib/plus4';
+import { COORDINATORS, CC, covers } from '@/lib/zones';
 import { pushTo } from '@/lib/push';
 
 /**
@@ -11,20 +13,6 @@ import { pushTo } from '@/lib/push';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const json = (d: any, s = 200) => NextResponse.json(d, { status: s });
-const KEY = () => sessionSecret() + ':client-signoff';
-const LINK_DAYS = 30;
-
-function sign(d: Record<string, unknown>) {
-  const p = Buffer.from(JSON.stringify(d)).toString('base64url');
-  return p + '.' + createHmac('sha256', KEY()).update(p).digest('base64url');
-}
-function check(t: string): { k: string; s: string; exp: number } | null {
-  const [p, g] = String(t || '').split('.');
-  if (!p || !g) return null;
-  const a = Buffer.from(g), b = Buffer.from(createHmac('sha256', KEY()).update(p).digest('base64url'));
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-  try { const d = JSON.parse(Buffer.from(p, 'base64url').toString('utf8')); return d && d.k === 'signoff' && Date.now() < d.exp ? d : null; } catch { return null; }
-}
 async function site(id: string) {
   const { data } = await sb().from('sites').select('id,code,name,address').eq('id', id).maybeSingle();
   if (!data) throw new Error('This site no longer exists.');
@@ -51,6 +39,8 @@ async function sitePhotos(id: string) {
   const u = new Map((urls || []).map((x: any) => [x.path, x.signedUrl]));
   return list.map((p: any) => ({ id: p.id, folder: names.get(p.folder_id) || 'Photos', url: u.get(p.file_id) || '' })).filter((p: any) => p.url);
 }
+const sends = async (id: string) =>
+  ((await sb().from('client_sends').select('to_email,cc,sent_by,sent_at,reminders,done').eq('site_id', id).order('sent_at', { ascending: false }).limit(10)).data || []);
 const history = async (id: string) =>
   ((await sb().from('site_signoffs').select('client_name,designation,decision,comment,at,version_at').eq('site_id', id).order('at', { ascending: false }).limit(20)).data || []);
 
@@ -63,8 +53,28 @@ export async function POST(req: NextRequest) {
         const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
         if (!s || s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team can make a sign-off link.' }, 403);
         const st = await site(String(body.siteId || ''));
-        const t = sign({ k: 'signoff', s: st.id, exp: Date.now() + LINK_DAYS * 86400000 });
-        return json({ ok: true, url: baseUrl(req) + '/signoff#t=' + t, days: LINK_DAYS, history: await history(st.id) });
+        return json({ ok: true, url: signoffUrl(st.id, baseUrl(req)), days: LINK_DAYS, history: await history(st.id), sends: await sends(st.id) });
+      }
+      case 'send': {
+        // e-mail the link to the client, copy the zone's coordinators; reminders follow every 3 days until signed
+        const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
+        if (!s || s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team can send to the client.' }, 403);
+        const st = await site(String(body.siteId || ''));
+        const to = String(body.to || '').trim();
+        if (!okEmail(to)) throw new Error('Please type the client e-mail address.');
+        const extra = String(body.cc || '').split(/[,;\s]+/).map((x) => x.trim()).filter(okEmail);
+        const { data: reg } = await sb().from('sites').select('region').eq('id', st.id).maybeSingle();
+        const { data: cs } = await sb().from('coordinator_contacts').select('name,email');
+        const coord = (cs || []).filter((c: any) => c.email && (CC.includes(c.name) || (COORDINATORS.includes(c.name) && covers(c.name, String(reg?.region || ''))))).map((c: any) => c.email);
+        const cc = [...new Set([...extra, ...coord])].filter((e) => e.toLowerCase() !== to.toLowerCase());
+        const m = mailer();
+        const { subject, text } = clientMail(st, signoffUrl(st.id, baseUrl(req)), 0);
+        await m.tx.sendMail({ from: m.from, to, cc: cc.length ? cc : undefined, subject, text });
+        const now = Date.now();
+        await sb().from('client_sends').update({ done: true }).eq('site_id', st.id).eq('done', false);
+        const { error } = await sb().from('client_sends').insert({ site_id: st.id, to_email: to, cc: cc.join(','), sent_by: s.name, sent_at: now, last_at: now });
+        if (error) throw new Error(error.message);
+        return json({ ok: true, to, cc, sends: await sends(st.id) });
       }
       case 'view': {
         const d = check(body.t);
@@ -83,6 +93,7 @@ export async function POST(req: NextRequest) {
         const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 60);
         const { error } = await sb().from('site_signoffs').insert({ site_id: st.id, code: st.code, site_name: st.name, client_name: name, designation: desg, decision, comment, version_at: doc?.at || null, at, ip });
         if (error) throw new Error(error.message);
+        await sb().from('client_sends').update({ done: true }).eq('site_id', st.id).eq('done', false);
         // photos the client marked: each becomes a re-shoot request for the site's engineers
         let reshoots = 0;
         const flags = decision === 'changes' && Array.isArray(body.flags) ? body.flags.slice(0, 50) : [];

@@ -4,6 +4,9 @@ import { APP_COOKIE, nowMs, sb, verifySession, zoneLabel } from '@/lib/core';
 import { overview, summaryLines } from '@/lib/coord';
 import { pushTo } from '@/lib/push';
 import { ageDays, weeklyXlsx, AGE_WARN_DAYS, AGE_ESC_DAYS } from '@/lib/plus3';
+import { clientReminders, waAlert } from '@/lib/plus4';
+import { signoffUrl } from '@/lib/signlink';
+import { COVERAGE, COORDINATORS, CC, covers } from '@/lib/zones';
 
 /** Weekly Excel progress report by email to every coordinator (their zones) with the CC list. */
 async function sendWeekly(only?: string) {
@@ -35,6 +38,13 @@ async function ageingAlerts() {
     for (const r of old) for (const e of String(r.engineers || '').split(/[,/&]/).map((x) => x.trim()).filter(Boolean)) { if (!byEng.has(e)) byEng.set(e, []); byEng.get(e)!.push(`${r.code} (${ageDays(r, now)}d)`); }
     for (const [e, list] of byEng) await pushTo({ names: [e] }, { title: `⏰ ${list.length} site${list.length === 1 ? '' : 's'} open over ${AGE_WARN_DAYS} days`, body: list.slice(0, 6).join(', ') + (list.length > 6 ? ' …' : ''), url: '/platform.html', tag: 'age-eng' });
     const esc = old.filter((r) => ageDays(r, now) >= AGE_ESC_DAYS).sort((a, b) => ageDays(b, now) - ageDays(a, now));
+    if (esc.length) {
+      const c = await contacts();
+      for (const name of COORDINATORS) {
+        const mine = esc.filter((r) => covers(name, r.region));
+        if (mine.length && c.phone[name]) await waAlert(c.phone[name], name, `🚨 ${mine.length} site${mine.length === 1 ? '' : 's'} open over ${AGE_ESC_DAYS} days: ` + mine.slice(0, 8).map((r) => `${r.code} (${ageDays(r, now)}d)`).join(', ') + (mine.length > 8 ? ' …' : '') + ' – ppt-creation-multi-zone-platform.vercel.app/platform.html');
+      }
+    }
     if (esc.length) await pushTo({ roles: ['ppt', 'viewer'] }, { title: `🚨 ${esc.length} site${esc.length === 1 ? '' : 's'} open over ${AGE_ESC_DAYS} days`, body: esc.slice(0, 6).map((r) => `${r.code} ${ageDays(r, now)}d`).join(', ') + (esc.length > 6 ? ' …' : ''), url: '/platform.html', tag: 'age-esc' });
   } catch (e: any) { console.error('[pending] ageing', e?.message); }
 }
@@ -45,21 +55,6 @@ async function ageingAlerts() {
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-/** Who covers which zone ('all' = every site). CC people get a copy of every coordinator's alert. */
-const COVERAGE: Record<string, string[]> = {
-  Mahesh: ['north'],
-  'Gourav Thombe': ['north'],
-  Puspendra: ['north'],
-  Mahadev: ['north', 'east'],
-  'Gaurav Srivastav': ['east'],
-  Yughandhar: ['east'],
-  'Raju Bose': ['east'],
-  Avinash: ['all'],
-};
-const COORDINATORS = Object.keys(COVERAGE);
-const CC = ['Vinay Limaye', 'Nayan Nimkar'];
-const covers = (name: string, region: string) => (COVERAGE[name] || []).some((z) => z === 'all' || z === region);
 
 const json = (data: any, status = 200) => NextResponse.json(data, { status });
 
@@ -185,9 +180,10 @@ export async function GET(req: NextRequest) {
       if (stuck.length) await pushTo({ roles: ['ppt', 'viewer'] }, { title: `⏸ ${stuck.length} site${stuck.length === 1 ? '' : 's'} stuck`, body: stuck.slice(0, 5).map((r) => r.code + ' ' + r.name).join(', ') + (stuck.length > 5 ? ' …' : '') + ' – no upload for several days', url: '/coord/', tag: 'stuck-daily' });
     } catch {}
     await ageingAlerts();
+    const clientRem = await clientReminders((id) => signoffUrl(id));
     let weekly: any = null;
     if (new Date(Date.now() + 5.5 * 3600000).getUTCDay() === 1) { try { weekly = await sendWeekly(); } catch (e: any) { weekly = { error: e?.message }; } }
-    return json({ ok: true, ...out, weekly });
+    return json({ ok: true, ...out, weekly, clientRem });
   } catch (e: any) {
     console.error('[pending] daily email failed', e?.message);
     return json({ ok: false, error: e?.message }, 500);
