@@ -34,12 +34,17 @@ const code = String.raw`
 let lang="en"; try{ lang=localStorage.getItem("ui_lang")||"en"; }catch(e){}
 /* switch button, always visible */
 const sw=document.createElement("button"); sw.type="button"; sw.id="hi-switch"; sw.setAttribute("data-no-tr","1");
-sw.textContent= lang==="hi"? "🌐 English" : "🌐 हिंदी";
+sw.textContent= lang==="hi"? "🌐 English" : "🌐 Hindi";
 sw.style.cssText="position:fixed;left:10px;bottom:10px;z-index:99999;padding:8px 14px;border-radius:20px;border:1px solid #1565c0;background:#e3f2fd;color:#0d47a1;font:600 14px system-ui;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer";
 sw.onclick=()=>{ try{ localStorage.setItem("ui_lang", lang==="hi"?"en":"hi"); }catch(e){} location.reload(); };
 const addSw=()=>{ if(!document.getElementById("hi-switch")) document.body.appendChild(sw); };
 if(document.body) addSw(); else document.addEventListener("DOMContentLoaded",addSw);
-if(lang!=="hi") return;
+if(lang!=="hi"){
+  /* English mode: stop the browser's own auto-translate from turning the page into Hindi */
+  document.documentElement.lang="en"; document.documentElement.setAttribute("translate","no");
+  if(!document.querySelector('meta[name="google"]')){ const m=document.createElement("meta"); m.name="google"; m.content="notranslate"; document.head.appendChild(m); }
+  return;
+}
 document.documentElement.lang="hi";
 const NUM=/\d+(?:[.,:]\d+)*/g;
 let map={}; try{ map=JSON.parse(localStorage.getItem("ui_hi")||"{}"); }catch(e){}

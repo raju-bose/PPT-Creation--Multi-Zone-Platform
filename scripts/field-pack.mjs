@@ -12,7 +12,7 @@ let s = fs.readFileSync(f, 'utf8');
 if (s.includes('__fieldPack2')) { console.log('[field-pack] already patched'); process.exit(0); }
 const rep = (a, b) => { if (s.split(a).length !== 2) { console.error('[field-pack] anchor not found: ' + a.slice(0, 70)); process.exit(1); } s = s.replace(a, () => b); };
 rep(`+(S.canEdit?'<button class="btn" data-rs-photo=`, `+(isPdf(p)?'':'<button class="btn" data-sn-photo="'+esc(p.id)+'" title="AI reads the serial number and fills the clearance and material sheets">🔎 Serial</button>')+(S.canEdit?'<button class="btn" data-rs-photo=`);
-rep(`'<a class="zb-prj" href="#" data-disp="1"`, `'<a class="zb-prj" href="#" data-lang="1" style="border-color:#90caf9;color:#bbdefb">'+(localStorage.getItem("ui_lang")==="hi"?"🌐 English":"🌐 हिंदी")+'</a>'+'<a class="zb-prj" href="#" data-disp="1"`);
+rep(`'<a class="zb-prj" href="#" data-disp="1"`, `'<a class="zb-prj" href="#" data-lang="1" style="border-color:#90caf9;color:#bbdefb">'+(localStorage.getItem("ui_lang")==="hi"?"🌐 English":"🌐 Hindi")+'</a>'+'<a class="zb-prj" href="#" data-disp="1"`);
 
 // UI strings for the Hindi interface: text between tags and plain quoted sentences in the app's own code
 const set = new Set();
