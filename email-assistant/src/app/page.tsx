@@ -28,6 +28,7 @@ export default function Page() {
   if (me === false) return (<main className="login"><div className="card"><h2>Almost there</h2><p>You are signed in as <b>{session.user.email}</b>, but this email is not on the team list yet. Ask the admin to add you.</p><button className="btn" onClick={() => sb.auth.signOut()}>Sign out</button></div></main>);
   return (<>
     <header><h1>✉️ AI Email Assistant <small>· Aditya Infonet</small></h1><small>{me.name || me.email}</small><button className="btn sm" onClick={() => sb.auth.signOut()}>Sign out</button></header>
+    <EmDash me={me} />
     <Writer me={me} setMe={setMe} say={say} />
     {toast && <div className="toast">{toast}</div>}
   </>);
@@ -148,5 +149,32 @@ function Team({ say, me }: any) {
         <label>Email<input type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
         <label style={{ flex: '0 0 120px' }}>Role<select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="member">Member</option><option value="admin">Admin</option></select></label>
         <button className="btn pri" style={{ flex: '0 0 auto' }}>Add</button></form></>}
+  </div>);
+}
+
+/** Opening dashboard: how many emails were written, by type, tone, language and day. */
+function EmDash({ me }: any) {
+  const [rows, setRows] = useState<any[] | null>(null), [open, setOpen] = useState(true), [f, setF] = useState('');
+  useEffect(() => { sb.from('em_drafts').select('id,kind,tone,lang,starred,created_at').eq('user_email', me.email).order('created_at', { ascending: false }).limit(1000).then(({ data }) => setRows(data || [])); }, [me.email]);
+  if (!rows) return <div className="card muted">Loading dashboard…</div>;
+  const day = (t: string) => new Date(t).toISOString().slice(0, 10), today = day(new Date().toISOString());
+  const wk = Date.now() - 7 * 864e5;
+  const count = (k: string) => Object.entries(rows.reduce((a: any, r) => { const v = r[k] || '—'; a[v] = (a[v] || 0) + 1; return a; }, {})).sort((a: any, b: any) => b[1] - a[1]) as [string, number][];
+  const days = [...Array(14)].map((_, i) => day(new Date(Date.now() - (13 - i) * 864e5).toISOString()));
+  const perDay = days.map((d) => rows.filter((r) => day(r.created_at) === d).length), max = Math.max(1, ...perDay);
+  const kinds: Record<string, string> = { new: 'New email', reply: 'Reply', improve: 'Improve' };
+  const tiles: [string, string, number][] = [['all', 'Emails written', rows.length], ['today', 'Today', rows.filter((r) => day(r.created_at) === today).length], ['week', 'Last 7 days', rows.filter((r) => +new Date(r.created_at) > wk).length], ['star', 'Starred', rows.filter((r) => r.starred).length]];
+  const list = f === 'today' ? rows.filter((r) => day(r.created_at) === today) : f === 'week' ? rows.filter((r) => +new Date(r.created_at) > wk) : f === 'star' ? rows.filter((r) => r.starred) : [];
+  const Bars = ({ data, label }: { data: [string, number][], label: (k: string) => string }) => { const m = Math.max(1, ...data.map((d) => d[1])); return <>{data.slice(0, 6).map(([k, n]) => <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0' }}><span style={{ width: 110, fontSize: 13 }}>{label(k)}</span><div style={{ flex: 1, background: '#eceff1', borderRadius: 4, height: 12 }}><div style={{ width: (n / m * 100) + '%', background: '#1976d2', height: '100%', borderRadius: 4 }} /></div><b style={{ width: 30, textAlign: 'right' }}>{n}</b></div>)}{!data.length && <span className="muted">Nothing yet.</span>}</>; };
+  return (<div className="card"><h3 style={{ marginTop: 0, display: 'flex', justifyContent: 'space-between' }}>📊 Dashboard <button className="btn sm" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button></h3>
+    {open && <>
+      <div className="grid">{tiles.map(([k, l, n]) => <div key={k} className="kpi" onClick={() => setF(f === k ? '' : k)} style={f === k ? { borderColor: '#1976d2' } : {}}><b>{n}</b><span>{l} ›</span></div>)}</div>
+      {f && f !== 'all' && <div style={{ marginTop: 8 }}><b>{list.length} email(s)</b>{list.slice(0, 20).map((r) => <div key={r.id} className="muted" style={{ fontSize: 13 }}>{new Date(r.created_at).toLocaleString('en-IN')} · {kinds[r.kind] || r.kind} · {r.tone} · {r.lang}</div>)}</div>}
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', marginTop: 12 }}>
+        <div><b>Emails per day – last 14 days</b><div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 110, marginTop: 8 }}>{perDay.map((n, i) => <div key={i} title={days[i] + ': ' + n} style={{ flex: 1, background: '#7e57c2', borderRadius: '3px 3px 0 0', height: Math.max(2, n / max * 100) + '%' }} />)}</div><div className="muted" style={{ fontSize: 11, display: 'flex', justifyContent: 'space-between' }}><span>{days[0].slice(5)}</span><span>today</span></div></div>
+        <div><b>By type</b><Bars data={count('kind')} label={(k) => kinds[k] || k} /></div>
+        <div><b>By tone</b><Bars data={count('tone')} label={(k) => k} /></div>
+        <div><b>By language</b><Bars data={count('lang')} label={(k) => k} /></div>
+      </div></>}
   </div>);
 }

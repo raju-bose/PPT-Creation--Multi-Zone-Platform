@@ -1,0 +1,101 @@
+/* Platform dashboard: shown at the top of every platform page.
+   Site counts (completed / pending / blocked), photos and progress, engineers, charts.
+   Filters: zone and project type. <script src="/assets/pdash.js" data-kind="NRO|PRJ|all" data-site-link="/platform.html"> */
+(function(){
+if(window.__pdash) return; window.__pdash=1;
+const me=document.currentScript||document.querySelector('script[src*="pdash.js"]');
+const PAGE=location.pathname.replace(/\/+$/,'')||'/';
+const DEF_KIND=(me&&me.dataset.kind)||'all', LINK=(me&&me.dataset.siteLink)||'/platform.html';
+const LS='pdash:'+PAGE;
+const st=Object.assign({open:true,zone:'',kind:DEF_KIND,show:''},JSON.parse(localStorage.getItem(LS)||'{}'));
+if(!st.zone){ try{ st.zone=localStorage.getItem('sph-region')||'all'; }catch(e){ st.zone='all'; } }
+const save=()=>{ try{ localStorage.setItem(LS,JSON.stringify({open:st.open,zone:st.zone,kind:st.kind})); }catch(e){} };
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ago=t=>{ if(!t) return '—'; const m=Math.round((Date.now()-t)/60000); return m<60? m+' min ago' : m<1440? Math.round(m/60)+' h ago' : Math.round(m/1440)+' days ago'; };
+const hm=t=>t? new Date(t).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}) : '—';
+const ZL={all:'All zones',north:'North Zone',east:'East Zone',south:'South Zone',west:'West Zone'};
+const css=`#pdash{font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1d2433;margin:10px auto 14px;max-width:1200px;padding:0 10px;box-sizing:border-box}
+#pdash *{box-sizing:border-box}#pdash .pd-card{background:#fff;border:1px solid #d6dde6;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.06);overflow:hidden}
+#pdash .pd-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:linear-gradient(90deg,#0d47a1,#1976d2);color:#fff}
+#pdash .pd-head b{font-size:16px;margin-right:auto}#pdash select,#pdash .pd-btn{font:inherit;border-radius:8px;border:1px solid #90caf9;padding:4px 8px;background:#fff;color:#0d47a1;cursor:pointer}
+#pdash .pd-body{padding:12px}#pdash .pd-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+#pdash .pd-t{border-radius:10px;padding:10px;cursor:pointer;border:2px solid transparent;text-align:left;background:#f5f7fa;font:inherit;color:inherit}
+#pdash .pd-t.on{border-color:#0d47a1}#pdash .pd-t .n{font-size:24px;font-weight:700;display:block}#pdash .pd-t .l{font-size:12px;color:#455a64}
+#pdash .c-total{background:#e3f2fd}#pdash .c-completed{background:#e8f5e9}#pdash .c-pending{background:#fff8e1}#pdash .c-blocked{background:#ffebee}#pdash .c-ppt{background:#ede7f6}#pdash .c-ph{background:#e0f7fa}
+#pdash .pd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:12px}
+#pdash .pd-box{border:1px solid #e3e8ef;border-radius:10px;padding:10px}#pdash .pd-box h4{margin:0 0 8px;font-size:14px;color:#0d47a1}
+#pdash table{width:100%;border-collapse:collapse;font-size:13px}#pdash td,#pdash th{padding:4px 6px;border-bottom:1px solid #eef1f5;text-align:left;vertical-align:top}
+#pdash .bar{height:8px;background:#eceff1;border-radius:4px;overflow:hidden;min-width:60px}#pdash .bar i{display:block;height:100%;background:#43a047}
+#pdash .chip{display:inline-block;background:#e8f5e9;color:#1b5e20;border-radius:12px;padding:2px 9px;margin:2px;font-size:12px}
+#pdash .pill{border-radius:10px;padding:1px 7px;font-size:11px;font-weight:600}#pdash .s-completed{background:#c8e6c9;color:#1b5e20}#pdash .s-pending{background:#ffecb3;color:#7a5c00}#pdash .s-blocked{background:#ffcdd2;color:#b71c1c}
+#pdash a{color:#1565c0;text-decoration:none}#pdash .muted{color:#78909c;font-size:12px}#pdash canvas{max-height:220px}
+@media (prefers-color-scheme:dark){html.mode-dark #pdash .pd-card{background:#1e252e;color:#e6edf3;border-color:#34404d}}`;
+const sty=document.createElement('style'); sty.textContent=css; document.head.appendChild(sty);
+const root=document.createElement('section'); root.id='pdash'; root.setAttribute('aria-label','Dashboard');
+let data=null, charts=[], busy=false;
+function mount(){ if(document.getElementById('pdash')) return; const m=document.querySelector('main'); if(m&&m.parentNode) m.parentNode.insertBefore(root,m); else document.body.insertBefore(root,document.body.firstChild); render(); load(); }
+async function load(){ if(busy) return; busy=true;
+  try{ const r=await fetch('/api/dash',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({zone:st.zone,kind:st.kind})});
+    if(r.status===401){ root.style.display='none'; busy=false; setTimeout(load,15000); return; }
+    const j=await r.json(); if(!j.ok) throw new Error(j.error||'Failed'); data=j; root.style.display=''; }
+  catch(e){ data={error:e.message}; }
+  busy=false; render(); }
+function loadChart(){ return window.Chart? Promise.resolve() : new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js'; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); }
+function head(){
+  const zones=['all'].concat((data&&data.zones)||[]), kinds=['all'].concat(((data&&data.kinds)||[]));
+  if(!kinds.includes('PRJ')&&kinds.some(k=>k!=='NRO'&&k!=='all')) kinds.push('PRJ');
+  const kl=k=>k==='all'?'All project types':k==='PRJ'?'All Projects (non-NRO)':k;
+  return '<div class="pd-head"><b>📊 Dashboard</b>'+
+   '<select data-pd="zone" aria-label="Zone">'+zones.map(z=>'<option value="'+esc(z)+'"'+(z===st.zone?' selected':'')+'>'+esc(ZL[z]||z)+'</option>').join('')+'</select>'+
+   '<select data-pd="kind" aria-label="Project type">'+kinds.map(k=>'<option value="'+esc(k)+'"'+(k===st.kind?' selected':'')+'>'+esc(kl(k))+'</option>').join('')+'</select>'+
+   '<button class="pd-btn" data-pd="refresh" title="Refresh">⟳</button><button class="pd-btn" data-pd="toggle">'+(st.open?'▲ Hide':'▼ Show')+'</button></div>'; }
+function render(){
+  charts.forEach(c=>{ try{ c.destroy(); }catch(e){} }); charts=[];
+  if(!st.open){ root.innerHTML='<div class="pd-card">'+head()+'</div>'; return; }
+  if(!data){ root.innerHTML='<div class="pd-card">'+head()+'<div class="pd-body muted">Loading dashboard…</div></div>'; return; }
+  if(data.error){ root.innerHTML='<div class="pd-card">'+head()+'<div class="pd-body">Could not load the dashboard: '+esc(data.error)+'</div></div>'; return; }
+  const t=data.tiles, p=data.photos, e=data.engineers;
+  const tile=(k,cls,n,l)=>'<button class="pd-t '+cls+(st.show===k?' on':'')+'" data-pd-show="'+k+'"><span class="n">'+n+'</span><span class="l">'+l+'</span></button>';
+  let h='<div class="pd-card">'+head()+'<div class="pd-body"><div class="pd-tiles">'+
+    tile('all','c-total',t.total,'Total sites')+tile('completed','c-completed',t.completed,'✅ Completed')+tile('pending','c-pending',t.pending,'⏳ Pending')+tile('blocked','c-blocked',t.blocked,'⛔ Blocked')+
+    tile('ppt','c-ppt',t.pptDone,'📑 PPT made')+tile('photos','c-ph',p.today+' / '+p.week,'📷 Photos today / 7 days')+'</div>';
+  if(st.show){ const list=data.progress.filter(s=>st.show==='all'||s.status===st.show||(st.show==='ppt'&&s.ppt)||(st.show==='photos'&&s.last>Date.now()-7*864e5));
+    h+='<div class="pd-box" style="margin-top:10px"><h4>'+esc({all:'All sites',completed:'Completed sites',pending:'Pending sites',blocked:'Blocked sites (re-shoot open or no upload for days)',ppt:'Sites with PPT',photos:'Sites with photos in the last 7 days'}[st.show])+' ('+list.length+')</h4>'+siteTable(list.slice(0,100))+'</div>'; }
+  h+='<div class="pd-grid">'+
+   '<div class="pd-box"><h4>📷 Photos uploaded – last 14 days</h4><canvas id="pd-c1"></canvas><div class="muted">Total photos: '+p.total+'</div></div>'+
+   '<div class="pd-box"><h4>📈 Progress by site</h4>'+siteTable(data.progress.slice(0,8),true)+'</div>'+
+   '<div class="pd-box"><h4>👷 Engineers today</h4>'+(e.activeToday.length? e.activeToday.map(n=>'<span class="chip">'+esc(n)+'</span>').join('') : '<span class="muted">Nobody has uploaded or checked in today yet.</span>')+
+     (e.live.length? '<div style="margin-top:8px"><b>Live work:</b> '+e.live.map(l=>'<span class="chip" style="background:'+(l.status==='green'?'#c8e6c9':'#fff9c4')+'">'+(l.status==='green'?'🟢':'🟡')+' '+esc(l.code+' '+l.name)+(l.by?' · '+esc(l.by):'')+'</span>').join('')+'</div>' : '')+
+     (e.checkins.length? '<table style="margin-top:8px"><tr><th>Engineer</th><th>Site</th><th>In</th><th>Out</th></tr>'+e.checkins.slice(0,10).map(c=>'<tr><td>'+esc(c.name)+'</td><td>'+esc(c.site)+'</td><td>'+hm(c.in)+'</td><td>'+(c.out?hm(c.out):'on site')+'</td></tr>').join('')+'</table>' : '')+'</div>'+
+   '<div class="pd-box"><h4>🏆 Engineers – photos this week</h4><canvas id="pd-c2"></canvas></div>'+
+   '<div class="pd-box"><h4>🗺 By zone</h4><canvas id="pd-c3"></canvas></div>'+
+   '<div class="pd-box"><h4>🧩 By project type</h4><canvas id="pd-c4"></canvas></div>'+
+   '<div class="pd-box"><h4>📅 Photos per week</h4><canvas id="pd-c5"></canvas></div></div>'+
+   '<div class="muted" style="margin-top:6px">Updated '+ago(data.at)+' · Completed = all photo folders filled and PPT made · Blocked = re-shoot open or no upload for several days</div></div></div>';
+  root.innerHTML=h; drawCharts(); }
+function siteTable(list,short){
+  if(!list.length) return '<div class="muted">No sites.</div>';
+  return '<table><tr><th>Site</th>'+(short?'':'<th>Type</th><th>Zone</th>')+'<th>Progress</th><th>Status</th>'+(short?'':'<th>Last photo</th>')+'</tr>'+list.map(s=>
+   '<tr><td><a href="'+esc(LINK)+'#site='+encodeURIComponent(s.code)+'">'+esc(s.code)+'</a> '+esc(s.name)+'</td>'+(short?'':'<td>'+esc(s.kind)+'</td><td>'+esc(s.zone)+'</td>')+
+   '<td><div class="bar" title="'+s.filled+' of '+s.folders+' folders"><i style="width:'+s.pct+'%"></i></div><span class="muted">'+s.pct+'% · '+s.photos+' photos</span></td>'+
+   '<td><span class="pill s-'+s.status+'">'+({completed:'Completed',pending:'Pending',blocked:'Blocked'}[s.status])+'</span></td>'+(short?'':'<td class="muted">'+ago(s.last)+'</td>')+'</tr>').join('')+'</table>'; }
+function drawCharts(){
+  loadChart().then(()=>{ if(!data||data.error||!st.open) return; const C=window.Chart, mk=(id,cfg)=>{ const el=document.getElementById(id); if(el) charts.push(new C(el,cfg)); };
+    const opt={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}};
+    document.querySelectorAll('#pdash canvas').forEach(c=>{ c.parentNode.style.height='260px'; });
+    mk('pd-c1',{type:'line',data:{labels:data.photos.daily.map(x=>x.d.slice(5).split('-').reverse().join('/')),datasets:[{data:data.photos.daily.map(x=>x.n),borderColor:'#1976d2',backgroundColor:'rgba(25,118,210,.15)',fill:true,tension:.3}]},options:opt});
+    const top=data.engineers.top.slice(0,10);
+    mk('pd-c2',{type:'bar',data:{labels:top.map(x=>x.name),datasets:[{data:top.map(x=>x.thisWeek),backgroundColor:'#43a047'}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}}}}});
+    const stack=g=>({type:'bar',data:{labels:g.map(x=>x.name),datasets:[{label:'Completed',data:g.map(x=>x.completed),backgroundColor:'#66bb6a'},{label:'Pending',data:g.map(x=>x.pending),backgroundColor:'#ffca28'},{label:'Blocked',data:g.map(x=>x.blocked),backgroundColor:'#ef5350'}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:true,position:'bottom'}},scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true,ticks:{precision:0}}}}});
+    mk('pd-c3',stack(data.byZone)); mk('pd-c4',stack(data.byKind));
+    mk('pd-c5',{type:'bar',data:{labels:data.weeks.labels,datasets:[{data:data.weeks.total,backgroundColor:'#7e57c2'}]},options:opt});
+  }).catch(()=>{}); }
+root.addEventListener('change',e=>{ const k=e.target.dataset.pd; if(k==='zone'||k==='kind'){ st[k]=e.target.value; if(k==='zone'){ try{ localStorage.setItem('sph-region',st.zone); }catch(x){} } save(); data=null; render(); load(); } });
+root.addEventListener('click',e=>{ const b=e.target.closest('[data-pd],[data-pd-show]'); if(!b) return;
+  if(b.dataset.pdShow){ st.show= st.show===b.dataset.pdShow? '' : b.dataset.pdShow; render(); return; }
+  if(b.dataset.pd==='toggle'){ st.open=!st.open; save(); render(); if(st.open&&!data) load(); }
+  if(b.dataset.pd==='refresh'){ load(); } });
+setInterval(()=>{ if(!document.hidden&&st.open) load(); },120000);
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',mount); else mount();
+})();

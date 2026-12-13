@@ -24,4 +24,5 @@ const hist=h=>h.length?'<div class="card"><b>Sign-off record</b>'+h.map(x=>`<p>$
  <div class="row"><button class="btn" id="ap">✔ I approve this document</button><button class="btn o" id="ch">✎ Ask for changes</button></div><p id="msg"></p></div><div id="h">${hist(j.history)}</div>`;
  const go=async decision=>{$('#msg').textContent='Saving…';try{const r=await api('sign',{decision,name:$('#n').value,designation:$('#d').value,comment:$('#c').value});$('#msg').innerHTML='<span class="ok">✔ Recorded on '+esc(when(r.at))+'. Thank you.</span>';$('#h').innerHTML=hist(r.history)}catch(e){$('#msg').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}};
  $('#ap').onclick=()=>go('approved');$('#ch').onclick=()=>go('changes')})();
-</script></body></html>
+</script><script src="/assets/pdash.js" data-kind="all" data-site-link="/platform.html" defer></script>
+</body></html>

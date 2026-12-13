@@ -184,5 +184,6 @@ function show(t){TAB=VIEWS[t]?t:'dash';history.replaceState(null,'','#'+TAB);doc
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 (async()=>{try{D=await api('overview');$('#who').textContent='👤 '+D.user;show(TAB)}catch(e){$('#v').innerHTML='<div class="card" style="color:var(--r)">'+esc(e.message)+'</div>'}})();
 </script>
+<script src="/assets/pdash.js" data-kind="all" data-site-link="/platform.html" defer></script>
 </body>
 </html>
