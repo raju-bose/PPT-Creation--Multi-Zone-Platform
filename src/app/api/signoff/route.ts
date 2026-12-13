@@ -4,6 +4,7 @@ import { LINK_DAYS, checkToken as check, signoffUrl } from '@/lib/signlink';
 import { clientMail, mailer, okEmail } from '@/lib/plus4';
 import { COORDINATORS, CC, covers } from '@/lib/zones';
 import { pushTo } from '@/lib/push';
+import { saveFeedback } from '@/lib/plus7';
 
 /**
  * Client sign-off (/signoff): the PPT team makes a link for one site; the client opens it without a login,
@@ -115,6 +116,13 @@ export async function POST(req: NextRequest) {
           }
         }
         return json({ ok: true, at, reshoots, history: await history(st.id) });
+      }
+      case 'feedback': {
+        const d = check(body.t);
+        if (!d) return json({ ok: false, error: 'This sign-off link is not valid or has expired.' }, 403);
+        const st = await site(d.s);
+        await saveFeedback(st.id, st.code, Number(body.stars), String(body.comment || ''), String(body.name || ''));
+        return json({ ok: true });
       }
       default: return json({ ok: false, error: 'Unknown action' }, 400);
     }

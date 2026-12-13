@@ -81,10 +81,11 @@ function render(){
    '<div class="pd-box" style="grid-column:1/-1"><h4>🎯 Target dates – planned vs actual</h4>'+targetBox(data.targets)+'</div>'+
    '<div class="pd-box" style="grid-column:1/-1"><h4>✉ Clearance mails <span class="muted">(due 7 days after the first photo · overdue ones send a daily phone alert)</span></h4>'+clrTable(data.clearance||[])+'</div>'+
    '<div class="pd-box" style="grid-column:1/-1"><h4>🏅 Engineer scorecard <span class="muted">(last 30 days)</span></h4>'+scoreTable(data.scorecard||[])+'</div>'+
+   (data.role==='ppt'||data.role==='viewer'?'<div class="pd-box" style="grid-column:1/-1"><h4>🧰 Stock, billing, attendance &amp; client rating</h4><div id="p7-box" class="muted">Loading…</div></div>':'')+
    '<div class="pd-box"><h4>📊 Weekly report</h4><p class="muted" style="margin:0 0 8px">Excel with Zones, Open sites (oldest first) and Engineers. It is also emailed to the coordinators every Monday morning.</p><button class="pd-btn" data-pd="weekly" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Download this week’s Excel</button> <span class="muted" id="pd-wkmsg"></span>'+
      '<h4 style="margin-top:12px">📅 Monthly report</h4><p class="muted" style="margin:0 0 8px">Last month: sites done vs target, average days per site, re-shoot rate, best and worst zones. Emailed to management on the 1st of every month.</p><button class="pd-btn" data-pd="monthly" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Last month’s report</button>'+(data.role==='ppt'?' <button class="pd-btn" data-pd="monthlysend">📧 Email it now</button>':'')+' <div class="muted" id="pd-momsg"></div></div></div>'+
    '<div class="muted" style="margin-top:6px">Updated '+ago(data.at)+' · Completed = all photo folders filled and PPT made · Blocked = re-shoot open or no upload for several days</div></div></div>';
-  root.innerHTML=h; drawCharts(); drawMap(); }
+  root.innerHTML=h; drawCharts(); drawMap(); p7Box(); }
 const dd=t=>t? new Date(t+19800000).toISOString().slice(0,10) : '';
 const dshow=t=>t? new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short'}) : '—';
 function targetBox(T){
@@ -128,6 +129,32 @@ function drawMap(){
       .bindPopup('<b>'+esc(p.code)+'</b> '+esc(p.name)+'<br>'+p.pct+'% photos'+(p.status!=='completed'?' · open '+p.age+' days':'')+'<br><a href="'+esc(LINK)+'#site='+encodeURIComponent(p.code)+'">Open site →</a>'); });
     lmap.fitBounds(b,{padding:[20,20],maxZoom:12}); }).catch(()=>{ el.innerHTML='<div class="muted" style="padding:14px">Could not load the map.</div>'; });
   if('IntersectionObserver' in window){ const io=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ io.disconnect(); go(); } }); io.observe(el); } else go(); }
+const p7=async(action,p)=>{ const r=await fetch('/api/plus7',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action,...(p||{})})}); const j=await r.json(); if(!j.ok) throw new Error(j.error||'Failed'); return j; };
+const p7dl=(b64,name)=>{ const bin=atob(b64),u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([u],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); };
+let p7c=null;
+async function p7Box(){ const el=root.querySelector('#p7-box'); if(!el) return;
+  try{ if(!p7c||Date.now()-p7c.t>120000){ const [st,dy,fb,bk]=await Promise.all([p7('stock'),p7('myDay'),p7('feedback'),p7('backupState')]); p7c={t:Date.now(),st,dy,fb,bk}; } }catch(e){ el.textContent='❌ '+e.message; return; }
+  const {st,dy,fb,bk}=p7c, low=st.list.filter(x=>x.low), mon=new Date(Date.now()+19800000).toISOString().slice(0,7), star=n=>'★'.repeat(Math.round(n))+'☆'.repeat(5-Math.round(n));
+  const today=new Date(Date.now()+19800000).toISOString().slice(0,10), td=dy.days.filter(d=>d.date===today);
+  el.classList.remove('muted');
+  el.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><input type="month" id="p7-mon" value="'+mon+'" style="font:inherit"><button class="pd-btn" data-pd="p7bill" style="background:#2e7d32;color:#fff;border-color:#2e7d32">🧾 Billing sheet</button><button class="pd-btn" data-pd="p7att">🕒 Attendance &amp; travel</button><button class="pd-btn" data-pd="p7stockx">📦 Stock Excel</button>'+(data.role==='ppt'?'<button class="pd-btn" data-pd="p7bk" title="'+(bk.ready?'Weekly on Sunday':'Needs a Google service account')+'">☁ Drive backup'+(bk.ready?'':' (not connected)')+'</button>':'')+'<span class="muted" id="p7-msg"></span></div>'+
+   '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">'+
+   '<div><b>📦 Low spare parts ('+low.length+')</b>'+(low.length?'<table><tr><th>Engineer</th><th>Item</th><th>In hand</th></tr>'+low.slice(0,20).map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.item)+'</td><td style="color:#c62828;font-weight:700">'+x.qty+'</td></tr>').join('')+'</table>':'<div class="muted">'+(st.list.length?'Nobody is low. 👍':'No stock recorded yet. Engineers add it from “📦 My stock” on their start screen.')+'</div>')+
+   (data.role==='ppt'?'<details style="margin-top:6px"><summary>Give stock to an engineer</summary><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input id="p7-n" placeholder="Engineer" style="font:inherit;width:120px"><input id="p7-i" placeholder="Item, e.g. ATG Probe" style="font:inherit;width:150px"><input id="p7-q" type="number" value="1" style="font:inherit;width:60px"><button class="pd-btn" data-pd="p7give">Add</button></div></details>':'')+'</div>'+
+   '<div><b>🕒 Engineers on site today ('+td.length+')</b>'+(td.length?'<table><tr><th>Engineer</th><th>Sites</th><th>Hours</th><th>Km</th></tr>'+td.map(d=>'<tr><td>'+esc(d.name)+'</td><td>'+esc(d.sites.join(', '))+'</td><td>'+d.hours+(d.open?' <span class="muted">(on site)</span>':'')+'</td><td>'+d.km+'</td></tr>').join('')+'</table>':'<div class="muted">No check-in today yet.</div>')+'</div>'+
+   '<div><b>⭐ Client rating</b> '+(fb.count?'<span style="color:#f9a825">'+star(fb.avg)+'</span> '+fb.avg+' from '+fb.count+' client'+(fb.count>1?'s':'')+
+     '<table><tr><th>Zone</th><th>Avg</th><th>Ratings</th></tr>'+fb.zones.map(z=>'<tr><td>'+esc(z.k)+'</td><td'+(z.avg<3.5?' style="color:#c62828;font-weight:700"':'')+'>'+z.avg+'</td><td>'+z.n+'</td></tr>').join('')+'</table>'+
+     (fb.engineers.length?'<details><summary>By engineer</summary><table>'+fb.engineers.map(z=>'<tr><td>'+esc(z.k)+'</td><td>'+z.avg+'</td><td>'+z.n+'</td></tr>').join('')+'</table></details>':'')+
+     fb.recent.filter(r=>r.comment).slice(0,4).map(r=>'<div class="muted">'+esc(r.code)+' '+'★'.repeat(r.stars)+': “'+esc(r.comment)+'”</div>').join('')
+    :'<div class="muted">No rating yet. Clients are asked for stars after they approve on the sign-off page.</div>')+'</div></div>'; }
+async function p7Act(k,b){ const msg=root.querySelector('#p7-msg'), mon=(root.querySelector('#p7-mon')||{}).value; b.disabled=true; if(msg) msg.textContent='Working…';
+  try{ if(k==='p7bill'){ const j=await p7('billing',{month:mon}); p7dl(j.file,'Billing_'+j.key+'.xlsx'); msg.textContent='✅ '+j.count+' signed-off site'+(j.count===1?'':'s')+' in '+j.label; }
+    else if(k==='p7att'){ const j=await p7('attendanceXlsx',{month:mon}); p7dl(j.file,'Attendance_'+j.key+'.xlsx'); msg.textContent='✅ '+j.label; }
+    else if(k==='p7stockx'){ const j=await p7('stockXlsx'); p7dl(j.file,'Stock_'+new Date().toISOString().slice(0,10)+'.xlsx'); msg.textContent='✅'; }
+    else if(k==='p7bk'){ if(!confirm('Copy this week’s PPTs and the site list to Google Drive now?')){ msg.textContent=''; } else { const j=await p7('backupNow'); msg.textContent=j.skipped?'⚠ '+j.skipped:'✅ '+j.files+' files copied'; } }
+    else if(k==='p7give'){ await p7('stockMove',{name:root.querySelector('#p7-n').value,item:root.querySelector('#p7-i').value,qty:root.querySelector('#p7-q').value,reason:'Given by PPT team'}); p7c=null; await p7Box(); return; } }
+  catch(e){ if(msg) msg.textContent='❌ '+e.message; }
+  b.disabled=false; }
 async function monthly(btn,send){
   const msg=root.querySelector('#pd-momsg'); if(send&&!confirm('Email last month’s report to management and the coordinators now?')) return; btn.disabled=true; if(msg) msg.textContent=send?'Sending…':'Making the Excel…';
   try{ const r=await fetch('/api/pending',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:send?'monthlyNow':'monthlyXlsx'})});
@@ -174,6 +201,7 @@ root.addEventListener('click',e=>{ const b=e.target.closest('[data-pd],[data-pd-
   if(b.dataset.pd==='selall'){ const cs=[...root.querySelectorAll('.pd-pick')]; const on=cs.some(c=>!c.checked); cs.forEach(c=>c.checked=on); }
   if(b.dataset.pd==='zip'){ zipPpts(b); }
   if(b.dataset.pd==='weekly'){ weekly(b); }
+  if(/^p7/.test(b.dataset.pd||'')){ p7Act(b.dataset.pd,b); return; }
   if(b.dataset.pd==='monthly'||b.dataset.pd==='monthlysend'){ monthly(b,b.dataset.pd==='monthlysend'); }
   if(b.dataset.pd==='tgall'){ const cs=[...root.querySelectorAll('.pd-tg')]; const on=cs.some(c=>!c.checked); cs.forEach(c=>c.checked=on); }
   if(b.dataset.pd==='tgset'){ const msg=root.querySelector('#pd-tgmsg'), d=(root.querySelector('#pd-tgdate')||{}).value, ks=[...root.querySelectorAll('.pd-tg:checked')].map(c=>c.value);
