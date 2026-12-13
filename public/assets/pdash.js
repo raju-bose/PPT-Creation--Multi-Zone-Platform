@@ -38,7 +38,7 @@ function mount(){ if(document.getElementById('pdash')) return; const m=document.
 async function load(){ if(busy) return; busy=true;
   try{ const r=await fetch('/api/dash',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({zone:st.zone,kind:st.kind})});
     if(r.status===401){ root.style.display='none'; busy=false; setTimeout(load,15000); return; }
-    const j=await r.json(); if(!j.ok||!j.tiles) throw new Error(j.error||'Failed'); data=j; root.style.display=''; try{ sessionStorage.setItem(CK,JSON.stringify(j)); }catch(e){} }
+    const j=await r.json(); if(!j.ok||!j.tiles) throw new Error(j.error||'Failed'); data=j; root.style.display=''; try{ if(!localStorage.getItem('pdash:userset')&&j.role==='uploader'&&st.open){ st.open=false; lastSig=''; } }catch(e){} try{ sessionStorage.setItem(CK,JSON.stringify(j)); }catch(e){} }
   catch(e){ data={error:e.message}; }
   busy=false; const sig=JSON.stringify(data&&data.tiles)+JSON.stringify(data&&data.photos)+(data&&data.error||''); if(sig!==lastSig||!root.innerHTML){ lastSig=sig; render(); } }
 let lastSig='';
@@ -79,6 +79,7 @@ function render(){
    '<div class="pd-box"><h4>⏰ Open the longest <span class="muted">(alert to engineers after '+((data.aging||{}).warn||7)+' days, managers after '+((data.aging||{}).esc||14)+')</span></h4>'+agingTable(((data.aging||{}).list)||[])+'</div>'+
    '<div class="pd-box"><h4>📍 Photos taken far from the site</h4>'+farTable(data.far||[])+'</div>'+
    '<div class="pd-box" style="grid-column:1/-1"><h4>🎯 Target dates – planned vs actual</h4>'+targetBox(data.targets)+'</div>'+
+   '<div class="pd-box" style="grid-column:1/-1"><h4>✉ Clearance mails <span class="muted">(due 7 days after the first photo · overdue ones send a daily phone alert)</span></h4>'+clrTable(data.clearance||[])+'</div>'+
    '<div class="pd-box" style="grid-column:1/-1"><h4>🏅 Engineer scorecard <span class="muted">(last 30 days)</span></h4>'+scoreTable(data.scorecard||[])+'</div>'+
    '<div class="pd-box"><h4>📊 Weekly report</h4><p class="muted" style="margin:0 0 8px">Excel with Zones, Open sites (oldest first) and Engineers. It is also emailed to the coordinators every Monday morning.</p><button class="pd-btn" data-pd="weekly" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Download this week’s Excel</button> <span class="muted" id="pd-wkmsg"></span>'+
      '<h4 style="margin-top:12px">📅 Monthly report</h4><p class="muted" style="margin:0 0 8px">Last month: sites done vs target, average days per site, re-shoot rate, best and worst zones. Emailed to management on the 1st of every month.</p><button class="pd-btn" data-pd="monthly" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Last month’s report</button>'+(data.role==='ppt'?' <button class="pd-btn" data-pd="monthlysend">📧 Email it now</button>':'')+' <div class="muted" id="pd-momsg"></div></div></div>'+
@@ -97,6 +98,11 @@ function targetBox(T){
 async function setTarget(keys,date,msg){
   try{ const r=await fetch('/api/dash',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'setTarget',keys,date})}); const j=await r.json(); if(!j.ok) throw new Error(j.error||'Failed');
     if(msg) msg.textContent='✅ Saved'; lastSig=''; load(); }catch(e){ if(msg) msg.textContent='❌ '+e.message; else alert(e.message); } }
+function clrTable(list){
+  if(!list.length) return '<div class="muted">No clearance mail pending. 👍</div>';
+  const late=list.filter(x=>x.overdue).length;
+  return '<div style="margin-bottom:6px"><span class="pill s-blocked" style="font-size:13px;padding:3px 10px">🔴 Overdue: '+late+'</span> <span class="pill s-pending" style="font-size:13px;padding:3px 10px">⏳ Pending: '+(list.length-late)+'</span></div><div style="max-height:320px;overflow:auto"><table><tr><th>Site</th><th>Zone</th><th>Still to send</th><th>Sent</th><th>Due</th><th>Engineers</th></tr>'+
+    list.map(x=>'<tr><td><a href="'+esc(LINK)+'#site='+encodeURIComponent(x.code)+'">'+esc(x.code)+'</a> '+esc(x.name)+'</td><td>'+esc(x.zone)+'</td><td><b>'+esc(x.pending.join(', '))+'</b></td><td class="muted">'+esc(x.sent.join(', ')||'—')+'</td><td style="'+(x.overdue?'color:#c62828;font-weight:700':'')+'">'+dshow(x.due)+(x.overdue?' · overdue':'')+'</td><td class="muted">'+esc(x.engineers||'')+'</td></tr>').join('')+'</table></div>'; }
 function scoreTable(list){
   if(!list.length) return '<div class="muted">No engineer activity in the last 30 days.</div>';
   const bad=(v,lim)=>v>lim?' style="color:#c62828;font-weight:700"':'';
@@ -163,7 +169,7 @@ function drawCharts(){
 root.addEventListener('change',e=>{ const k=e.target.dataset.pd; if(k==='zone'||k==='kind'){ st[k]=e.target.value; if(k==='zone'){ try{ localStorage.setItem('sph-region',st.zone); }catch(x){} } save(); data=null; render(); load(); } });
 root.addEventListener('click',e=>{ const b=e.target.closest('[data-pd],[data-pd-show]'); if(!b) return;
   if(b.dataset.pdShow){ st.show= st.show===b.dataset.pdShow? '' : b.dataset.pdShow; render(); return; }
-  if(b.dataset.pd==='toggle'){ st.open=!st.open; save(); render(); if(st.open) load(); }
+  if(b.dataset.pd==='toggle'){ st.open=!st.open; try{ localStorage.setItem('pdash:userset','1'); }catch(e){} save(); render(); if(st.open) load(); }
   if(b.dataset.pd==='refresh'){ load(); }
   if(b.dataset.pd==='selall'){ const cs=[...root.querySelectorAll('.pd-pick')]; const on=cs.some(c=>!c.checked); cs.forEach(c=>c.checked=on); }
   if(b.dataset.pd==='zip'){ zipPpts(b); }

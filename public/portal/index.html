@@ -25,12 +25,24 @@ function draw(){
   const S=D.sites, n=k=>S.filter(s=>status(s)[0]===k).length;
   const list=S.filter(s=>(f==='all'||status(s)[0]===f)&&(!q||(s.code+' '+s.name+' '+s.state).toLowerCase().includes(q)));
   $('#m').innerHTML='<div class="tiles" style="margin-bottom:12px">'+[['all','Sites',S.length],['prog','In progress',n('prog')],['wait','Waiting for sign-off',n('wait')],['ch','Changes asked',n('ch')],['ok','Signed off',n('ok')]].map(([k,l,v])=>'<button class="tile" data-f="'+k+'" style="text-align:left;cursor:pointer;font:inherit;'+(f===k?'border:2px solid #00A44F':'')+'"><b>'+v+'</b>'+l+'</button>').join('')+'</div>'+
-   '<div class="card"><input id="q" placeholder="Search site code or name" value="'+esc(q)+'"></div><div class="grid">'+
+   '<div class="card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="q" placeholder="Search site code or name" value="'+esc(q)+'" style="flex:1;min-width:200px">'+(S.some(s=>s.doc)?'<button class="btn" id="zip" style="margin:0">⬇ Download all documents (ZIP)</button>':'')+'<span id="zmsg" class="muted"></span></div><div class="grid">'+
    (list.map(s=>{ const [c,l]=status(s); return '<div class="card"><b>'+esc(s.code)+'</b> '+esc(s.name)+'<div class="muted">'+esc(s.state||s.zone)+'</div><div class="bar"><i style="width:'+s.pct+'%"></i></div><div class="muted">'+s.pct+'% of photos'+(s.lastUpload?' · last update '+day(s.lastUpload):'')+(s.target&&!s.doc?' · planned '+day(s.target):'')+'</div>'+
      '<p style="margin:8px 0 0"><span class="pill '+c+'">'+l+'</span>'+(s.signoff?' <span class="muted">by '+esc(s.signoff.by)+', '+day(s.signoff.at)+'</span>':'')+'</p>'+
      (s.doc?'<a class="btn o" target="_blank" href="'+esc(s.doc.url)+'">📄 '+s.doc.kind+' ('+day(s.doc.at)+')</a>':'')+(s.signUrl&&c!=='ok'?'<a class="btn" target="_blank" href="'+esc(s.signUrl)+'">✍ Review &amp; sign off</a>':'')+'</div>'; }).join('')||'<div class="card muted">No sites match.</div>')+'</div>';
   $('#q').oninput=e=>{ q=e.target.value.toLowerCase().trim(); const p=e.target.selectionStart; draw(); const i=$('#q'); i.focus(); i.setSelectionRange(p,p); };
-  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ f=b.dataset.f; draw(); }); }
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ f=b.dataset.f; draw(); });
+  const z=$('#zip'); if(z) z.onclick=zipAll; }
+async function zipAll(){
+  const b=$('#zip'), m=$('#zmsg'), list=D.sites.filter(s=>s.doc); b.disabled=true;
+  try{ if(!window.JSZip) await new Promise((ok,no)=>{ const sc=document.createElement('script'); sc.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'; sc.onload=ok; sc.onerror=()=>no(new Error('Could not load the ZIP tool')); document.head.appendChild(sc); });
+    const zip=new JSZip(), miss=[]; let n=0;
+    for(const s of list){ m.textContent='Downloading '+(++n)+' of '+list.length+'…';
+      try{ const r=await fetch(s.doc.url); if(!r.ok) throw 0; zip.file((s.code+' '+s.name).replace(/[\\/:*?"<>|]+/g,' ').trim()+'.'+(s.doc.kind==='PDF'?'pdf':'pptx'),await r.blob()); }catch(e){ miss.push(s.code); } }
+    m.textContent='Making the ZIP…'; const blob=await zip.generateAsync({type:'blob',compression:'STORE'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=(D.name+' documents '+new Date().toISOString().slice(0,10)).replace(/[\\/:*?"<>|]+/g,' ')+'.zip'; document.body.appendChild(a); a.click(); a.remove();
+    m.textContent='✅ '+(list.length-miss.length)+' documents'+(miss.length?' · could not download: '+miss.join(', '):''); }
+  catch(e){ m.textContent='❌ '+e.message; }
+  b.disabled=false; }
 (async()=>{ try{ const r=await fetch('/api/portal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'view',t:T})}); const j=await r.json(); if(!j.ok) throw new Error(j.error||'Could not load');
   D=j; $('#h').textContent=j.name+' – site progress'; document.title=j.name+' – site progress'; draw(); }
   catch(e){ $('#m').innerHTML='<div class="card" style="color:#c62828">'+esc(e.message)+'</div>'; } })();

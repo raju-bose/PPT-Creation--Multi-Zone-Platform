@@ -63,7 +63,8 @@ export async function readyCheck(prj: boolean, siteId: string) {
   const far = (photos || []).filter((p: any) => Number(p.geo_dist) > FAR_M)
     .map((p: any) => ({ folder: fname.get(p.folder_id) || 'folder', file: p.file_name, dist: Number(p.geo_dist) }));
   const reshoots = (rs || []).map((r: any) => `${fname.get(r.folder_id) || 'folder'}: ${r.reason}`);
-  return { ok: true, code: site.code, empty, dups, far, reshoots, clean: !empty.length && !dups.length && !far.length && !reshoots.length };
+  const serial = prj ? [] : await serialCheck(site.id, String(site.code || '')).catch(() => [] as string[]);
+  return { ok: true, code: site.code, empty, dups, far, reshoots, serial, clean: !empty.length && !dups.length && !far.length && !reshoots.length && !serial.length };
 }
 
 /** Days a site has been open (not completed), counted from when it was created. */
@@ -106,4 +107,33 @@ export async function weeklyXlsx(filter?: (r: SiteRow) => boolean) {
   const buf: Buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   const t = rows.length, done = rows.filter((r) => r.done).length, stuck = rows.filter((r) => r.stuck).length;
   return { buf, summary: `${t} sites · ${done} completed · ${t - done - stuck} in progress · ${stuck} stuck · ${photos.filter((p: any) => Number(p.uploaded_at) >= weekAgo).length} photos this week` };
+}
+
+/**
+ * Serial numbers: what the label photos say (read by AI) against the material sheet.
+ * Flags: a serial used at another site, a label photo serial missing from the sheet, a sheet serial with no label photo
+ * (only once at least one label of the site has been read), and the same serial twice in the sheet.
+ */
+const U = (x: any) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export async function serialCheck(siteId: string, code: string) {
+  const db = sb();
+  const [{ data: ph }, { data: mats }] = await Promise.all([
+    db.from('photos').select('site_id,serial').not('serial', 'is', null).limit(20000),
+    db.from('mat_sites').select('ro,data').limit(5000),
+  ]);
+  const unitsOf = (d: any) => (Array.isArray(d?.items) ? d.items : []).flatMap((i: any) => (Array.isArray(i.units) ? i.units : [])).filter((u: any) => U(u.serial));
+  const mine = (mats || []).find((m: any) => String(m.ro).toUpperCase() === code.toUpperCase());
+  const sheet = unitsOf(mine?.data).map((u: any) => ({ s: U(u.serial), raw: String(u.serial), dev: String(u.dev || u.model || 'device') }));
+  const photo = (ph || []).filter((p: any) => p.site_id === siteId && U(p.serial?.serial)).map((p: any) => ({ s: U(p.serial.serial), raw: String(p.serial.serial), dev: String(p.serial.device || 'device') }));
+  const elsewhere = new Map<string, string>();
+  for (const p of ph || []) if (p.site_id !== siteId && U(p.serial?.serial)) elsewhere.set(U(p.serial.serial), 'a photo of another site');
+  for (const m of mats || []) if (String(m.ro).toUpperCase() !== code.toUpperCase()) for (const u of unitsOf(m.data)) elsewhere.set(U(u.serial), 'the material sheet of ' + m.ro);
+  const out: string[] = [], seen = new Set<string>();
+  for (const x of [...photo, ...sheet]) if (elsewhere.has(x.s) && !seen.has(x.s)) { seen.add(x.s); out.push(`${x.dev} ${x.raw} is also in ${elsewhere.get(x.s)}`); }
+  const inSheet = new Set(sheet.map((x: any) => x.s)), inPhoto = new Set(photo.map((x: any) => x.s));
+  for (const x of photo) if (sheet.length && !inSheet.has(x.s)) out.push(`${x.dev} ${x.raw} (from the label photo) is not in the material sheet`);
+  if (photo.length) for (const x of sheet) if (!inPhoto.has(x.s)) out.push(`${x.dev} ${x.raw} (material sheet) has no label photo`);
+  const cnt = new Map<string, number>(); for (const x of sheet) cnt.set(x.s, (cnt.get(x.s) || 0) + 1);
+  for (const [k, n] of cnt) if (n > 1) out.push(`Serial ${k} is in the material sheet ${n} times`);
+  return out.slice(0, 40);
 }
