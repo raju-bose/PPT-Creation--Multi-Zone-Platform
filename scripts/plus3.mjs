@@ -27,6 +27,7 @@ const code = String.raw`/*__plus3*/
       li("🔁 Same photo used twice",r.dups)+
       li("📍 Photos taken far from the site",r.far.map(f=>f.folder+": "+f.file+" – "+(f.dist>=1000?(f.dist/1000).toFixed(1)+" km":f.dist+" m")+" away"))+
       li("📷 Open re-shoot requests",r.reshoots)+
+      li("🔢 Serial numbers to check",r.serial||[])+
       '<div class="btns" style="justify-content:flex-end"><button type="button" class="btn" id="rc-fix">Fix first</button><button type="submit" class="btn pri">Generate anyway</button></div>',
       async()=>{ closeModal(); pd0.apply(this,args); });
     const f=document.getElementById("rc-fix"); if(f) f.onclick=closeModal; };

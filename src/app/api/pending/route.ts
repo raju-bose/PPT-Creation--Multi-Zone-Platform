@@ -6,6 +6,7 @@ import { pushTo } from '@/lib/push';
 import { ageDays, weeklyXlsx, AGE_WARN_DAYS, AGE_ESC_DAYS } from '@/lib/plus3';
 import { clientReminders, waAlert } from '@/lib/plus4';
 import { monthlyReport, sendPlans } from '@/lib/plus5';
+import { clearanceAlerts } from '@/lib/plus6';
 import { signoffUrl } from '@/lib/signlink';
 import { COVERAGE, COORDINATORS, CC, covers } from '@/lib/zones';
 
@@ -183,11 +184,12 @@ export async function GET(req: NextRequest) {
     await ageingAlerts();
     const clientRem = await clientReminders((id) => signoffUrl(id));
     const plansSent = await sendPlans();
+    const clrLate = await clearanceAlerts();
     let monthly: any = null;
     if (new Date(Date.now() + 5.5 * 3600000).getUTCDate() === 1) { try { monthly = { sent: (await monthlyReport(true)).sent.length }; } catch (e: any) { monthly = { error: e?.message }; } }
     let weekly: any = null;
     if (new Date(Date.now() + 5.5 * 3600000).getUTCDay() === 1) { try { weekly = await sendWeekly(); } catch (e: any) { weekly = { error: e?.message }; } }
-    return json({ ok: true, ...out, weekly, clientRem, plansSent, monthly });
+    return json({ ok: true, ...out, weekly, clientRem, plansSent, monthly, clrLate });
   } catch (e: any) {
     console.error('[pending] daily email failed', e?.message);
     return json({ ok: false, error: e?.message }, 500);

@@ -512,6 +512,24 @@ async function postHandler(req: NextRequest, body: any) {
         await touchUser(session.name, session.role);
         return json(out, 200, freshCookie);
       }
+      case 'replaceUrl':
+      case 'replaceDone': {
+        // low-signal mode: a small copy is uploaded first; the full photo replaces it later on a good connection
+        const id = String(payload.id || '');
+        await assertPhotoAccess(id, session);
+        const { data: ph } = await sb().from(T('photos')).select('file_id,uploaded_by,mime').eq('id', id).maybeSingle();
+        if (!ph) throw new Error('This photo no longer exists.');
+        if (!isPpt && String(ph.uploaded_by || '').toLowerCase() !== String(session.name || '').toLowerCase()) throw new Error('Only the person who took the photo can replace it.');
+        if (!/^image\//.test(String(ph.mime || ''))) throw new Error('Only photos can be replaced.');
+        if (action === 'replaceDone') {
+          await sb().from(T('photos')).update({ size_bytes: Math.max(0, Number(payload.size) || 0) }).eq('id', id);
+          return json({ ok: true }, 200, freshCookie);
+        }
+        if (Number(payload.size) > MAX_UPLOAD) throw new Error('That file is too large.');
+        const { data, error } = await sb().storage.from(B()).createSignedUploadUrl(ph.file_id, { upsert: true });
+        if (error || !data) throw new Error(error?.message || 'Could not prepare the upload');
+        return json({ ok: true, url: data.signedUrl }, 200, freshCookie);
+      }
       case 'reshoots': {
         const { data: sr } = await sb().from(T('sites')).select('id,engineers');
         const ids = new Set((sr || []).filter((r: any) => siteOpenTo(r.engineers, session)).map((r: any) => r.id));

@@ -101,6 +101,7 @@ export async function dashboard(f: DashFilter = {}) {
   const score = await scorecard(rows, photos, now).catch(() => []);
 
   return {
+    clearance: rows.filter((r) => r.clrPending.length && r.stages.photos !== 'red').sort((a, b) => Number(b.clrOverdue) - Number(a.clrOverdue) || a.clrDueAt - b.clrDueAt).slice(0, 80).map((r) => ({ code: r.code, name: r.name, zone: r.zone, pending: r.clrPending, sent: r.clrSent, due: r.clrDueAt, overdue: r.clrOverdue, engineers: r.engineers })),
     targets: { count: tcount, list: tlist.slice(0, 200), noTarget },
     scorecard: score.slice(0, 60),
     ok: true, at: now, filter: { zone: f.zone || 'all', kind: f.kind || 'all' }, zones, kinds,
