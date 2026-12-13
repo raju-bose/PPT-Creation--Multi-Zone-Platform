@@ -1,6 +1,7 @@
 import { sb } from '@/lib/core';
 import { overview, engineerStats } from '@/lib/coord';
 import { ageDays, farPhotos, AGE_WARN_DAYS, AGE_ESC_DAYS } from '@/lib/plus3';
+import { getTargets, scorecard, targetState } from '@/lib/plus4';
 
 const DAY = 86400000;
 const IST = 5.5 * 3600000;
@@ -17,13 +18,14 @@ export type DashFilter = { zone?: string; kind?: string };
 export async function dashboard(f: DashFilter = {}) {
   const db = sb();
   const now = Date.now(), today0 = startOfIstDay(now);
-  const [{ rows: allRows, photos: allPhotos }, rs, vis, wa, wb, farAll] = await Promise.all([
+  const [{ rows: allRows, photos: allPhotos }, rs, vis, wa, wb, farAll, tg] = await Promise.all([
     overview(),
     db.from('reshoots').select('scope,site_id,done_at').is('done_at', null).limit(5000),
     db.from('site_visits').select('scope,site_id,user_name,in_at,out_at,in_dist').gte('in_at', today0 - 6 * DAY).order('in_at', { ascending: false }).limit(500),
     db.from('sites').select('id,work_status,work_by,work_at').limit(5000),
     db.from('prj_sites').select('id,work_status,work_by,work_at').limit(5000),
     farPhotos().catch(() => [] as any[]),
+    getTargets().catch(() => new Map<string, number>()),
   ]);
   const zones = [...new Set(allRows.map((r) => r.region).filter(Boolean))].sort();
   const kinds = [...new Set(allRows.map((r) => r.kind))].sort();
@@ -86,7 +88,21 @@ export async function dashboard(f: DashFilter = {}) {
     return [...m.entries()].map(([name, list]) => ({ name, ...count(list), photos: list.reduce((s, r) => s + r.photos, 0) })).sort((a, b) => b.total - a.total);
   };
 
+  // planned vs actual
+  const tlist = rows.filter((r) => tg.has(r.key)).map((r) => {
+    const pct = r.folders ? Math.round((r.filled / r.folders) * 100) : 0, target = tg.get(r.key)!;
+    return { key: r.key, code: r.code, name: r.name, zone: r.zone, target, pct, done: !!r.done, doneAt: r.done ? Number(r.pptAt) || 0 : 0, state: targetState(target, !!r.done, pct, now) };
+  });
+  const tcount = { set: tlist.length, done: 0, ok: 0, risk: 0, late: 0, onTime: 0, noTarget: rows.filter((r) => !r.done && !tg.has(r.key)).length };
+  for (const t of tlist) { (tcount as any)[t.state]++; if (t.done && t.doneAt && t.doneAt <= t.target + DAY) tcount.onTime++; }
+  const order: any = { late: 0, risk: 1, ok: 2, done: 3 };
+  tlist.sort((a, b) => order[a.state] - order[b.state] || a.target - b.target);
+  const noTarget = rows.filter((r) => !r.done && !tg.has(r.key)).slice(0, 200).map((r) => ({ key: r.key, code: r.code, name: r.name, zone: r.zone, pct: r.folders ? Math.round((r.filled / r.folders) * 100) : 0 }));
+  const score = await scorecard(rows, photos, now).catch(() => []);
+
   return {
+    targets: { count: tcount, list: tlist.slice(0, 200), noTarget },
+    scorecard: score.slice(0, 60),
     ok: true, at: now, filter: { zone: f.zone || 'all', kind: f.kind || 'all' }, zones, kinds,
     tiles, photos: { today: todayN, week: weekN, total: photos.length, daily },
     progress: progress.slice(0, 300),
