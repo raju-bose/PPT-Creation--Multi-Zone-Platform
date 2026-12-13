@@ -43,11 +43,11 @@ if(lang!=="hi") return;
 document.documentElement.lang="hi";
 const NUM=/\d+(?:[.,:]\d+)*/g;
 let map={}; try{ map=JSON.parse(localStorage.getItem("ui_hi")||"{}"); }catch(e){}
-const asked=new Set(), queue=new Set(); const done=new Set(Object.values(map));
+const asked=new Set(), queue=new Set(), vis=new Set(); const done=new Set(Object.values(map));
 const keyOf=t=>t.replace(/\s+/g," ").trim().replace(NUM,"{n}");
-const worth=k=>k.length>=2&&k.length<=160&&/[a-z]{3}/.test(k)&&!/https?:|@|\.(jpe?g|png|pdf|xlsx?|pptx?|docx?)\b|^[A-Z0-9_\-\s{}n]+$/.test(k);
+const worth=k=>k.length>=2&&k.length<=300&&(/[a-z]{3}/.test(k)||/[A-Za-z]{5,}/.test(k))&&!/https?:|@|\.(jpe?g|png|pdf|xlsx?|pptx?|docx?)\b/.test(k);
 function trText(t){ const raw=String(t==null?"":t); const k=keyOf(raw); if(!k||done.has(k)) return raw;
-  const h=map[k]; if(!h){ if(worth(k)&&!asked.has(k)){ queue.add(k); kick(); } return raw; }
+  const h=map[k]; if(!h){ if(worth(k)&&!asked.has(k)){ vis.add(k); queue.add(k); kick(); } return raw; }
   const nums=raw.match(NUM)||[]; let i=0; const out=h.replace(/\{n\}/g,()=>nums[i++]??"");
   const lead=raw.match(/^\s*/)[0], tail=raw.match(/\s*$/)[0]; return lead+out+tail; }
 window.hiT=trText;
@@ -73,7 +73,7 @@ let timer=null, running=false;
 function kick(){ if(timer||running) return; timer=setTimeout(fetchMore,1200); }
 async function ask(texts){ const r=await fetch("/api/app",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({action:"i18n",payload:{lang:"hi",texts}})}); return r.json(); }
 async function fetchMore(){ timer=null; if(running) return; running=true;
-  try{ for(let round=0;round<40;round++){ const need=[...queue].slice(0,300); if(!need.length) break; need.forEach(k=>{ queue.delete(k); asked.add(k); });
+  try{ for(let round=0;round<200;round++){ const need=[...[...queue].filter(k=>vis.has(k)),...[...queue].filter(k=>!vis.has(k))].slice(0,40); /* what is on screen first, small batches */ if(!need.length) break; need.forEach(k=>{ queue.delete(k); asked.add(k); });
       const j=await ask(need); if(!j||!j.ok) break; Object.assign(map,j.map||{}); Object.values(j.map||{}).forEach(v=>done.add(v)); try{ localStorage.setItem("ui_hi",JSON.stringify(map)); }catch(e){}
       redo(); if(j.more){ need.filter(k=>!(k in map)).forEach(k=>{ asked.delete(k); queue.add(k); }); if(!j.ai) break; } }
   }catch(e){} running=false; if(queue.size) timer=setTimeout(fetchMore,15000); }
