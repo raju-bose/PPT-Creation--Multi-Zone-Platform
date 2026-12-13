@@ -38,7 +38,7 @@ function mount(){ if(document.getElementById('pdash')) return; const m=document.
 async function load(){ if(busy) return; busy=true;
   try{ const r=await fetch('/api/dash',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({zone:st.zone,kind:st.kind})});
     if(r.status===401){ root.style.display='none'; busy=false; setTimeout(load,15000); return; }
-    const j=await r.json(); if(!j.ok) throw new Error(j.error||'Failed'); data=j; root.style.display=''; try{ sessionStorage.setItem(CK,JSON.stringify(j)); }catch(e){} }
+    const j=await r.json(); if(!j.ok||!j.tiles) throw new Error(j.error||'Failed'); data=j; root.style.display=''; try{ sessionStorage.setItem(CK,JSON.stringify(j)); }catch(e){} }
   catch(e){ data={error:e.message}; }
   busy=false; const sig=JSON.stringify(data&&data.tiles)+JSON.stringify(data&&data.photos)+(data&&data.error||''); if(sig!==lastSig||!root.innerHTML){ lastSig=sig; render(); } }
 let lastSig='';
