@@ -74,9 +74,42 @@ function render(){
    '<div class="pd-box"><h4>🏆 Engineers – photos this week</h4><canvas id="pd-c2"></canvas></div>'+
    '<div class="pd-box"><h4>🗺 By zone</h4><canvas id="pd-c3"></canvas></div>'+
    '<div class="pd-box"><h4>🧩 By project type</h4><canvas id="pd-c4"></canvas></div>'+
-   '<div class="pd-box"><h4>📅 Photos per week</h4><canvas id="pd-c5"></canvas></div></div>'+
+   '<div class="pd-box"><h4>📅 Photos per week</h4><canvas id="pd-c5"></canvas></div>'+
+   '<div class="pd-box" style="grid-column:1/-1"><h4>🗺 Site map <span class="muted">('+(data.map||[]).length+' sites with a location · 🟢 completed 🟡 in progress 🔴 blocked)</span></h4><div id="pd-map" style="height:380px;border-radius:8px;background:#eef2f5"></div></div>'+
+   '<div class="pd-box"><h4>⏰ Open the longest <span class="muted">(alert to engineers after '+((data.aging||{}).warn||7)+' days, managers after '+((data.aging||{}).esc||14)+')</span></h4>'+agingTable(((data.aging||{}).list)||[])+'</div>'+
+   '<div class="pd-box"><h4>📍 Photos taken far from the site</h4>'+farTable(data.far||[])+'</div>'+
+   '<div class="pd-box"><h4>📊 Weekly report</h4><p class="muted" style="margin:0 0 8px">Excel with Zones, Open sites (oldest first) and Engineers. It is also emailed to the coordinators every Monday morning.</p><button class="pd-btn" data-pd="weekly" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Download this week’s Excel</button> <span class="muted" id="pd-wkmsg"></span></div></div>'+
    '<div class="muted" style="margin-top:6px">Updated '+ago(data.at)+' · Completed = all photo folders filled and PPT made · Blocked = re-shoot open or no upload for several days</div></div></div>';
-  root.innerHTML=h; drawCharts(); }
+  root.innerHTML=h; drawCharts(); drawMap(); }
+function agingTable(list){
+  if(!list.length) return '<div class="muted">No site has been open that long. 👍</div>';
+  return '<table><tr><th>Site</th><th>Days open</th><th>Progress</th><th>Last photo</th></tr>'+list.slice(0,15).map(s=>'<tr><td><a href="'+esc(LINK)+'#site='+encodeURIComponent(s.code)+'">'+esc(s.code)+'</a> '+esc(s.name)+'</td><td><b style="color:'+(s.age>=((data.aging||{}).esc||14)?'#c62828':'#ef6c00')+'">'+s.age+'</b></td><td>'+s.pct+'%</td><td class="muted">'+ago(s.last)+'</td></tr>').join('')+'</table>'; }
+function farTable(list){
+  if(!list.length) return '<div class="muted">No photo was taken far from its site. (Checked for photos taken with the app camera.)</div>';
+  const km=d=>d>=1000?(d/1000).toFixed(1)+' km':d+' m';
+  return '<table><tr><th>Site</th><th>Photo</th><th>Distance</th><th>By</th></tr>'+list.slice(0,15).map(f=>'<tr><td><a href="'+esc(LINK)+'#site='+encodeURIComponent(f.code)+'">'+esc(f.code)+'</a></td><td>'+esc(f.file)+'</td><td><b style="color:#c62828">'+km(f.dist)+'</b></td><td class="muted">'+esc(f.by||'')+'</td></tr>').join('')+'</table>'; }
+let lmap=null;
+function loadLeaflet(){ if(window.L&&window.L.map) return Promise.resolve();
+  return new Promise((ok,no)=>{ const c=document.createElement('link'); c.rel='stylesheet'; c.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(c);
+    const sc=document.createElement('script'); sc.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'; sc.onload=ok; sc.onerror=()=>no(new Error('map')); document.head.appendChild(sc); }); }
+function drawMap(){
+  const el=document.getElementById('pd-map'); if(!el) return; const pts=(data&&data.map)||[];
+  if(!pts.length){ el.innerHTML='<div class="muted" style="padding:14px">No site has a latitude / longitude yet.</div>'; el.style.height='auto'; return; }
+  const go=()=>loadLeaflet().then(()=>{ if(!document.body.contains(el)) return; try{ if(lmap){ lmap.remove(); lmap=null; } }catch(e){}
+    const L=window.L; lmap=L.map(el,{scrollWheelZoom:false}); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(lmap);
+    const col={completed:'#2e7d32',pending:'#f9a825',blocked:'#c62828'}, b=[];
+    pts.forEach(p=>{ b.push([p.lat,p.lng]); L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',weight:1.5,fillColor:col[p.status]||'#777',fillOpacity:.95}).addTo(lmap)
+      .bindPopup('<b>'+esc(p.code)+'</b> '+esc(p.name)+'<br>'+p.pct+'% photos'+(p.status!=='completed'?' · open '+p.age+' days':'')+'<br><a href="'+esc(LINK)+'#site='+encodeURIComponent(p.code)+'">Open site →</a>'); });
+    lmap.fitBounds(b,{padding:[20,20],maxZoom:12}); }).catch(()=>{ el.innerHTML='<div class="muted" style="padding:14px">Could not load the map.</div>'; });
+  if('IntersectionObserver' in window){ const io=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ io.disconnect(); go(); } }); io.observe(el); } else go(); }
+async function weekly(btn){
+  const msg=root.querySelector('#pd-wkmsg'); btn.disabled=true; if(msg) msg.textContent='Making the Excel…';
+  try{ const r=await fetch('/api/pending',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'weeklyXlsx',zone:st.zone})});
+    const j=await r.json(); if(!j.ok) throw new Error(j.error||'Failed');
+    const bin=atob(j.file), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([u],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); a.download='Weekly_report_'+new Date().toISOString().slice(0,10)+'.xlsx'; document.body.appendChild(a); a.click(); a.remove();
+    if(msg) msg.textContent='✅ '+j.summary; }catch(e){ if(msg) msg.textContent='❌ '+e.message; }
+  btn.disabled=false; }
 function siteTable(list,short,pick){
   if(!list.length) return '<div class="muted">No sites.</div>';
   return '<table><tr>'+(pick?'<th></th>':'')+'<th>Site</th>'+(short?'':'<th>Type</th><th>Zone</th>')+'<th>Progress</th><th>Status</th>'+(short?'':'<th>Last photo</th>')+'</tr>'+list.map(s=>
@@ -103,7 +136,8 @@ root.addEventListener('click',e=>{ const b=e.target.closest('[data-pd],[data-pd-
   if(b.dataset.pd==='toggle'){ st.open=!st.open; save(); render(); if(st.open) load(); }
   if(b.dataset.pd==='refresh'){ load(); }
   if(b.dataset.pd==='selall'){ const cs=[...root.querySelectorAll('.pd-pick')]; const on=cs.some(c=>!c.checked); cs.forEach(c=>c.checked=on); }
-  if(b.dataset.pd==='zip'){ zipPpts(b); } });
+  if(b.dataset.pd==='zip'){ zipPpts(b); }
+  if(b.dataset.pd==='weekly'){ weekly(b); } });
 async function zipPpts(btn){
   const picks=[...root.querySelectorAll('.pd-pick:checked')], msg=root.querySelector('#pd-zipmsg'); const say=t=>{ if(msg) msg.textContent=t; };
   if(!picks.length){ say('Tick the sites first.'); return; }

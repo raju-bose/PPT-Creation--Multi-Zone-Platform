@@ -3,6 +3,41 @@ import nodemailer from 'nodemailer';
 import { APP_COOKIE, nowMs, sb, verifySession, zoneLabel } from '@/lib/core';
 import { overview, summaryLines } from '@/lib/coord';
 import { pushTo } from '@/lib/push';
+import { ageDays, weeklyXlsx, AGE_WARN_DAYS, AGE_ESC_DAYS } from '@/lib/plus3';
+
+/** Weekly Excel progress report by email to every coordinator (their zones) with the CC list. */
+async function sendWeekly(only?: string) {
+  const { SMTP_HOST, SMTP_USER, SMTP_PASS } = process.env;
+  if (!(SMTP_HOST && SMTP_USER && SMTP_PASS)) throw new Error('Email is not set up yet (SMTP_HOST, SMTP_USER, SMTP_PASS).');
+  const tx = nodemailer.createTransport({ host: SMTP_HOST, port: Number(process.env.SMTP_PORT || 465), secure: Number(process.env.SMTP_PORT || 465) === 465, auth: { user: SMTP_USER, pass: SMTP_PASS } });
+  const c = await contacts(), sent: string[] = [], day = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+  for (const name of COORDINATORS) {
+    if (only && name !== only) continue;
+    const to = c.email[name]; if (!to) continue;
+    const { buf, summary } = await weeklyXlsx((r) => covers(name, r.region));
+    await tx.sendMail({
+      from: process.env.SMTP_FROM || SMTP_USER, to, cc: CC.map((n) => c.email[n]).filter(Boolean),
+      subject: `Weekly progress report · ${day}`,
+      text: `Hi ${name},\n\nWeekly progress for your zones: ${summary}.\n\nThe attached Excel has three sheets: Zones, Open sites (oldest first) and Engineers.\n\nDashboard: https://ppt-creation-multi-zone-platform.vercel.app/platform.html\n`,
+      attachments: [{ filename: `Weekly_report_${day}.xlsx`, content: buf }],
+    });
+    sent.push(name);
+  }
+  return { sent };
+}
+
+/** Sites open too long: engineers after AGE_WARN_DAYS, the PPT team / managers after AGE_ESC_DAYS. Never throws. */
+async function ageingAlerts() {
+  try {
+    const ov = await overview(), now = Date.now();
+    const old = ov.rows.filter((r) => !r.done && ageDays(r, now) >= AGE_WARN_DAYS);
+    const byEng = new Map<string, string[]>();
+    for (const r of old) for (const e of String(r.engineers || '').split(/[,/&]/).map((x) => x.trim()).filter(Boolean)) { if (!byEng.has(e)) byEng.set(e, []); byEng.get(e)!.push(`${r.code} (${ageDays(r, now)}d)`); }
+    for (const [e, list] of byEng) await pushTo({ names: [e] }, { title: `⏰ ${list.length} site${list.length === 1 ? '' : 's'} open over ${AGE_WARN_DAYS} days`, body: list.slice(0, 6).join(', ') + (list.length > 6 ? ' …' : ''), url: '/platform.html', tag: 'age-eng' });
+    const esc = old.filter((r) => ageDays(r, now) >= AGE_ESC_DAYS).sort((a, b) => ageDays(b, now) - ageDays(a, now));
+    if (esc.length) await pushTo({ roles: ['ppt', 'viewer'] }, { title: `🚨 ${esc.length} site${esc.length === 1 ? '' : 's'} open over ${AGE_ESC_DAYS} days`, body: esc.slice(0, 6).map((r) => `${r.code} ${ageDays(r, now)}d`).join(', ') + (esc.length > 6 ? ' …' : ''), url: '/platform.html', tag: 'age-esc' });
+  } catch (e: any) { console.error('[pending] ageing', e?.message); }
+}
 
 /**
  * Pending uploads (/pending): for every site folder, the photo folders that are still empty,
@@ -149,7 +184,10 @@ export async function GET(req: NextRequest) {
       const ov = await overview(); const stuck = ov.rows.filter((r) => r.stuck);
       if (stuck.length) await pushTo({ roles: ['ppt', 'viewer'] }, { title: `⏸ ${stuck.length} site${stuck.length === 1 ? '' : 's'} stuck`, body: stuck.slice(0, 5).map((r) => r.code + ' ' + r.name).join(', ') + (stuck.length > 5 ? ' …' : '') + ' – no upload for several days', url: '/coord/', tag: 'stuck-daily' });
     } catch {}
-    return json({ ok: true, ...out });
+    await ageingAlerts();
+    let weekly: any = null;
+    if (new Date(Date.now() + 5.5 * 3600000).getUTCDay() === 1) { try { weekly = await sendWeekly(); } catch (e: any) { weekly = { error: e?.message }; } }
+    return json({ ok: true, ...out, weekly });
   } catch (e: any) {
     console.error('[pending] daily email failed', e?.message);
     return json({ ok: false, error: e?.message }, 500);
@@ -190,6 +228,15 @@ export async function POST(req: NextRequest) {
       case 'sendNow': {
         if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team can send alerts.' }, 403);
         return json({ ok: true, ...(await sendDaily(String(body.name || '') || undefined, body.via === 'email' || body.via === 'whatsapp' ? body.via : 'all')) });
+      }
+      case 'weeklyNow': {
+        if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team can send the weekly report.' }, 403);
+        return json({ ok: true, ...(await sendWeekly(String(body.name || '') || undefined)) });
+      }
+      case 'weeklyXlsx': {
+        if (s.role !== 'ppt' && s.role !== 'viewer') return json({ ok: false, error: 'Only the PPT team and managers can download the report.' }, 403);
+        const { buf, summary } = await weeklyXlsx(body.zone && body.zone !== 'all' ? (r) => r.region === body.zone : undefined);
+        return json({ ok: true, summary, file: buf.toString('base64') });
       }
       default:
         return json({ ok: false, error: 'Unknown action' }, 400);
