@@ -373,6 +373,10 @@ async function postHandler(req: NextRequest, body: any) {
 
   if (action === 'login') return login(req, payload);
 
+  if (action === 'i18n' && !verifySession(req.cookies.get(APP_COOKIE)?.value)) {
+    try { return json(await i18n(payload, false)); } catch (e: any) { return json({ ok: false, error: e?.message || 'Failed' }, 400); }
+  }
+
   if (action === 'session') {
     const sess = verifySession(req.cookies.get(APP_COOKIE)?.value);
     if (!sess) return json({ ok: false });
@@ -729,32 +733,8 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
         const { data } = await sb().from('site_visits').select('*').eq('scope', isProjects() ? 'prj' : 'nro').eq('site_id', siteId).order('in_at', { ascending: false }).limit(20);
         return json({ ok: true, me: session.name, visits: (data || []).map((v: any) => ({ id: v.id, by: v.user_name, in: Number(v.in_at), out: v.out_at ? Number(v.out_at) : 0, inDist: v.in_dist, outDist: v.out_dist })) }, 200, freshCookie);
       }
-      case 'i18n': {
-        // Hindi interface: translations of the app's own UI strings, cached in ui_i18n; missing ones are translated once with Gemini.
-        const lang = String(payload.lang || '') === 'hi' ? 'hi' : '';
-        if (!lang) throw new Error('Unknown language');
-        const want: string[] = (Array.isArray(payload.texts) ? payload.texts : []).map((t: any) => String(t).slice(0, 300)).filter(Boolean).slice(0, 3000);
-        const map: Record<string, string> = {};
-        for (let i = 0; i < want.length; i += 500) {
-          const { data } = await sb().from('ui_i18n').select('src,txt').eq('lang', lang).in('src', want.slice(i, i + 500));
-          for (const r of data || []) map[r.src] = r.txt;
-        }
-        const miss = want.filter((t) => !(t in map)).slice(0, 150);
-        if (miss.length) {
-          try {
-            const o = await geminiJson([{ text: `Translate these user-interface texts of a photo-upload app for field engineers at petrol pumps into simple, everyday Hindi (Devanagari). Keep emojis, numbers, codes, "PPT", "ATG", "CCTV", "NVR", "DU", "RO", "Excel", "PDF" and brand names as they are. Keep it short like app buttons.
-Reply ONLY with JSON: {"t": [<translations, same order and count>]}
-TEXTS: ${JSON.stringify(miss)}` }]);
-            const t = Array.isArray(o.t) ? o.t : [];
-            if (t.length === miss.length) {
-              const rows = miss.map((src, i) => ({ lang, src, txt: String(t[i] || src).slice(0, 400) }));
-              await sb().from('ui_i18n').upsert(rows, { onConflict: 'lang,src' });
-              for (const r of rows) map[r.src] = r.txt;
-            }
-          } catch (e) { /* try again next time */ }
-        }
-        return json({ ok: true, map, more: want.some((t) => !(t in map)) }, 200, freshCookie);
-      }
+      case 'i18n':
+        return json(await i18n(payload, true), 200, freshCookie);
       case 'upload': {
         const out = await upload(payload, session);
         await touchUser(session.name, session.role);
@@ -813,6 +793,38 @@ TEXTS: ${JSON.stringify(miss)}` }]);
   } catch (e: any) {
     return json({ ok: false, error: e?.message || 'Something went wrong' }, 500);
   }
+}
+
+// Hindi interface: translations of the app's own UI strings, cached in ui_i18n for everybody.
+// Missing ones are translated once with Gemini (signed-in users only; the sign-in screen only reads the cache).
+async function i18n(payload: any, allowAI: boolean) {
+  const lang = String(payload.lang || '') === 'hi' ? 'hi' : '';
+  if (!lang) throw new Error('Unknown language');
+  const want: string[] = (Array.isArray(payload.texts) ? payload.texts : []).map((t: any) => String(t).slice(0, 300)).filter(Boolean).slice(0, 3000);
+  const map: Record<string, string> = {};
+  for (let i = 0; i < want.length; i += 500) {
+    const { data } = await sb().from('ui_i18n').select('src,txt').eq('lang', lang).in('src', want.slice(i, i + 500));
+    for (const r of data || []) map[r.src] = r.txt;
+  }
+  const miss = allowAI ? want.filter((t) => !(t in map)).slice(0, 150) : [];
+  if (miss.length) {
+    try {
+      const o = await geminiJson([{ text: `Translate these user-interface texts of a photo-upload app for field engineers at petrol pumps into simple, everyday Hindi (Devanagari) that a site worker understands easily. Keep emojis, codes, "PPT", "ATG", "CCTV", "NVR", "DU", "RO", "GPS", "Excel", "PDF" and brand names as they are. Keep every {n} placeholder exactly as {n} (it stands for a number) and keep their count. Keep it short like app buttons.
+Reply ONLY with JSON: {"t": [<translations, same order and count>]}
+TEXTS: ${JSON.stringify(miss)}` }]);
+      const t = Array.isArray(o.t) ? o.t : [];
+      if (t.length === miss.length) {
+        const rows = miss.map((src, i) => {
+          let txt = String(t[i] || src).slice(0, 400);
+          if ((src.match(/\{n\}/g) || []).length !== (txt.match(/\{n\}/g) || []).length) txt = src; // placeholder lost: keep English
+          return { lang, src, txt };
+        });
+        await sb().from('ui_i18n').upsert(rows, { onConflict: 'lang,src' });
+        for (const r of rows) map[r.src] = r.txt;
+      }
+    } catch (e) { /* try again next time */ }
+  }
+  return { ok: true, map, more: want.some((t) => !(t in map)), ai: allowAI };
 }
 
 async function list(payload: any, session: any) {
