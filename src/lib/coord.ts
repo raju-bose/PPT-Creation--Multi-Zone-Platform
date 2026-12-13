@@ -8,7 +8,7 @@ export const CLR_TYPES = ['JIO_AIRFIBER', 'ATG', 'AUTOMATION', 'CCTV', 'OEM_AMS'
 const CLR_CORE = ['JIO_AIRFIBER', 'ATG', 'AUTOMATION', 'CCTV'];
 const CLR_LABEL: Record<string, string> = { JIO_AIRFIBER: 'Jio Air-Fiber', ATG: 'ATG', AUTOMATION: 'Automation', CCTV: 'CCTV', OEM_AMS: 'AMS', OEM_EPS: 'EPS', OEM_IPC: 'IPC', OEM_MMS: 'MMS', OEM_OPT: 'OPT' };
 const DAY = 86400000;
-const STUCK_DAYS = 3;
+export const STUCK_DAYS = 15;
 export const CLR_DUE_DAYS = 7;
 /** "Lat 24.646445° Long 84.953309°" or "24.64, 84.95" -> numbers */
 function latLng(v: any): { lat: number | null; lng: number | null } {
@@ -35,7 +35,7 @@ const folderList = (r: any) => (Array.isArray(r.subfolders) ? r.subfolders : [])
 
 export async function overview() {
   const db = sb();
-  const [a, b, pa, pb, clr, reco, mat] = await Promise.all([
+  const [a, b, pa, pb, clr, reco, mat, ub] = await Promise.all([
     db.from('sites').select('*').limit(5000),
     db.from('prj_sites').select('*').limit(5000),
     db.from('photos').select('site_id,folder_id,uploaded_at,uploaded_by').limit(100000),
@@ -43,6 +43,7 @@ export async function overview() {
     db.from('clr_sites').select('ro,data').limit(5000),
     db.from('reco_sheets').select('ro').limit(5000),
     db.from('mat_sites').select('ro').limit(5000),
+    db.from('site_unblocks').select('site_key,approved_at').not('approved_at', 'is', null).limit(5000),
   ]);
   if (a.error) throw new Error(a.error.message);
   const sent: Record<string, string[]> = {};
@@ -52,6 +53,7 @@ export async function overview() {
   }
   const recoSet = new Set((reco.data || []).map((r: any) => String(r.ro).toUpperCase()));
   const matSet = new Set((mat.data || []).map((r: any) => String(r.ro).toUpperCase()));
+  const unblocked = new Map((ub.data || []).map((u: any) => [String(u.site_key), Number(u.approved_at)]));
   const now = Date.now();
   const allPhotos = [...(pa.data || []).map((p: any) => ({ ...p, scope: 'nro' })), ...(pb.data || []).map((p: any) => ({ ...p, scope: 'prj' }))];
   const bySite = new Map<string, any[]>();
@@ -74,7 +76,7 @@ export async function overview() {
     };
     const lastUpload = times.length ? Math.max(...times) : 0;
     const done = stages.photos === 'green' && !!pptAt;
-    const since = lastUpload || Number(r.created_at) || 0;
+    const since = Math.max(lastUpload || Number(r.created_at) || 0, unblocked.get(key) || 0);
     return {
       key, id: r.id, scope, kind: scope === 'nro' ? 'NRO' : String(r.project || 'Project'), code: r.code || '', name: r.name || '', state: r.state || '',
       region: r.region || '', zone: zoneLabel(r.region), engineers: String(r.engineers || ''), folders: folders.length, filled, missing, photos: ph.length,

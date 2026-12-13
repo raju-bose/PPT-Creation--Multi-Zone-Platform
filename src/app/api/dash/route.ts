@@ -3,6 +3,7 @@ import { APP_COOKIE, verifySession } from '@/lib/core';
 import { dashboard } from '@/lib/dash';
 import { setTargets } from '@/lib/plus4';
 import { sb } from '@/lib/core';
+import { pushTo } from '@/lib/push';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,6 +37,28 @@ export async function POST(req: NextRequest) {
       return { key: k, url: u?.signedUrl || null };
     }));
     return NextResponse.json({ ok: true, files: out }, { headers: { 'cache-control': 'no-store' } });
+  }
+  if (body.action === 'unblockAsk' || body.action === 'unblock') {
+    // A site is Blocked after 15 days without an upload. Anyone can ask the PPT team (admin) to unblock it; only the PPT team can unblock.
+    try {
+      const key = String(body.key || ''); if (!/^(nro|prj):[\w-]+$/.test(key)) throw new Error('Site missing');
+      const now = Date.now(), code = String(body.code || key).slice(0, 40);
+      if (body.action === 'unblockAsk') {
+        const reason = String(body.reason || '').trim().slice(0, 300);
+        if (reason.length < 3) throw new Error('Please write why the site has had no photos (e.g. waiting for material).');
+        const { error } = await sb().from('site_unblocks').upsert({ site_key: key, requested_by: sess.name, requested_at: now, reason }, { onConflict: 'site_key' });
+        if (error) throw new Error(error.message);
+        try { await pushTo({ roles: ['ppt'] }, { title: `🔓 Unblock asked: ${code}`, body: `${sess.name}: ${reason}`, url: '/platform.html', tag: 'unblock-' + key }); } catch {}
+      } else {
+        if (sess.role !== 'ppt') return NextResponse.json({ ok: false, error: 'Only the admin (PPT team) can unblock a site' }, { status: 403 });
+        const { error } = await sb().from('site_unblocks').upsert({ site_key: key, approved_by: sess.name, approved_at: now }, { onConflict: 'site_key' });
+        if (error) throw new Error(error.message);
+        const { data: u } = await sb().from('site_unblocks').select('requested_by').eq('site_key', key).maybeSingle();
+        if (u?.requested_by) { try { await pushTo({ names: [u.requested_by] }, { title: `🔓 ${code} unblocked`, body: `${sess.name} unblocked it. It is blocked again if no photo is uploaded for 15 days.`, url: '/platform.html#site=' + encodeURIComponent(code), tag: 'unblock-' + key }); } catch {} }
+      }
+      cache.clear();
+      return NextResponse.json({ ok: true });
+    } catch (e: any) { return NextResponse.json({ ok: false, error: e?.message || 'Failed' }, { status: 400 }); }
   }
   if (body.action === 'setTarget') {
     if (sess.role !== 'ppt') return NextResponse.json({ ok: false, error: 'Only the PPT team can set target dates' }, { status: 403 });
