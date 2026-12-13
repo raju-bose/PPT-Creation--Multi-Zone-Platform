@@ -83,7 +83,9 @@ async function fetchMore(){ timer=null; if(running) return; running=true;
       redo(); if(j.more){ need.filter(k=>!(k in map)).forEach(k=>{ asked.delete(k); queue.add(k); }); if(!j.ai) break; } }
   }catch(e){} running=false; if(queue.size) timer=setTimeout(fetchMore,15000); }
 const go=()=>{ addSw(); tr(document.body); mo.observe(document.body,OPT);
-  fetch("/assets/ui-strings.json").then(r=>r.json()).then(all=>{ all.forEach(k=>{ if(!(k in map)) queue.add(k); }); kick(); }).catch(()=>{}); };
+  /* all saved translations in one request: Hindi appears at once */
+  const pre=fetch("/api/i18n",{credentials:"same-origin"}).then(r=>r.ok?r.json():null).then(j=>{ if(j&&j.ok&&j.map){ Object.assign(map,j.map); Object.values(j.map).forEach(v=>done.add(v)); try{ localStorage.setItem("ui_hi",JSON.stringify(map)); }catch(e){} redo(); } }).catch(()=>{});
+  pre.then(()=>fetch("/assets/ui-strings.json")).then(r=>r.json()).then(all=>{ all.forEach(k=>{ if(!(k in map)) queue.add(k); }); kick(); }).catch(()=>{}); };
 if(document.body) go(); else document.addEventListener("DOMContentLoaded",go);
 })();
 `;
