@@ -80,7 +80,8 @@ function render(){
    '<div class="pd-box"><h4>📍 Photos taken far from the site</h4>'+farTable(data.far||[])+'</div>'+
    '<div class="pd-box" style="grid-column:1/-1"><h4>🎯 Target dates – planned vs actual</h4>'+targetBox(data.targets)+'</div>'+
    '<div class="pd-box" style="grid-column:1/-1"><h4>🏅 Engineer scorecard <span class="muted">(last 30 days)</span></h4>'+scoreTable(data.scorecard||[])+'</div>'+
-   '<div class="pd-box"><h4>📊 Weekly report</h4><p class="muted" style="margin:0 0 8px">Excel with Zones, Open sites (oldest first) and Engineers. It is also emailed to the coordinators every Monday morning.</p><button class="pd-btn" data-pd="weekly" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Download this week’s Excel</button> <span class="muted" id="pd-wkmsg"></span></div></div>'+
+   '<div class="pd-box"><h4>📊 Weekly report</h4><p class="muted" style="margin:0 0 8px">Excel with Zones, Open sites (oldest first) and Engineers. It is also emailed to the coordinators every Monday morning.</p><button class="pd-btn" data-pd="weekly" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Download this week’s Excel</button> <span class="muted" id="pd-wkmsg"></span>'+
+     '<h4 style="margin-top:12px">📅 Monthly report</h4><p class="muted" style="margin:0 0 8px">Last month: sites done vs target, average days per site, re-shoot rate, best and worst zones. Emailed to management on the 1st of every month.</p><button class="pd-btn" data-pd="monthly" style="background:#2e7d32;color:#fff;border-color:#2e7d32">⬇ Last month’s report</button>'+(data.role==='ppt'?' <button class="pd-btn" data-pd="monthlysend">📧 Email it now</button>':'')+' <div class="muted" id="pd-momsg"></div></div></div>'+
    '<div class="muted" style="margin-top:6px">Updated '+ago(data.at)+' · Completed = all photo folders filled and PPT made · Blocked = re-shoot open or no upload for several days</div></div></div>';
   root.innerHTML=h; drawCharts(); drawMap(); }
 const dd=t=>t? new Date(t+19800000).toISOString().slice(0,10) : '';
@@ -121,6 +122,16 @@ function drawMap(){
       .bindPopup('<b>'+esc(p.code)+'</b> '+esc(p.name)+'<br>'+p.pct+'% photos'+(p.status!=='completed'?' · open '+p.age+' days':'')+'<br><a href="'+esc(LINK)+'#site='+encodeURIComponent(p.code)+'">Open site →</a>'); });
     lmap.fitBounds(b,{padding:[20,20],maxZoom:12}); }).catch(()=>{ el.innerHTML='<div class="muted" style="padding:14px">Could not load the map.</div>'; });
   if('IntersectionObserver' in window){ const io=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ io.disconnect(); go(); } }); io.observe(el); } else go(); }
+async function monthly(btn,send){
+  const msg=root.querySelector('#pd-momsg'); if(send&&!confirm('Email last month’s report to management and the coordinators now?')) return; btn.disabled=true; if(msg) msg.textContent=send?'Sending…':'Making the Excel…';
+  try{ const r=await fetch('/api/pending',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:send?'monthlyNow':'monthlyXlsx'})});
+    const j=await r.json(); if(!j.ok) throw new Error(j.error||'Failed');
+    if(send){ if(msg) msg.textContent='✅ Sent to '+j.sent.length+' people'; }
+    else{ const bin=atob(j.file), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+      const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([u],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); a.download='Monthly_report_'+j.label.replace(/\s+/g,'_')+'.xlsx'; document.body.appendChild(a); a.click(); a.remove();
+      if(msg) msg.innerHTML='<b>'+esc(j.label)+'</b><br>'+j.lines.map(esc).join('<br>'); } }
+  catch(e){ if(msg) msg.textContent='❌ '+e.message; }
+  btn.disabled=false; }
 async function weekly(btn){
   const msg=root.querySelector('#pd-wkmsg'); btn.disabled=true; if(msg) msg.textContent='Making the Excel…';
   try{ const r=await fetch('/api/pending',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'weeklyXlsx',zone:st.zone})});
@@ -157,6 +168,7 @@ root.addEventListener('click',e=>{ const b=e.target.closest('[data-pd],[data-pd-
   if(b.dataset.pd==='selall'){ const cs=[...root.querySelectorAll('.pd-pick')]; const on=cs.some(c=>!c.checked); cs.forEach(c=>c.checked=on); }
   if(b.dataset.pd==='zip'){ zipPpts(b); }
   if(b.dataset.pd==='weekly'){ weekly(b); }
+  if(b.dataset.pd==='monthly'||b.dataset.pd==='monthlysend'){ monthly(b,b.dataset.pd==='monthlysend'); }
   if(b.dataset.pd==='tgall'){ const cs=[...root.querySelectorAll('.pd-tg')]; const on=cs.some(c=>!c.checked); cs.forEach(c=>c.checked=on); }
   if(b.dataset.pd==='tgset'){ const msg=root.querySelector('#pd-tgmsg'), d=(root.querySelector('#pd-tgdate')||{}).value, ks=[...root.querySelectorAll('.pd-tg:checked')].map(c=>c.value);
     if(!d){ msg.textContent='Choose a date first'; return; } if(!ks.length){ msg.textContent='Tick at least one site'; return; } msg.textContent='Saving…'; setTarget(ks,d,msg); } });
