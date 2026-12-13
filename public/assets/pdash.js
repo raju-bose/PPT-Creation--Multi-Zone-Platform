@@ -103,3 +103,21 @@ root.addEventListener('click',e=>{ const b=e.target.closest('[data-pd],[data-pd-
 setInterval(()=>{ if(!document.hidden&&st.open) load(); },300000);
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',mount); else mount();
 })();
+/* Refresh button + automatic update: reloads the page when a new version of the site is published,
+   and refreshes data when the tab comes back into view. Never reloads while someone is typing or uploading. */
+(function(){
+if(window.__plive) return; window.__plive=1;
+const b=document.createElement('button'); b.id='p-refresh'; b.type='button'; b.title='Refresh: load the latest data'; b.textContent='🔄 Refresh';
+b.style.cssText='position:fixed;right:14px;bottom:14px;z-index:99998;font:600 14px system-ui,sans-serif;padding:9px 14px;border-radius:22px;border:0;background:#0d47a1;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer';
+b.onclick=()=>{ b.textContent='⏳ Loading…'; try{ Object.keys(sessionStorage).filter(k=>k.startsWith('pdash:data:')).forEach(k=>sessionStorage.removeItem(k)); }catch(e){} location.reload(); };
+const add=()=>document.body&&!document.getElementById('p-refresh')&&document.body.appendChild(b);
+if(document.body) add(); else document.addEventListener('DOMContentLoaded',add);
+const busy=()=>{ const a=document.activeElement; if(a&&(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||a.isContentEditable)) return true;
+  return !!document.querySelector('progress:not([value="100"]), .uploading, [data-uploading="1"], dialog[open], .modal.show'); };
+let ver=null, pending=false;
+async function check(){ try{ const r=await fetch(location.pathname,{method:'HEAD',cache:'no-store'}); const v=r.headers.get('etag')||r.headers.get('last-modified'); if(!v) return;
+  if(ver===null){ ver=v; return; } if(v!==ver){ pending=true; b.textContent='✨ New update – tap to load'; b.style.background='#2e7d32'; } }catch(e){} }
+setInterval(()=>{ if(!document.hidden) check(); },60000); setTimeout(check,8000);
+setInterval(()=>{ if(pending && !busy() && document.visibilityState==='visible') location.reload(); },15000);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ check(); try{ document.querySelector('#pdash [data-pd="refresh"]')?.click(); }catch(e){} } });
+})();
