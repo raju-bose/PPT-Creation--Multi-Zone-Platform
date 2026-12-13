@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { geminiModels } from '@/lib/gemini';
 import * as XLSX from 'xlsx';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { pushTo } from '@/lib/push';
 import {
   APP_COOKIE,
   SESSION_VERSION,
@@ -523,6 +524,13 @@ async function postHandler(req: NextRequest, body: any) {
         const { data, error } = await sb().from('reshoots').insert(row).select().single();
         if (error) throw new Error(error.message);
         await logAccess(req, session.name, session.role, 'reshoot', reason);
+        try {
+          const { data: st } = await sb().from(T('sites')).select('code,name,engineers').eq('id', siteId).maybeSingle();
+          if (st) {
+            const eng = (Array.isArray(st.engineers) ? st.engineers : String(st.engineers || '').split(/[,/&]/)).map((x: any) => String(x).trim()).filter(Boolean);
+            await pushTo({ names: eng }, { title: '📷 Re-shoot requested', body: `${st.code} ${st.name}: ${reason}`, url: (isProjects() ? '/projects.html' : '/platform.html') + '#site=' + encodeURIComponent(st.code), tag: 'reshoot-' + siteId });
+          }
+        } catch {}
         return json({ ok: true, reshoot: mapReshoot(data) }, 200, freshCookie);
       }
       case 'resolveReshoot': {
@@ -1025,6 +1033,7 @@ async function pptGenerated(payload: any, session: any) {
   const { data: saved, error: e2 } = await sb().from(T('sites')).update(patch).eq('id', id).select().single();
   if (e2) throw new Error(e2.message);
   const m = mapSite(saved);
+  if (!site.ppt_created_by) await pushTo({ roles: ['ppt', 'viewer'] }, { title: '✅ Site completed – PPT made', body: (m.code + ' ' + m.name).trim() + ' by ' + session.name, url: (isProjects() ? '/projects.html' : '/platform.html') + '#site=' + encodeURIComponent(m.code), tag: 'done-' + id });
   return {
     label: (m.code + ' ' + m.name).trim(),
     meta: {

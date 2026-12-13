@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import { APP_COOKIE, nowMs, sb, verifySession, zoneLabel } from '@/lib/core';
 import { overview, summaryLines } from '@/lib/coord';
+import { pushTo } from '@/lib/push';
 
 /**
  * Pending uploads (/pending): for every site folder, the photo folders that are still empty,
@@ -143,7 +144,12 @@ export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get('authorization') !== 'Bearer ' + secret) return json({ ok: false, error: 'Not allowed' }, 401);
   try {
-    return json({ ok: true, ...(await sendDaily()) });
+    const out = await sendDaily();
+    try {
+      const ov = await overview(); const stuck = ov.rows.filter((r) => r.stuck);
+      if (stuck.length) await pushTo({ roles: ['ppt', 'viewer'] }, { title: `⏸ ${stuck.length} site${stuck.length === 1 ? '' : 's'} stuck`, body: stuck.slice(0, 5).map((r) => r.code + ' ' + r.name).join(', ') + (stuck.length > 5 ? ' …' : '') + ' – no upload for several days', url: '/coord/', tag: 'stuck-daily' });
+    } catch {}
+    return json({ ok: true, ...out });
   } catch (e: any) {
     console.error('[pending] daily email failed', e?.message);
     return json({ ok: false, error: e?.message }, 500);

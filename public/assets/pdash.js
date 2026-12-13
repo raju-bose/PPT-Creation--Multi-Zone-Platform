@@ -50,7 +50,7 @@ function head(){
   return '<div class="pd-head"><b>📊 Dashboard</b>'+
    '<select data-pd="zone" aria-label="Zone">'+zones.map(z=>'<option value="'+esc(z)+'"'+(z===st.zone?' selected':'')+'>'+esc(ZL[z]||z)+'</option>').join('')+'</select>'+
    '<select data-pd="kind" aria-label="Project type">'+kinds.map(k=>'<option value="'+esc(k)+'"'+(k===st.kind?' selected':'')+'>'+esc(kl(k))+'</option>').join('')+'</select>'+
-   '<button class="pd-btn" data-pd="refresh" title="Refresh">⟳</button><button class="pd-btn" data-pd="toggle">'+(st.open?'▲ Hide':'▼ Show')+'</button></div>'; }
+   (('PushManager' in window&&'serviceWorker' in navigator)?'<button class="pd-btn" data-pd="push" title="Phone alerts">'+(localStorage.getItem('pd_push')==='1'?'🔔 Alerts on':'🔕 Phone alerts')+'</button>':'')+'<button class="pd-btn" data-pd="refresh" title="Refresh">⟳</button><button class="pd-btn" data-pd="toggle">'+(st.open?'▲ Hide':'▼ Show')+'</button></div>'; }
 function render(){
   charts.forEach(c=>{ try{ c.destroy(); }catch(e){} }); charts=[];
   if(!st.open){ root.innerHTML='<div class="pd-card">'+head()+'</div>'; return; }
