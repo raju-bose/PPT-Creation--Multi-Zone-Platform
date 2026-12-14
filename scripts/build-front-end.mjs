@@ -249,7 +249,7 @@ const NEW_SHOWLOGIN = `function showLogin(msg){
     '<div class="gate-msg" id="g-msg" hidden></div>'+
     '<form id="g-form" novalidate>'+
       '<div class="fld"><label for="g-name">Login ID</label><input id="g-name" autocomplete="username" placeholder="Admin"></div>'+
-      '<div class="fld"><label for="g-code">Password</label><input id="g-code" type="password" autocomplete="current-password" value="Admin@2026"></div>'+
+      '<div class="fld"><label for="g-code">Password</label><input id="g-code" type="password" autocomplete="current-password"></div>'+
       '<button type="submit" class="btn pri">Open platform</button>'+
     '</form>'+
     '<p class="gate-foot">Shared access for every user: ID <b>Admin</b>, password <b>Admin@2026</b>. Your ID is recorded against every photo you upload.</p>');
