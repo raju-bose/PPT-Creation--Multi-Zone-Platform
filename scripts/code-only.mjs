@@ -16,6 +16,8 @@ rep(`esc(s.code)+'</td><td>'+esc(s.name)+prjTag(s)+'</td>`, `esc(s.code)+prjTag(
 rep(`'</td><td>'+esc(r.s.name)+'</td>`, `'</td>`);
 rep(`colspan="8"`, `colspan="7"`, true);
 rep(`colspan="9"`, `colspan="8"`, true);
+// Auto-fill site picker: code only (its search still matches the name).
+rep(`<b>'+esc(s.code)+'</b> '+esc(s.name)+'<small>'`, `<b>'+esc(s.code)+'</b> <small>'`, true);
 const hp = 'public/platform.html'; let h = fs.readFileSync(hp, 'utf8');
 if (h.split('<th>Site name</th>').length !== 3) { console.log('[code-only] Site name headers not found twice. Stopping the build.'); process.exit(1); }
 fs.writeFileSync(hp, h.split('<th>Site name</th>').join(''));
