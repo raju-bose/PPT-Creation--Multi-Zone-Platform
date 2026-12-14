@@ -4,6 +4,7 @@ import { geminiModels } from '@/lib/gemini';
 import * as XLSX from 'xlsx';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readyCheck, saveGeo } from '@/lib/plus3';
+import { channels as otpChannels, sendOtp, checkOtp, setContact } from '@/lib/otp';
 import { audit, plans, samplePhoto, timeline } from '@/lib/plus5';
 import { pushTo } from '@/lib/push';
 import {
@@ -41,7 +42,7 @@ const MAX_FAILED_LOGINS = 8; // per login ID in 15 minutes
 /** Roles: "ppt" = PPT team (own password, can create folders and generate the PPT); "uploader" = shared Admin login (photo upload only). */
 type Role = 'ppt' | 'uploader' | 'viewer';
 /** View-only logins (own password): may look at everything, change nothing. */
-const VIEWER_ACTIONS = new Set(['list', 'getPhoto', 'photoUrls', 'changePassword', 'siteTimeline']);
+const VIEWER_ACTIONS = new Set(['list', 'getPhoto', 'photoUrls', 'changePassword', 'siteTimeline', 'setContact', 'myContact']);
 
 function json(data: any, status = 200, cookie?: string) {
   const res = NextResponse.json(data, { status });
@@ -321,7 +322,22 @@ async function login(req: NextRequest, payload: any) {
       await logAccess(req, member.login_id, 'ppt', 'login_failed', 'Login is switched off');
       return json({ ok: false, error: 'This login is switched off. Ask Raju Bose.' }, 403);
     }
-    if (!verifyPassword(password, member.pass_hash)) {
+    // OTP login: once a person has an e-mail / WhatsApp number the server can send on, the code replaces the password
+    const chs = otpChannels(member);
+    if (chs.length) {
+      if (payload.otpSend) {
+        try { const c = await sendOtp(member, String(payload.otpSend)); return json({ ok: false, needOtp: true, sent: c, channels: chs, login: member.login_id }, 200); }
+        catch (e: any) { return json({ ok: false, needOtp: true, channels: chs, login: member.login_id, error: e?.message || 'The code could not be sent.' }, 200); }
+      }
+      if (!payload.otpCode) return json({ ok: false, needOtp: true, channels: chs, login: member.login_id, error: 'This login uses a one-time code. Choose where to get it.' }, 200);
+      let good = false;
+      try { good = await checkOtp(member, String(payload.otpCode)); }
+      catch (e: any) { return json({ ok: false, needOtp: true, channels: chs, login: member.login_id, error: e?.message }, 401); }
+      if (!good) {
+        await logAccess(req, member.login_id, 'ppt', 'login_failed', 'Wrong login code');
+        return json({ ok: false, needOtp: true, channels: chs, login: member.login_id, error: 'That code is not right.' }, 401);
+      }
+    } else if (!verifyPassword(password, member.pass_hash)) {
       await logAccess(req, member.login_id, 'ppt', 'login_failed', 'Wrong password');
       return json(
         { ok: false, error: 'Wrong password for ' + member.login_id + '. PPT team members sign in with their own password.' },
@@ -329,7 +345,7 @@ async function login(req: NextRequest, payload: any) {
       );
     }
     // two-step login: once switched on for this login, the 6-digit authenticator code is also needed
-    if (member.totp_secret) {
+    if (member.totp_secret && !chs.length) {
       if (!payload.otp) return json({ ok: false, need2fa: true, error: 'Enter the 6-digit code from your authenticator app.' }, 200);
       if (!checkCode(member.totp_secret, payload.otp)) {
         await logAccess(req, member.login_id, 'ppt', 'login_failed', 'Wrong two-step code');
@@ -827,6 +843,18 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
         await logAccess(req, session.name, session.role, 'user', (out.active ? 'Switched on' : 'Switched off') + ' the login ' + out.login);
         return json({ ok: true }, 200, freshCookie);
       }
+      case 'setContact': {
+        // e-mail / WhatsApp for login codes: the owner for anyone, everyone else for themselves
+        const who = isPpt && session.owner && payload.login ? String(payload.login) : session.name;
+        if (!isPpt && session.role !== 'viewer') return pptOnly('save a login e-mail');
+        const out = await setContact(who, payload.email, payload.phone);
+        await logAccess(req, session.name, session.role, 'user', 'Saved login e-mail / WhatsApp for ' + who);
+        return json({ ok: true, ...out }, 200, freshCookie);
+      }
+      case 'myContact': {
+        const { data } = await sb().from('app_users').select('email,phone').eq('login_id', session.name).maybeSingle();
+        return json({ ok: true, email: data?.email || '', phone: data?.phone || '' }, 200, freshCookie);
+      }
       case 'changePassword': {
         if (!isPpt && session.role !== 'viewer') return pptOnly('change a password');
         await changePassword(payload, session);
@@ -1160,7 +1188,7 @@ async function locationsFor(ips: string[]): Promise<Record<string, string>> {
 
 async function history(limit = 500) {
   const s = sb();
-  const users = await s.from('app_users').select('login_id, role, is_owner, active, last_seen').order('last_seen', { ascending: false });
+  const users = await s.from('app_users').select('login_id, role, is_owner, active, last_seen, email, phone').order('last_seen', { ascending: false });
   const log = await s
     .from('access_log')
     .select('login_id, role, action, detail, ip, device, at')
@@ -1182,6 +1210,8 @@ async function history(limit = 500) {
       owner: !!u.is_owner,
       active: u.active !== false,
       lastSeen: Number(u.last_seen) || 0,
+      email: u.email || '',
+      phone: u.phone || '',
     })),
     log: rows.map((r: any) => ({
       login: r.login_id,
