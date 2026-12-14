@@ -42,7 +42,7 @@ async function load(){ if(busy) return; busy=true;
   catch(e){ data={error:e.message}; }
   busy=false; const sig=JSON.stringify(data&&data.tiles)+JSON.stringify(data&&data.photos)+(data&&data.error||''); if(sig!==lastSig||!root.innerHTML){ lastSig=sig; render(); } }
 let lastSig='';
-function loadChart(){ return window.Chart? Promise.resolve() : new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js'; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); }
+function loadChart(){ return window.Chart? Promise.resolve() : new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='/assets/vendor/chart-4.4.1.umd.js'; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); }
 function head(){
   const zones=['all'].concat((data&&data.zones)||[]), kinds=['all'].concat(((data&&data.kinds)||[]));
   if(!kinds.includes('PRJ')&&kinds.some(k=>k!=='NRO'&&k!=='all')) kinds.push('PRJ');
