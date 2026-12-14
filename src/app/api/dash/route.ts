@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, files: out }, { headers: { 'cache-control': 'no-store' } });
   }
   if (body.action === 'unblockAsk' || body.action === 'unblock') {
-    // A site is Blocked after 15 days without an upload. Anyone can ask the PPT team (admin) to unblock it; only the PPT team can unblock.
+    // A site is Blocked after 30 days without an upload. Anyone can ask the PPT team (admin) to unblock it; only the PPT team can unblock.
     try {
       const key = String(body.key || ''); if (!/^(nro|prj):[\w-]+$/.test(key)) throw new Error('Site missing');
       const now = Date.now(), code = String(body.code || key).slice(0, 40);
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
         const { error } = await sb().from('site_unblocks').upsert({ site_key: key, approved_by: sess.name, approved_at: now }, { onConflict: 'site_key' });
         if (error) throw new Error(error.message);
         const { data: u } = await sb().from('site_unblocks').select('requested_by').eq('site_key', key).maybeSingle();
-        if (u?.requested_by) { try { await pushTo({ names: [u.requested_by] }, { title: `🔓 ${code} unblocked`, body: `${sess.name} unblocked it. It is blocked again if no photo is uploaded for 15 days.`, url: '/platform.html#site=' + encodeURIComponent(code), tag: 'unblock-' + key }); } catch {} }
+        if (u?.requested_by) { try { await pushTo({ names: [u.requested_by] }, { title: `🔓 ${code} unblocked`, body: `${sess.name} unblocked it. It is blocked again if no photo is uploaded for 30 days.`, url: '/platform.html#site=' + encodeURIComponent(code), tag: 'unblock-' + key }); } catch {} }
       }
       cache.clear();
       return NextResponse.json({ ok: true });

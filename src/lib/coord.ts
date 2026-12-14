@@ -8,7 +8,7 @@ export const CLR_TYPES = ['JIO_AIRFIBER', 'ATG', 'AUTOMATION', 'CCTV', 'OEM_AMS'
 const CLR_CORE = ['JIO_AIRFIBER', 'ATG', 'AUTOMATION', 'CCTV'];
 const CLR_LABEL: Record<string, string> = { JIO_AIRFIBER: 'Jio Air-Fiber', ATG: 'ATG', AUTOMATION: 'Automation', CCTV: 'CCTV', OEM_AMS: 'AMS', OEM_EPS: 'EPS', OEM_IPC: 'IPC', OEM_MMS: 'MMS', OEM_OPT: 'OPT' };
 const DAY = 86400000;
-export const STUCK_DAYS = 15;
+export const STUCK_DAYS = 30;
 export const CLR_DUE_DAYS = 7;
 /** "Lat 24.646445° Long 84.953309°" or "24.64, 84.95" -> numbers */
 function latLng(v: any): { lat: number | null; lng: number | null } {
