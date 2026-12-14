@@ -44,7 +44,7 @@ const PATCHES = [
   ["const last=lsGet('sph-name')||'Admin';", "const last=/^admin$/i.test(lsGet('sph-name')||'')? '' : (lsGet('sph-name')||'');"],
   ['<label for="g-name">Login ID</label><input id="g-name" autocomplete="username" placeholder="Admin">', '<label for="g-name">Your name</label><input id="g-name" autocomplete="username" placeholder="Your full name">'],
   ['<p class="gate-foot">Shared access for every user: ID <b>Admin</b>, password <b>Admin@2026</b>. Your ID is recorded against every photo you upload.</p>',
-   '<div class="gate-how"><div><b>PPT team</b><span>Your own name and your own password. Generate the PPT, edit sites.</span></div><div><b>Engineers</b><span>Your own name, password <b>Admin@2026</b>. Create site folders, upload photos and files.</span></div></div><p class="gate-foot">Every sign-in is recorded in the access history.</p>'],
+   '<div class="gate-how"><div><b>PPT team</b><span>Your own name and your own password. Generate the PPT, edit sites.</span></div><div><b>Engineers</b><span>Your own name and the engineer password from your team lead. Create site folders, upload photos and files.</span></div></div><p class="gate-foot">Every sign-in is recorded in the access history.</p>'],
 ];
 
 let app = fs.readFileSync(appPath, 'utf8');

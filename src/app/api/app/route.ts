@@ -345,7 +345,7 @@ async function login(req: NextRequest, payload: any) {
 
   // everyone else (engineers): their own name with the shared password, so the history shows who it was
   if (/^(admin|administrator|user|test|engineer|guest)$/.test(loginKey(id)) || loginKey(id).length < 3) {
-    return json({ ok: false, error: 'Enter your own name (for example “Suresh Patil”), not “' + id + '”. The password stays Admin@2026.' }, 400);
+    return json({ ok: false, error: 'Enter your own name (for example “Suresh Patil”), not “' + id + '”. Use the engineer password from your team lead.' }, 400);
   }
   if (password !== adminPassword()) {
     await logAccess(req, id, 'uploader', 'login_failed', 'Wrong password');
