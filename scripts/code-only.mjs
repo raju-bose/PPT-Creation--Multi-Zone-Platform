@@ -1,4 +1,4 @@
-// Site folders show only the RO code, not the RO name: site cards, the site page heading, the subfolder
+// Site folders and progress tables show only the RO code, not the RO name: site cards, the site page heading, the subfolder
 // heading, breadcrumbs and pickers. Exports, PPT and search still use the name. Marker __codeOnly.
 import fs from 'node:fs';
 const p = 'public/assets/app.js';
@@ -10,6 +10,15 @@ rep(`<h2><span class="mono" style="font-size:.7em;color:var(--ink-2)">'+esc(site
 rep(`'</span> · '+esc(site.name)+' · '`, `'</span> · '`);
 rep(`esc(site.code+" – "+site.name)`, `esc(site.code)`, true);
 rep(`esc(s.code+" – "+s.name)`, `esc(s.code)`, true);
+// Progress tables: no RO name column (status table, photo checklist, monitor rows).
+rep(`'</span> <span style="color:var(--ink-2)">'+esc(s.name)+'</span>`, `'</span>`);
+rep(`esc(s.code)+'</td><td>'+esc(s.name)+prjTag(s)+'</td>`, `esc(s.code)+prjTag(s)+'</td>`);
+rep(`'</td><td>'+esc(r.s.name)+'</td>`, `'</td>`);
+rep(`colspan="8"`, `colspan="7"`, true);
+rep(`colspan="9"`, `colspan="8"`, true);
+const hp = 'public/platform.html'; let h = fs.readFileSync(hp, 'utf8');
+if (h.split('<th>Site name</th>').length !== 3) { console.log('[code-only] Site name headers not found twice. Stopping the build.'); process.exit(1); }
+fs.writeFileSync(hp, h.split('<th>Site name</th>').join(''));
 s = '/*__codeOnly*/' + s;
 fs.writeFileSync(p, s);
 console.log('[code-only] folders show the RO code only');
