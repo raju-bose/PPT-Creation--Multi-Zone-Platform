@@ -1,7 +1,41 @@
-/* Platform app service worker: lets the site be installed as an app and shows re-shoot alerts. No caching of pages. */
+/* Platform app service worker: installable app, re-shoot alerts, and a faster start.
+   - Versioned files (/assets/...?v=..., /assets/vendor/...) are served from a local cache after the first visit.
+   - The app pages are fetched fresh; if the network takes over 4 s (or is down) the last copy opens instead.
+   API calls are never cached. */
+const CACHE = 'ppt-shell-v1';
+const PAGES = ['/platform.html', '/projects.html'];
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
-self.addEventListener('fetch', () => {});
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  const versioned = url.pathname.startsWith('/assets/') && (url.searchParams.has('v') || url.pathname.startsWith('/assets/vendor/'));
+  if (versioned) {
+    e.respondWith(caches.open(CACHE).then(async (c) => {
+      const hit = await c.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) c.put(req, res.clone());
+      return res;
+    }));
+    return;
+  }
+  if (req.mode === 'navigate' && PAGES.includes(url.pathname)) {
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      const net = fetch(req).then((res) => { if (res.ok) c.put(url.pathname, res.clone()); return res; });
+      const old = await c.match(url.pathname);
+      if (!old) return net;
+      const timeout = new Promise((r) => setTimeout(() => r(null), 4000));
+      try { return (await Promise.race([net, timeout])) || old; } catch (_) { return old; }
+    })());
+  }
+});
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = e.notification.data && e.notification.data.url;
