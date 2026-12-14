@@ -18,6 +18,12 @@ rep(`colspan="8"`, `colspan="7"`, true);
 rep(`colspan="9"`, `colspan="8"`, true);
 // Auto-fill site picker: code only (its search still matches the name).
 rep(`<b>'+esc(s.code)+'</b> '+esc(s.name)+'<small>'`, `<b>'+esc(s.code)+'</b> <small>'`, true);
+// Excel and ZIP exports: RO code only (no "Site Name" column, folder names without the name). The PPT keeps it.
+rep(`"Site Name":s.name,`, ``);
+rep(`"Site Name":r.s.name,`, ``);
+rep(`"Site Name":s?s.name:"",`, ``);
+rep(`safe(s.code+" - "+s.name)`, `safe(s.code)`);
+rep(`safe(site.code+(f?" - "+f.name:" - "+site.name))`, `safe(site.code+(f?" - "+f.name:""))`);
 const hp = 'public/platform.html'; let h = fs.readFileSync(hp, 'utf8');
 if (h.split('<th>Site name</th>').length !== 3) { console.log('[code-only] Site name headers not found twice. Stopping the build.'); process.exit(1); }
 fs.writeFileSync(hp, h.split('<th>Site name</th>').join(''));
