@@ -42,7 +42,7 @@ const MAX_FAILED_LOGINS = 8; // per login ID in 15 minutes
 /** Roles: "ppt" = PPT team (own password, can create folders and generate the PPT); "uploader" = shared Admin login (photo upload only). */
 type Role = 'ppt' | 'uploader' | 'viewer';
 /** View-only logins (own password): may look at everything, change nothing. */
-const VIEWER_ACTIONS = new Set(['list', 'getPhoto', 'photoUrls', 'changePassword', 'siteTimeline', 'setContact', 'myContact']);
+const VIEWER_ACTIONS = new Set(['list', 'getPhoto', 'photoUrls', 'changePassword', 'siteTimeline', 'setContact', 'myContact', 'videoList']);
 
 function json(data: any, status = 200, cookie?: string) {
   const res = NextResponse.json(data, { status });
@@ -506,6 +506,58 @@ async function postHandler(req: NextRequest, body: any) {
         if (!isPpt) return pptOnly('delete site folders');
         const out = await deleteSite(payload);
         await logAccess(req, session.name, session.role, 'site_deleted', out.label);
+        return json({ ok: true }, 200, freshCookie);
+      }
+      case 'videoList': {
+        const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || '');
+        await assertSiteAccess(siteId, session);
+        const scope = isProjects() ? 'prj' : 'nro';
+        let q = sb().from('site_videos').select('*').eq('scope', scope).eq('site_id', siteId);
+        if (folderId) q = q.eq('folder_id', folderId);
+        const { data, error } = await q.order('uploaded_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        const videos = await Promise.all((data || []).map(async (v: any) => {
+          const { data: u } = await sb().storage.from('mat-videos').createSignedUrl(v.path, 3600);
+          return { id: v.id, folderId: v.folder_id, name: v.name, note: v.note, size: Number(v.size), origSize: Number(v.orig_size), secs: v.secs, by: v.uploaded_by, at: Number(v.uploaded_at), url: u?.signedUrl || '' };
+        }));
+        return json({ ok: true, videos }, 200, freshCookie);
+      }
+      case 'videoUrl': {
+        const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || '');
+        if (!siteId || !folderId) throw new Error('Site and folder are required');
+        await assertSiteAccess(siteId, session);
+        if (!(Number(payload.size) > 0) || Number(payload.size) > 50 * 1024 * 1024) throw new Error('The video is too large. The limit is 50 MB.');
+        const mime = String(payload.mime || '');
+        if (!/^video\/[a-z0-9.+-]+/i.test(mime)) throw new Error('Only video files can be uploaded here.');
+        const ext = /mp4/i.test(mime) ? 'mp4' : /quicktime/i.test(mime) ? 'mov' : 'webm';
+        const safe = (x: string) => x.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60) || 'x';
+        const path = `site/${isProjects() ? 'prj' : 'nro'}/${safe(siteId)}/${safe(folderId)}/${nowMs()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { data, error } = await sb().storage.from('mat-videos').createSignedUploadUrl(path);
+        if (error || !data) throw new Error(error?.message || 'Could not start the upload');
+        return json({ ok: true, path, url: data.signedUrl }, 200, freshCookie);
+      }
+      case 'videoDone': {
+        const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || ''), path = String(payload.path || '');
+        const scope = isProjects() ? 'prj' : 'nro';
+        if (!siteId || !folderId || !path.startsWith(`site/${scope}/`) || path.includes('..')) throw new Error('Bad upload');
+        await assertSiteAccess(siteId, session);
+        const dir = path.slice(0, path.lastIndexOf('/')), file = path.slice(path.lastIndexOf('/') + 1);
+        const { data: f } = await sb().storage.from('mat-videos').list(dir, { search: file });
+        if (!f?.length) throw new Error('The upload did not reach storage. Please try again.');
+        const row = { scope, site_id: siteId, folder_id: folderId, path, name: String(payload.name || 'video').slice(0, 120), note: String(payload.note || '').slice(0, 300), mime: String(payload.mime || '').slice(0, 60), size: Number(payload.size) || 0, orig_size: Number(payload.origSize) || 0, secs: Math.round(Number(payload.secs) || 0), uploaded_by: String(session.name || ''), uploaded_at: nowMs() };
+        const { error } = await sb().from('site_videos').insert(row);
+        if (error) throw new Error(error.message);
+        await touchUser(session.name, session.role);
+        return json({ ok: true }, 200, freshCookie);
+      }
+      case 'videoDel': {
+        const id = String(payload.id || '');
+        const { data: v } = await sb().from('site_videos').select('path,uploaded_by,site_id').eq('id', id).maybeSingle();
+        if (!v) throw new Error('This video no longer exists.');
+        await assertSiteAccess(String(v.site_id), session);
+        if (!isPpt && String(v.uploaded_by).toLowerCase() !== String(session.name || '').toLowerCase()) throw new Error('Only the person who uploaded it or the PPT team can delete it.');
+        await sb().storage.from('mat-videos').remove([v.path]);
+        await sb().from('site_videos').delete().eq('id', id);
         return json({ ok: true }, 200, freshCookie);
       }
       case 'uploadUrl': {

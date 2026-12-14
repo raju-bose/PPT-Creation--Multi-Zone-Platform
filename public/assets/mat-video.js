@@ -85,6 +85,8 @@ function ensure(){
   if(window.__mvKeep&&window.__mvKeep.dataset.ro===CUR){site.appendChild(window.__mvKeep);return}
   const b=box(CUR);window.__mvKeep=b;site.appendChild(b);list(CUR,b);
 }
+window.vidShrink=compress;window.vidDur=durOf;
+if(!/^\/materials/.test(location.pathname))return;
 const site=document.getElementById('site');
 if(site)new MutationObserver(()=>ensure()).observe(site,{childList:true,attributes:true,attributeFilter:['hidden']});
 })();
