@@ -24,4 +24,8 @@ async function load(site){
   const key=fileKey(site)+"#"+aiKey(site); const cur=store[site.id];`);
 rep("  if(!key){ st.data=null; return null; }", "  if(!fileKey(site)){ st.data=pxAi(site,null); return st.data; }");
 rep("    st.data=D; st.files=names; st.loading=null; return D;", "    D=pxAi(site,D); st.data=D; st.files=names; st.loading=null; return D;");
+// The cache key above now includes the AI serials, so the checks that decide whether to re-read the Excel must use
+// the same key. Otherwise opening a site re-reads and redraws without end and the page stops responding.
+rep("function variant(V,site,opts){\n  const key=fileKey(site);", "function variant(V,site,opts){\n  const key=fileKey(site)+\"#\"+aiKey(site);");
+rep("if(!st || st.key!==fileKey(site) || st.data===undefined)", "if(!st || st.key!==fileKey(site)+\"#\"+aiKey(site) || st.data===undefined)");
 fs.writeFileSync(F, s);
