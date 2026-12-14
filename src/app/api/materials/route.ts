@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
     return json({ ok: false, error: 'Bad request' }, 400);
   }
   const db = sb();
-  if (s.role === 'viewer' && !['list', 'recoList'].includes(String(body.action || ''))) {
+  if (s.role === 'viewer' && !['list', 'recoList', 'videoList'].includes(String(body.action || ''))) {
     return json({ ok: false, error: 'This login is view only. You can look at the material reconciliation but not change anything.' }, 403);
   }
   try {
@@ -132,6 +132,49 @@ Reply ONLY with JSON: {"rows": [{"i": <index>, "qty": <number>, "found": "<short
         }
         console.error('materials deliveredQty failed', last);
         throw new Error('AI could not read the document. Please try again or use the Excel file.');
+      }
+      case 'videoList': {
+        const ro = roOf(body.ro);
+        const { data, error } = await db.from('mat_videos').select('*').eq('ro', ro).order('uploaded_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        const vids = await Promise.all((data || []).map(async (v: any) => {
+          const { data: u } = await db.storage.from('mat-videos').createSignedUrl(v.path, 3600);
+          return { id: v.id, name: v.name, note: v.note, size: Number(v.size), origSize: Number(v.orig_size), secs: v.secs, by: v.uploaded_by, at: Number(v.uploaded_at), url: u?.signedUrl || '' };
+        }));
+        return json({ ok: true, videos: vids });
+      }
+      case 'videoUrl': {
+        const ro = roOf(body.ro);
+        if (!ro) throw new Error('RO code missing.');
+        const { data: site } = await db.from('mat_sites').select('ro').eq('ro', ro).maybeSingle();
+        if (!site) throw new Error('Create the site folder first.');
+        if (!(Number(body.size) > 0) || Number(body.size) > 50 * 1024 * 1024) throw new Error('The video is too large. The limit is 50 MB.');
+        const mime = String(body.mime || '');
+        if (!/^video\/[a-z0-9.+-]+/i.test(mime)) throw new Error('Only video files can be uploaded here.');
+        const ext = /mp4/i.test(mime) ? 'mp4' : /quicktime/i.test(mime) ? 'mov' : 'webm';
+        const path = `${ro}/${nowMs()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { data, error } = await db.storage.from('mat-videos').createSignedUploadUrl(path);
+        if (error || !data) throw new Error(error?.message || 'Could not start the upload');
+        return json({ ok: true, path, url: data.signedUrl });
+      }
+      case 'videoDone': {
+        const ro = roOf(body.ro), path = String(body.path || '');
+        if (!ro || !path.startsWith(ro + '/') || path.includes('..')) throw new Error('Bad upload');
+        const { data: f } = await db.storage.from('mat-videos').list(ro, { search: path.slice(ro.length + 1) });
+        if (!f?.length) throw new Error('The upload did not reach storage. Please try again.');
+        const row = { ro, path, name: String(body.name || 'video').slice(0, 120), note: String(body.note || '').slice(0, 300), mime: String(body.mime || '').slice(0, 60), size: Number(body.size) || 0, orig_size: Number(body.origSize) || 0, secs: Math.round(Number(body.secs) || 0), uploaded_by: s.name, uploaded_at: nowMs() };
+        const { error } = await db.from('mat_videos').insert(row);
+        if (error) throw new Error(error.message);
+        return json({ ok: true });
+      }
+      case 'videoDel': {
+        const id = String(body.id || '');
+        const { data: v } = await db.from('mat_videos').select('path,uploaded_by').eq('id', id).maybeSingle();
+        if (!v) throw new Error('This video no longer exists.');
+        if (s.role !== 'ppt' && String(v.uploaded_by).toLowerCase() !== String(s.name).toLowerCase()) throw new Error('Only the person who uploaded it or the PPT team can delete it.');
+        await db.storage.from('mat-videos').remove([v.path]);
+        await db.from('mat_videos').delete().eq('id', id);
+        return json({ ok: true });
       }
       case 'recoList': {
         const { data, error } = await db.from('reco_sheets').select('*').order('ro');
