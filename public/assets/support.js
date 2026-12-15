@@ -75,3 +75,5 @@
       .then(function () { btn.disabled = false; log.scrollTop = log.scrollHeight; });
   };
 })();
+/* live status (who is online on which page) */
+(function () { if (document.querySelector('script[src^="/assets/live.js"]')) return; var s = document.createElement('script'); s.src = '/assets/live.js'; s.defer = true; document.head.appendChild(s); })();
