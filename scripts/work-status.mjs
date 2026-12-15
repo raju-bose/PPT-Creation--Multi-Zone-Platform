@@ -4,6 +4,7 @@
  *  red    = not working (no status set; the default)
  *  green  = work going on (set by tapping green; kept fresh by photo uploads to that site)
  *  yellow = paused: green was set but nothing happened on the site for 30 minutes (automatic), or set by hand
+ *  green or yellow with nothing on the site for 12 hours counts as not working, so old statuses leave the LIVE strip
  * Status is saved with the 'setWork' API action; the app's 20-second refresh keeps every viewer up to date.
  */
 import fs from 'node:fs';
@@ -19,10 +20,10 @@ const B = '\'<div class="af-card-btns">';
 if (!js.includes(B)) { log('dashboard card buttons not found. Stopping the build.'); process.exit(1); }
 
 const CODE = String.raw`/* work status lights + live strip */
-const WK={red:['Not working','#c62828'],yellow:['Paused','#f9a825'],green:['Work going on','#2e7d32']},WK_IDLE=30*60000;
+const WK={red:['Not working','#c62828'],yellow:['Paused','#f9a825'],green:['Work going on','#2e7d32']},WK_IDLE=30*60000,WK_STALE=12*3600000;
 function wkAgo(t){if(!t)return'';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}
 function wkLast(s){let t=Number(s.workAt)||0;for(const p of (S.photos||[]))if(p.siteId===s.id&&p.uploadedAt>t)t=p.uploadedAt;return t}
-function wkEff(s){const k=s.workStatus;if(k==='green')return Date.now()-wkLast(s)>WK_IDLE?'yellow':'green';return k==='yellow'?'yellow':'red'}
+function wkEff(s){const k=s.workStatus,idle=Date.now()-wkLast(s);if((k==='green'||k==='yellow')&&idle>WK_STALE)return 'red';if(k==='green')return idle>WK_IDLE?'yellow':'green';return k==='yellow'?'yellow':'red'}
 function wkBtns(s){const e=wkEff(s),auto=e==='yellow'&&s.workStatus==='green';return '<div class="wk-btns wk-on-'+e+'" style="display:flex;gap:10px;margin:8px 0 4px;align-items:center;flex-wrap:wrap">'+['red','yellow','green'].map(k=>{const on=e===k;return '<button type="button" data-wk="'+k+'" data-wk-site="'+esc(s.id)+'" title="'+WK[k][0]+'" aria-label="'+WK[k][0]+'" aria-pressed="'+on+'" class="wk-l wk-l-'+k+(on?' wk-l-on':'')+'" style="--c:'+WK[k][1]+'"></button>'}).join('')+'<span style="font-size:12px;font-weight:600;color:'+WK[e][1]+'">'+WK[e][0]+(auto?' · no work for 30 min':'')+'</span>'+(s.workStatus?'<span style="font-size:11px;color:var(--ink-3)">'+esc(s.workBy||'')+' · '+wkAgo(wkLast(s))+'</span>':'')+'</div>'}
 window.wkBtns=wkBtns;
 /* the account menu (tap the round initial) opens above the Zones bar, so Access history / Change my password are not hidden behind it */
