@@ -77,3 +77,8 @@
 })();
 /* live status (who is online on which page) */
 (function () { if (document.querySelector('script[src^="/assets/live.js"]')) return; var s = document.createElement('script'); s.src = '/assets/live.js'; s.defer = true; document.head.appendChild(s); })();
+
+/* Auto clean-up of old data kept on the device (runs once a day): expired site lists, the old file cache, leftover shared files. */
+(function(){try{var D=864e5,now=Date.now(),last=+localStorage.getItem('ppt-clean-at')||0;if(now-last<D)return;localStorage.setItem('ppt-clean-at',now);
+Object.keys(localStorage).forEach(function(k){if(k.indexOf('ppt-list-cache:')===0){try{var c=JSON.parse(localStorage.getItem(k));if(!c||now-c.t>3*D)localStorage.removeItem(k)}catch(e){localStorage.removeItem(k)}}});
+if(window.caches)caches.keys().then(function(ks){ks.forEach(function(k){if(k==='ppt-shell-v1'||(k==='clr-share'&&location.pathname.indexOf('/clearance')!==0))caches.delete(k)})});}catch(e){}})();

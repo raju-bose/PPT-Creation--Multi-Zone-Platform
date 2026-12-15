@@ -2,7 +2,13 @@
    - Versioned files (/assets/...?v=..., /assets/vendor/...) are served from a local cache after the first visit.
    - The app pages are fetched fresh; if the network takes over 4 s (or is down) the last copy opens instead.
    API calls are never cached. */
-const CACHE = 'ppt-shell-v1';
+const CACHE = 'ppt-shell-v2';
+/* Auto clean-up: when a newer version of a file is cached, older copies of it are deleted; at most 150 files are kept. */
+async function trim(c, keep) {
+  const keys = await c.keys(); const u = new URL(keep.url);
+  for (const k of keys) { const ku = new URL(k.url); if (ku.pathname === u.pathname && ku.search !== u.search) await c.delete(k); }
+  const left = await c.keys(); for (let i = 0; i < left.length - 150; i++) await c.delete(left[i]);
+}
 const PAGES = ['/platform.html', '/projects.html'];
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
@@ -20,7 +26,7 @@ self.addEventListener('fetch', (e) => {
       const hit = await c.match(req);
       if (hit) return hit;
       const res = await fetch(req);
-      if (res.ok) c.put(req, res.clone());
+      if (res.ok) { await c.put(req, res.clone()); trim(c, req).catch(() => {}); }
       return res;
     }));
     return;
