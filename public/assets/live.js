@@ -60,6 +60,7 @@
         }).join('') : '<div class="u"><small>No work yet</small></div>');
       });
     }
+    if (j.admin) html += '<a href="/activity/" target="_blank" style="display:block;margin-top:8px;padding:7px;border-radius:6px;background:#1565c0;color:#fff;text-align:center;text-decoration:none;font-weight:600">📜 Full activity log</a>';
     pan.innerHTML = html;
     document.getElementById('lv-x').onclick = function () { open = false; draw(); };
   }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { geminiModels } from '@/lib/gemini';
 import { claudeVision, CLAUDE_MODEL } from '@/lib/claude';
 import { APP_COOKIE, nowMs, sb, verifySession } from '@/lib/core';
+import { withActivity } from '@/lib/activity';
 
 /** Clearance Mails (/clearance): site folders (clr_sites) → clearance subfolders → photos (bucket "clearance") → .eml draft. */
 export const runtime = 'nodejs';
@@ -14,6 +15,12 @@ const keyOf = (v: unknown) => String(v == null ? '' : v).trim().replace(/[^A-Za-
 const BUCKET = 'clearance';
 
 export async function POST(req: NextRequest) {
+  let b0: any = {};
+  try { b0 = JSON.parse((await req.clone().text()) || '{}'); } catch {}
+  return withActivity(req, 'clearance', b0, () => handle(req));
+}
+
+async function handle(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
   if (!s) {
     console.error('[clearance] not signed in (no/expired session cookie)');
@@ -73,6 +80,7 @@ export async function POST(req: NextRequest) {
         return json({ ok: true, updatedBy: s.name, updatedAt: nowMs() });
       }
       case 'delete': {
+        if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team (admin) can delete.' }, 403);
         const ro = roOf(body.ro);
         const { data: files } = await db.storage.from(BUCKET).list(ro, { limit: 1000 });
         for (const f of files || []) {
@@ -247,7 +255,10 @@ Reply ONLY with JSON: {"slot": <index or -1>, "conf": <0..1 how sure>, "why": "<
         console.error('[clearance client]', s.name, String(body.msg || '').slice(0, 500));
         return json({ ok: true });
       }
+      case 'mailed': // only written to the activity log
+        return json({ ok: true });
       case 'delphoto': {
+        if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team (admin) can delete photos.' }, 403);
         const p = String(body.path || '');
         if (!/^[A-Z0-9_-]+\/[A-Za-z0-9_-]+\/[^/]+$/.test(p)) throw new Error('Bad path.');
         const { error } = await db.storage.from(BUCKET).remove([p]);

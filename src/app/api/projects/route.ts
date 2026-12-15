@@ -1,3 +1,4 @@
+import { withActivity } from '@/lib/activity';
 import { NextRequest, NextResponse } from 'next/server';
 import { APP_COOKIE, loginKey, nowMs, sb, verifySession } from '@/lib/core';
 
@@ -84,6 +85,12 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  let b0: any = {};
+  try { b0 = JSON.parse((await req.clone().text()) || '{}'); } catch {}
+  return withActivity(req, 'prjsetup', b0, () => handle(req));
+}
+
+async function handle(req: NextRequest) {
   let body: any = {};
   try {
     body = JSON.parse((await req.text()) || '{}');
