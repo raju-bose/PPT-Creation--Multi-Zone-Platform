@@ -120,6 +120,7 @@ const SCH={};const schN=x=>String(x||'').toLowerCase().replace(/\s+\d+$/,'').rep
 function ipFill(s){const ro=s.ro;if(SCH[ro]===undefined){SCH[ro]=null;fetch('/api/ipscheme?ro='+encodeURIComponent(ro),{credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(j=>{SCH[ro]=j&&j.ok?j:{rows:[]};if(CUR===ro&&(j.rows||[]).length)render()}).catch(()=>{SCH[ro]={rows:[]}});return}
  const sc=SCH[ro];if(!sc||!sc.rows||!sc.rows.length)return;const left=sc.rows.slice();let changed=false;
  s.items.forEach(i=>{const n=schN(i.desc);if(!n)return;const mine=[];for(let k=0;k<left.length;)if(schN(left[k].name)===n)mine.push(left.splice(k,1)[0]);else k++;
+  if(!mine.length){const want=Math.max(1,ensureUnits(i).length);for(let k=0;k<left.length&&mine.length<want;){const m=schN(left[k].name);if(m&&m.length>2&&n.length>2&&(m.includes(n)||n.includes(m)))mine.push(left.splice(k,1)[0]);else k++}}
   if(!mine.length)return;const U=ensureUnits(i);mine.forEach((h,k)=>{const u=U[k];if(u&&clean(u.ip)!==h.ip){u.ip=h.ip;changed=true}});syncItem(i)});
  if(changed&&!VIEWONLY){try{save(ro)}catch(e){}}}
 function syncItem(i){const U=i.units||[];i.make=uniq(U.map(u=>u.make)).join(', ');i.model=uniq(U.map(u=>u.model)).join(', ');i.dev=uniq(U.map(u=>u.dev)).join(', ');
