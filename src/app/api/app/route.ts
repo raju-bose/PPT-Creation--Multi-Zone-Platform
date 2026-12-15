@@ -1117,7 +1117,7 @@ async function photoUrls(payload: any) {
     .slice(0, 1000);
   const urls: Record<string, string> = {};
   if (!ids.length) return { ok: true, urls };
-  const { data, error } = await sb().storage.from(B()).createSignedUrls(ids, 900);
+  const { data, error } = await sb().storage.from(B()).createSignedUrls(ids, 3600);
   if (error) throw new Error(error.message);
   for (const d of data || []) if (d.path && d.signedUrl) urls[d.path] = d.signedUrl;
   return { ok: true, urls };
