@@ -1,4 +1,4 @@
-{"source":"device-make-model-master.xlsx","updated":"2026-12-11","cols":["make","model","device","sub"],"devices":[{"make":"ACCORD","model":"EPS","device":"EPS","sub":""},
+{"source":"device-make-model-master.xlsx","updated":"2026-12-15","cols":["make","model","device","sub"],"devices":[{"make":"ACCORD","model":"EPS","device":"EPS","sub":""},
 {"make":"ACCURATE INDUSTRIAL CONTROLS","model":"ASSE100050","device":"Riser Pipe Lock 1","sub":""},
 {"make":"ACCURATE INDUSTRIAL CONTROLS","model":"ASSE100051","device":"Manual Dip Lock 1","sub":""},
 {"make":"ACCURATE INDUSTRIAL CONTROLS","model":"ASSE100052","device":"Fill Pipe Lock 2","sub":""},
@@ -38,6 +38,7 @@
 {"make":"HIKVISION","model":"DS-2CD4012FWD-A","device":"CCTV","sub":"BULLET"},
 {"make":"HP","model":"HP 280 Pro G6 Microtower PC","device":"BOSS PC","sub":""},
 {"make":"HP","model":"MONITOR","device":"Monitor","sub":""},
+{"make":"INNOTRONIX","model":"ILT-JIOBP-MASTER V2","device":"EPS - Controller Unit","sub":"Master (Innotronix Labs & Trading Pvt. Ltd., Pune)"},
 {"make":"LENOVO","model":"BOSS PC","device":"BOSS PC","sub":""},
 {"make":"LENOVO","model":"MONITOR","device":"Monitor","sub":""},
 {"make":"OMANTEK","model":"ATG","device":"ATG","sub":""},
