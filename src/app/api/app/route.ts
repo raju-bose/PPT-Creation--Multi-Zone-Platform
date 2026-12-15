@@ -226,7 +226,8 @@ async function findEngineerByName(id: string): Promise<any | null> {
   if (!key) return null;
   const { data, error } = await sb().from('app_users').select('*').eq('role', 'uploader').not('email', 'is', null);
   if (error) throw new Error('The user list could not be read.');
-  for (const u of data || []) {
+  // a switched-off duplicate (same name, other spelling) must not shadow the person's working login
+  for (const u of [...(data || [])].sort((x: any, y: any) => Number(x.active === false) - Number(y.active === false))) {
     if (loginKey(u.login_id) === key || (u.phone && loginKey(u.phone) === key)) return u;
     if (Array.isArray(u.aliases) && u.aliases.some((a: string) => loginKey(a) === key)) return u;
   }
@@ -426,6 +427,16 @@ async function login(req: NextRequest, payload: any) {
     await logAccess(req, eng.login_id, 'uploader', 'login', 'Signed in (engineer, own password)');
     return json({ ok: true, user: userOut(es) }, 200, signSession(es));
   }
+  // a name whose every engineer record is switched off cannot sign in with the shared password either
+  try {
+    const key = loginKey(id);
+    const { data: rows } = await sb().from('app_users').select('login_id, active').eq('role', 'uploader');
+    const same = (rows || []).filter((u: any) => loginKey(u.login_id) === key);
+    if (same.length && same.every((u: any) => u.active === false)) {
+      await logAccess(req, id, 'uploader', 'login_failed', 'Login is switched off');
+      return json({ ok: false, error: 'This login is switched off. Ask Raju Bose.' }, 403);
+    }
+  } catch { /* the check is best effort */ }
   if (password !== adminPassword()) {
     await logAccess(req, id, 'uploader', 'login_failed', 'Wrong password');
     return json({ ok: false, error: 'Wrong access code or session expired. Please sign in again.' }, 401);
