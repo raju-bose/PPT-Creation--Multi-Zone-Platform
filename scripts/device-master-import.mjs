@@ -33,6 +33,9 @@ for (const r of a.slice(h + 1)) {
     if (sub && !had.sub.split(' / ').includes(sub)) had.sub = had.sub ? had.sub + ' / ' + sub : sub;
   }
 }
+// devices added by hand (not in the master Excel): kept on every re-import
+const EXTRA = [{ make: 'INNOTRONIX', model: 'ILT-JIOBP-MASTER V2', device: 'EPS - Controller Unit', sub: 'Master (Innotronix Labs & Trading Pvt. Ltd., Pune)' }];
+for (const e of EXTRA) if (!byKey.has(e.make + '|' + e.model.toUpperCase())) byKey.set(e.make + '|' + e.model.toUpperCase(), e);
 const devices = [...byKey.values()];
 devices.sort((x, y) => x.make.localeCompare(y.make) || x.model.localeCompare(y.model));
 const out = { source: src.split('/').pop(), updated: new Date().toISOString().slice(0, 10), cols: ['make', 'model', 'device', 'sub'], devices };

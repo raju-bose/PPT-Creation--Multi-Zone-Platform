@@ -85,7 +85,7 @@ const devLabel=d=>d?d.device+(d.sub?' · '+d.sub:''):'';
 const masterOf=(make,model)=>MASTER&&MASTER.find(d=>d.make===make&&d.model===model);
 /* find the master entry for a free-text model (from the inventory or an older saved value) */
 const MKEY=s=>NORM(s).replace(/^MERAKI/,'').replace(/HW$/,'');
-const MAKE_ALIAS={RELCON:'RAILCON',RELCONSYSTEM:'RAILCON',GALLER:'GALLER',LMDHITECHINDIAGALLER:'GALLER'};
+const MAKE_ALIAS={RELCON:'RAILCON',RELCONSYSTEM:'RAILCON',GALLER:'GALLER',LMDHITECHINDIAGALLER:'GALLER',INNOTRONIXLABS:'INNOTRONIX',INNOTRONIXLABSTRADING:'INNOTRONIX'};
 /* free-text make (Dahua, Lenovo PVT LTD, DYNALOG (INDIA) LTD.) → the Device Master make, or '' */
 function canonMake(make){if(!MASTER||!make)return'';const k=NORM(make);if(!k)return'';if(MAKE_ALIAS[k])return MAKE_ALIAS[k];
  return MAKES.find(m=>NORM(m)===k)||MAKES.find(m=>NORM(m).length>=2&&k.startsWith(NORM(m)))||MAKES.find(m=>NORM(m).length>=4&&k.includes(NORM(m)))||Object.keys(MAKE_ALIAS).filter(a=>k.includes(a)).map(a=>MAKE_ALIAS[a])[0]||''}
