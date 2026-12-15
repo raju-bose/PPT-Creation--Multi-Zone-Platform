@@ -1044,8 +1044,26 @@ async function updateSite(payload: any) {
   }
   if (site.dprStart !== undefined) patch.dpr_start = cleanDate(site.dprStart);
   if (Array.isArray(site.subfolders)) patch.subfolders = site.subfolders;
+  // RO code change: must be unique; records kept by RO code elsewhere move with it
+  let oldCode = '', newCode = '';
+  if (site.code !== undefined) {
+    newCode = String(site.code).trim().toUpperCase().replace(/\s+/g, '');
+    if (!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(newCode)) throw new Error('RO code: letters and numbers only.');
+    const { data: cur } = await sb().from(T('sites')).select('code').eq('id', String(payload.id)).maybeSingle();
+    oldCode = String(cur?.code || '');
+    if (newCode !== oldCode) {
+      const { data: clash } = await sb().from(T('sites')).select('id').ilike('code', newCode).neq('id', String(payload.id)).limit(1);
+      if (clash && clash.length) throw new Error('RO code ' + newCode + ' is already used by another site folder.');
+      patch.code = newCode;
+    }
+  }
   const { error } = await sb().from(T('sites')).update(patch).eq('id', String(payload.id));
   if (error) throw new Error(error.message);
+  if (patch.code && oldCode) {
+    for (const [t, c] of [['clr_sites', 'ro'], ['mat_sites', 'ro'], ['mat_videos', 'ro'], ['reco_sheets', 'ro'], ['site_signoffs', 'code'], ['client_feedback', 'code']]) {
+      try { await sb().from(t).update({ [c]: newCode }).eq(c, oldCode); } catch { /* best effort */ }
+    }
+  }
   return { ok: true };
 }
 
