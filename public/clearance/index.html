@@ -271,7 +271,7 @@ function aiPick(){let i=document.getElementById('aif');if(!i){i=document.createE
   const got=()=>{const fs=[...(i.files||[])];if(!fs.length)return;i.value='';aiMsg('📥 '+fs.length+' photo(s) – AI starting…');SHARED.push(...fs);aiGo()};i.addEventListener('change',got);i.addEventListener('input',got)}
  api('clientlog',{msg:'aiPick opened ro='+CUR+' type='+SUB+' | '+navigator.userAgent.slice(0,120)}).catch(()=>{});i.click()}
 /* PPT folders that belong to each clearance mail, by PPT folder name */
-const PPTF={OEM_MMS:/\bMMS\b|head ?count/i,OEM_AMS:/activity monitoring|\bAMS\b/i,OEM_EPS:/\bEPS\b|price sign/i,OEM_IPC:/\bIPC\b|industrial pc/i,OEM_OPT:/\bOPT\b/i,
+const PPTF={OEM_MMS:/\bMMS\b|head ?count/i,OEM_AMS:/activity monitoring|\bAMS\b/i,OEM_EPS:/\bEPS\b|price sign/i,OEM_IPC:/\bIPC\b|industrial pc/i,OEM_OPT:/\bOPT\b|device serial/i,
  CCTV:/CCTV|\bNVR\b|IT Rack|Hard Disk/i,ATG:/\bATG\b|tank|sensor|sump|probe|\bJB\b|chamber|inventory|\bFPL\b|dip|hooter|interstitial/i,
  AUTOMATION:/\bFCC\b|forecourt|online status|nozzle|instrument panel|\bBOS\b/i,JIO_AIRFIBER:/air ?fiber|router|wi-?fi|access point|M Store|IT Rack/i};
 function pptOnly(ph){const re=PPTF[SUB]||(isAtg(SUB)?PPTF.ATG:null);if(!re)return ph;const k=ph.filter(p=>re.test(p.folderName||''));return k}
