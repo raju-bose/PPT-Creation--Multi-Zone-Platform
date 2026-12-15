@@ -220,6 +220,19 @@ async function findEngineer(id: string): Promise<any | null> {
   return null;
 }
 
+/** Engineer row (any, with or without a personal password) matched by name, phone or alias, for e-mail code login. */
+async function findEngineerByName(id: string): Promise<any | null> {
+  const key = loginKey(id);
+  if (!key) return null;
+  const { data, error } = await sb().from('app_users').select('*').eq('role', 'uploader').not('email', 'is', null);
+  if (error) throw new Error('The user list could not be read.');
+  for (const u of data || []) {
+    if (loginKey(u.login_id) === key || (u.phone && loginKey(u.phone) === key)) return u;
+    if (Array.isArray(u.aliases) && u.aliases.some((a: string) => loginKey(a) === key)) return u;
+  }
+  return null;
+}
+
 function makeSession(name: string, role: Role, owner: boolean) {
   return { uid: name, name, role, owner, v: SESSION_VERSION, exp: Date.now() + SESSION_MS };
 }
@@ -375,6 +388,29 @@ async function login(req: NextRequest, payload: any) {
   // everyone else (engineers): their own name with the shared password, so the history shows who it was
   if (/^(admin|administrator|user|test|engineer|guest)$/.test(loginKey(id)) || loginKey(id).length < 3) {
     return json({ ok: false, error: 'Enter your own name (for example “Suresh Patil”), not “' + id + '”. Use the engineer password from your team lead.' }, 400);
+  }
+  // an engineer with an e-mail saved (and mail set up): the one-time code replaces any password
+  let otpEng: any = null;
+  try { otpEng = await findEngineerByName(id); } catch { /* fall back to passwords */ }
+  if (otpEng && otpChannels(otpEng).length) {
+    if (otpEng.active === false) return json({ ok: false, error: 'This login is switched off. Ask Raju Bose.' }, 403);
+    const chs = otpChannels(otpEng);
+    if (payload.otpSend) {
+      try { const c = await sendOtp(otpEng, String(payload.otpSend)); return json({ ok: false, needOtp: true, sent: c, channels: chs, login: otpEng.login_id }, 200); }
+      catch (e: any) { return json({ ok: false, needOtp: true, channels: chs, login: otpEng.login_id, error: e?.message || 'The code could not be sent.' }, 200); }
+    }
+    if (!payload.otpCode) return json({ ok: false, needOtp: true, channels: chs, login: otpEng.login_id, error: 'This login uses a one-time code. Choose where to get it.' }, 200);
+    let good = false;
+    try { good = await checkOtp(otpEng, String(payload.otpCode)); }
+    catch (e: any) { return json({ ok: false, needOtp: true, channels: chs, login: otpEng.login_id, error: e?.message }, 401); }
+    if (!good) {
+      await logAccess(req, otpEng.login_id, 'uploader', 'login_failed', 'Wrong login code');
+      return json({ ok: false, needOtp: true, channels: chs, login: otpEng.login_id, error: 'That code is not right.' }, 401);
+    }
+    const os = makeSession(otpEng.login_id, 'uploader', false);
+    await touchUser(otpEng.login_id, 'uploader');
+    await logAccess(req, otpEng.login_id, 'uploader', 'login', 'Signed in (engineer, e-mail code)');
+    return json({ ok: true, user: userOut(os) }, 200, signSession(os));
   }
   // an engineer with a personal password: that password only, engineer access only
   let eng: any = null;
