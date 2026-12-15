@@ -803,9 +803,10 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
         if (error) throw new Error(error.message);
         const files = (data || []).filter((f) => /\.(pptx|pdf)$/.test(f.name));
         const signed = files.length ? (await sb().storage.from('ppt-versions').createSignedUrls(files.map((f) => siteId + '/' + f.name), 3600)).data || [] : [];
-        const versions = files.map((f, i) => {
+        const byPath = new Map(signed.map((x: any) => [x.path, x.signedUrl]));
+        const versions = files.map((f) => {
           const [t, w] = f.name.replace(/\.(pptx|pdf)$/, '').split('__');
-          return { at: Number(t) || 0, by: String(w || '').replace(/_/g, ' '), size: Number((f.metadata as any)?.size) || 0, kind: f.name.endsWith('.pdf') ? 'pdf' : 'pptx', url: signed[i]?.signedUrl || '' };
+          return { at: Number(t) || 0, by: String(w || '').replace(/_/g, ' '), size: Number((f.metadata as any)?.size) || 0, kind: f.name.endsWith('.pdf') ? 'pdf' : 'pptx', url: byPath.get(siteId + '/' + f.name) || '' };
         });
         return json({ ok: true, versions }, 200, freshCookie);
       }
