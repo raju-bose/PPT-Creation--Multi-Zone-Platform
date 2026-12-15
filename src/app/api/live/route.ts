@@ -20,12 +20,18 @@ async function lastWork(db: any, now: number) {
     return (data || []).map((r: any) => ({ name: r[by], ro: r[ro] || '', at: Number(r[at]) || 0 }));
   };
   const photos = async (table: string, sites: string) => {
-    const { data } = await db.from(table).select('site_id,uploaded_by,uploaded_at').order('uploaded_at', { ascending: false }).limit(3);
+    const { data } = await db.from(table).select('site_id,uploaded_by,uploaded_at').order('uploaded_at', { ascending: false }).limit(60);
     const ids = [...new Set((data || []).map((r: any) => r.site_id))];
     const { data: st } = ids.length ? await db.from(sites).select('id,code').in('id', ids) : { data: [] };
     const code: Record<string, string> = {};
     (st || []).forEach((x: any) => (code[x.id] = x.code));
-    return (data || []).map((r: any) => ({ name: r.uploaded_by || '', ro: code[r.site_id] || '', at: Number(r.uploaded_at) || 0 }));
+    const seen = new Set<string>(), out: any[] = [];
+    for (const r of data || []) {
+      const x = { name: r.uploaded_by || '', ro: code[r.site_id] || '', at: Number(r.uploaded_at) || 0 };
+      if (!x.name || seen.has(x.name + '|' + x.ro)) continue;
+      seen.add(x.name + '|' + x.ro); out.push(x); if (out.length >= 3) break;
+    }
+    return out;
   };
   const [nro, projects, clearance, materials, reco] = await Promise.all([
     photos('photos', 'sites'),
