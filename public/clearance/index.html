@@ -270,13 +270,19 @@ function aiPaste(fs){SHARED.push(...fs);aiMsg('📥 '+SHARED.length+' photo(s) �
 function aiPick(){let i=document.getElementById('aif');if(!i){i=document.createElement('input');i.type='file';i.id='aif';i.multiple=true;i.accept='image/*,video/*';i.style.cssText='position:fixed;left:-999px;top:0;opacity:0';document.body.appendChild(i);
   const got=()=>{const fs=[...(i.files||[])];if(!fs.length)return;i.value='';aiMsg('📥 '+fs.length+' photo(s) – AI starting…');SHARED.push(...fs);aiGo()};i.addEventListener('change',got);i.addEventListener('input',got)}
  api('clientlog',{msg:'aiPick opened ro='+CUR+' type='+SUB+' | '+navigator.userAgent.slice(0,120)}).catch(()=>{});i.click()}
+/* PPT folders that belong to each clearance mail, by PPT folder name */
+const PPTF={OEM_MMS:/\bMMS\b|head ?count/i,OEM_AMS:/activity monitoring|\bAMS\b/i,OEM_EPS:/\bEPS\b|price sign/i,OEM_IPC:/\bIPC\b|industrial pc/i,OEM_OPT:/\bOPT\b/i,
+ CCTV:/CCTV|\bNVR\b|IT Rack|Hard Disk/i,ATG:/\bATG\b|tank|sensor|sump|probe|\bJB\b|chamber|inventory|\bFPL\b|dip|hooter|interstitial/i,
+ AUTOMATION:/\bFCC\b|forecourt|online status|nozzle|instrument panel|\bBOS\b/i,JIO_AIRFIBER:/air ?fiber|router|wi-?fi|access point|M Store|IT Rack/i};
+function pptOnly(ph){const re=PPTF[SUB]||(isAtg(SUB)?PPTF.ATG:null);if(!re)return ph;const k=ph.filter(p=>re.test(p.folderName||''));return k}
+async function pptLoad(ph){const fs=new Array(ph.length);let n=0;await Promise.all(ph.map(async(p,i)=>{try{const b=await (await fetch(p.url)).blob();fs[i]=new File([b],p.name,{type:b.type||p.mime})}catch(e){}aiMsg('📂 Fetched '+(++n)+'/'+ph.length,1)}));return fs.filter(Boolean)}
 async function pptFetch(){if(!CUR||!SUB)return alert('Open the RO folder and clearance type first.');aiMsg('📂 Fetching photos from PPT folder…',1);try{const j=await api('pptPhotos',{ro:CUR});if(!j.photos.length){aiMsg('');return alert('No photos found in the PPT folder for '+CUR+'.')}
- const fs=[];let n=0;await Promise.all(j.photos.map(async p=>{try{const b=await (await fetch(p.url)).blob();fs.push(new File([b],p.name,{type:b.type||p.mime}))}catch(e){}aiMsg('📂 Fetched '+(++n)+'/'+j.photos.length,1)}));
+ const ph=pptOnly(j.photos);if(!ph.length){aiMsg('');return alert('No photos in the '+((typ(SUB)||{}).label||SUB)+' PPT folder(s) for '+CUR+'. Upload them in the PPT folder first, or use 🖼 Pick from PPT.')}
+ const fs=await pptLoad(ph);
  if(!fs.length)throw new Error('Could not download the photos.');SHARED=fs;await aiGo()}catch(e){aiMsg('');alert('PPT folder fetch problem: '+e.message)}}
 async function askAI(){if(!CUR||!SUB)return alert('Open the RO folder and clearance type first.');const R=reqList();if(!R.length)return alert('This mail has no photo folders yet – tap ✏ to add the required photos first.');
  const q=await askPanel(R);if(q==null)return;
- aiMsg('📂 Searching PPT folder photos…',1);try{const j=await api('pptPhotos',{ro:CUR});const fs=SHARED.filter(f=>/^image\//.test(f.type));let n=0;
-  await Promise.all(j.photos.map(async p=>{try{const b=await (await fetch(p.url)).blob();fs.push(new File([b],p.name,{type:b.type||p.mime}))}catch(e){}aiMsg('📂 Loaded '+(++n)+'/'+j.photos.length+' photos',1)}));
+ aiMsg('📂 Searching PPT folder photos…',1);try{const j=await api('pptPhotos',{ro:CUR});const fs=SHARED.filter(f=>/^image\//.test(f.type)).concat(await pptLoad(pptOnly(j.photos)));
   if(!fs.length){aiMsg('');return alert('No photos found for '+CUR+' in the PPT folder.')}
   const th=[];for(let i=0;i<fs.length;i++){th[i]=await tiny(fs[i]);aiMsg('🔎 Preparing '+(i+1)+'/'+fs.length,1)}
   const idx=fs.map((_,i)=>i).filter(i=>th[i]),best={};let done=0,note='';
