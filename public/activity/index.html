@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Activity log · PPT Platform</title>
+<style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:0;background:#f4f6f9;color:#222}header{background:#1565c0;color:#fff;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}header h1{font-size:18px;margin:0;flex:1}header a{color:#fff}
+.f{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;background:#fff;border-bottom:1px solid #ddd;align-items:end}.f label{font-size:12px;color:#555;display:flex;flex-direction:column;gap:3px}.f input,.f select{padding:6px;border:1px solid #bbb;border-radius:6px}
+button{padding:7px 14px;border:0;border-radius:6px;background:#1565c0;color:#fff;font-weight:600;cursor:pointer}button.g{background:#2e7d32}
+#sum{padding:8px 16px;font-size:13px;color:#444}table{border-collapse:collapse;width:100%;background:#fff;font-size:13px}th,td{padding:6px 8px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}th{background:#e3eaf5;position:sticky;top:0}
+tr.del td{background:#fdecea}.w{overflow:auto;max-height:calc(100vh - 190px);margin:0 16px 16px;border:1px solid #ddd;border-radius:8px}small{color:#777}#err{color:#c62828;padding:16px}</style></head><body>
+<header><h1>📜 Activity log</h1><span>Every change: photos, folders, clearance mail, material evaluation, deletions, sign-ins</span><a href="/platform.html">← Platform</a></header>
+<div class="f"><label>From<input type="date" id="from"></label><label>To<input type="date" id="to"></label>
+<label>Tool<select id="tool"><option value="">All</option><option value="nro">NRO platform</option><option value="projects">PPT Projects</option><option value="prjsetup">PPT Projects setup</option><option value="clearance">Clearance mail</option><option value="materials">Material evaluation</option><option value="login">Sign-in / account</option></select></label>
+<label>Person<input id="name" placeholder="name"></label><label>RO code<input id="ro" placeholder="e.g. HRC035" size="9"></label><label>Search<input id="q" placeholder="photo, mail…"></label>
+<label style="flex-direction:row;align-items:center;gap:5px"><input type="checkbox" id="dels">Only deletions</label>
+<button onclick="load()">Show</button><button class="g" onclick="xls()">⬇ Excel (CSV)</button></div>
+<div id="sum"></div><div id="err"></div><div class="w"><table><thead><tr><th>When (IST)</th><th>Person</th><th>Tool</th><th>What was done</th><th>RO / site</th><th>Details</th><th>Device</th></tr></thead><tbody id="tb"></tbody></table></div>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const d0=new Date(Date.now()-6*864e5),iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+$('from').value=iso(d0);$('to').value=iso(new Date());let ROWS=[];
+const fmt=t=>new Date(+t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+async function load(){$('err').textContent='';$('sum').textContent='Loading…';
+ const body={from:new Date($('from').value+'T00:00:00+05:30').getTime(),to:new Date($('to').value+'T23:59:59+05:30').getTime(),tool:$('tool').value,name:$('name').value,ro:$('ro').value,q:$('q').value,deletes:$('dels').checked};
+ const r=await fetch('/api/activity',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()).catch(e=>({ok:false,error:e.message}));
+ if(!r.ok){$('sum').textContent='';$('err').innerHTML=esc(r.error||'Error')+(/sign in/i.test(r.error||'')?' <a href="/platform.html">Sign in</a>':'');$('tb').innerHTML='';return}
+ ROWS=r.rows;const people=new Set(ROWS.map(x=>x.name)).size,dels=ROWS.filter(x=>/deleted/i.test(x.label)).length;
+ $('sum').textContent=ROWS.length+' entries · '+people+' people · '+dels+' deletions';
+ $('tb').innerHTML=ROWS.map(x=>`<tr class="${/deleted/i.test(x.label)?'del':''}"><td>${fmt(x.at)}</td><td>${esc(x.name)}<br><small>${esc(x.role)}</small></td><td>${esc(x.toolName)}</td><td>${esc(x.label)}</td><td><b>${esc(x.ro)}</b> ${esc(x.site)}</td><td>${esc(x.detail)}</td><td><small>${esc(x.device)}<br>${esc(x.ip)}</small></td></tr>`).join('')||'<tr><td colspan="7">No activity in this period.</td></tr>'}
+function xls(){const h=['When (IST)','Person','Role','Tool','What was done','RO','Site','Details','Device','IP'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const csv='﻿'+[h,...ROWS.map(x=>[fmt(x.at),x.name,x.role,x.toolName,x.label,x.ro,x.site,x.detail,x.device,x.ip])].map(r=>r.map(q).join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='activity-log-'+$('from').value+'-to-'+$('to').value+'.csv';a.click()}
+load();
+</script></body></html>

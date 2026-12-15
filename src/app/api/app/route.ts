@@ -7,6 +7,7 @@ import { readyCheck, saveGeo } from '@/lib/plus3';
 import { channels as otpChannels, sendOtp, checkOtp, setContact } from '@/lib/otp';
 import { audit, plans, samplePhoto, timeline } from '@/lib/plus5';
 import { pushTo } from '@/lib/push';
+import { withActivity } from '@/lib/activity';
 import {
   APP_COOKIE,
   SESSION_VERSION,
@@ -455,7 +456,8 @@ export async function POST(req: NextRequest) {
   } catch {
     return json({ ok: false, error: 'Bad request' }, 400);
   }
-  return SCOPE.run(body.scope === 'projects' ? 'projects' : 'nro', () => postHandler(req, body));
+  const scope = body.scope === 'projects' ? 'projects' : 'nro';
+  return withActivity(req, scope, body, () => SCOPE.run(scope, () => postHandler(req, body)));
 }
 
 async function postHandler(req: NextRequest, body: any) {
@@ -629,7 +631,7 @@ async function postHandler(req: NextRequest, body: any) {
         const { data: v } = await sb().from('site_videos').select('path,uploaded_by,site_id').eq('id', id).maybeSingle();
         if (!v) throw new Error('This video no longer exists.');
         await assertSiteAccess(String(v.site_id), session);
-        if (!isPpt && String(v.uploaded_by).toLowerCase() !== String(session.name || '').toLowerCase()) throw new Error('Only the person who uploaded it or the PPT team can delete it.');
+        if (!isPpt) return pptOnly('delete videos');
         await sb().storage.from('mat-videos').remove([v.path]);
         await sb().from('site_videos').delete().eq('id', id);
         return json({ ok: true }, 200, freshCookie);
@@ -920,7 +922,9 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
       }
       case 'deletePhoto': {
         await assertPhotoAccess(String(payload.id), session);
-        const { data: was } = await sb().from(T('photos')).select('site_id,file_name').eq('id', String(payload.id)).maybeSingle();
+        const { data: was } = await sb().from(T('photos')).select('site_id,file_name,uploaded_by,uploaded_at').eq('id', String(payload.id)).maybeSingle();
+        // only admins delete; an engineer may only take back a photo they took in the last 10 minutes (camera "retake")
+        if (!isPpt && !(was && String(was.uploaded_by || '').toLowerCase() === String(session.name || '').toLowerCase() && nowMs() - Number(was.uploaded_at || 0) < 10 * 60 * 1000)) return pptOnly('delete photos');
         const out = await deletePhoto(payload);
         if (was) await audit(isProjects() ? 'prj' : 'nro', was.site_id, 'deletePhoto', `Deleted photo ${was.file_name}`, session.name);
         return json(out, 200, freshCookie);

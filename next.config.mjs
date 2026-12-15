@@ -15,6 +15,7 @@ const nextConfig = {
       { source: '/clearance', destination: '/clearance/index.html' },
       { source: '/signoff', destination: '/signoff/index.html' },
       { source: '/portal', destination: '/portal/index.html' },
+      { source: '/activity', destination: '/activity/index.html' },
     ];
   },
 };

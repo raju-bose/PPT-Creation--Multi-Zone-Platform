@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { geminiModels } from '@/lib/gemini';
 import { claudeVision, CLAUDE_MODEL } from '@/lib/claude';
 import { APP_COOKIE, nowMs, sb, verifySession } from '@/lib/core';
+import { withActivity } from '@/lib/activity';
 
 /** Material Reconciliation (/materials): site folders in table mat_sites, shared by everyone signed in. */
 export const runtime = 'nodejs';
@@ -12,6 +13,12 @@ const json = (data: any, status = 200) => NextResponse.json(data, { status });
 const roOf = (v: unknown) => String(v == null ? '' : v).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20);
 
 export async function POST(req: NextRequest) {
+  let b0: any = {};
+  try { b0 = JSON.parse((await req.clone().text()) || '{}'); } catch {}
+  return withActivity(req, 'materials', b0, () => handle(req));
+}
+
+async function handle(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
   if (!s) return json({ ok: false, error: 'Please sign in again.' }, 401);
   let body: any = {};
@@ -171,7 +178,7 @@ Reply ONLY with JSON: {"rows": [{"i": <index>, "qty": <number>, "found": "<short
         const id = String(body.id || '');
         const { data: v } = await db.from('mat_videos').select('path,uploaded_by').eq('id', id).maybeSingle();
         if (!v) throw new Error('This video no longer exists.');
-        if (s.role !== 'ppt' && String(v.uploaded_by).toLowerCase() !== String(s.name).toLowerCase()) throw new Error('Only the person who uploaded it or the PPT team can delete it.');
+        if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team (admin) can delete videos.' }, 403);
         await db.storage.from('mat-videos').remove([v.path]);
         await db.from('mat_videos').delete().eq('id', id);
         return json({ ok: true });
@@ -194,11 +201,13 @@ Reply ONLY with JSON: {"rows": [{"i": <index>, "qty": <number>, "found": "<short
         return json({ ok: true, updatedBy: s.name, updatedAt: nowMs() });
       }
       case 'recoDelete': {
+        if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team (admin) can delete.' }, 403);
         const { error } = await db.from('reco_sheets').delete().eq('ro', roOf(body.ro));
         if (error) throw new Error(error.message);
         return json({ ok: true });
       }
       case 'delete': {
+        if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team (admin) can delete.' }, 403);
         const ro = roOf(body.ro);
         const { error } = await db.from('mat_sites').delete().eq('ro', ro);
         if (error) throw new Error(error.message);

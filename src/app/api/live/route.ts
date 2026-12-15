@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
     if (Math.random() < 0.05) await db.from('live_presence').delete().lt('at', now - 24 * 3600 * 1000);
     let last = null;
     try { last = await lastWork(db, now); } catch {}
-    return json({ ok: true, me: s.name, now, users: data || [], last });
+    return json({ ok: true, me: s.name, admin: s.role === 'ppt', now, users: data || [], last });
   } catch (e: any) {
     return json({ ok: false, error: e && e.message ? e.message : String(e) }, 500);
   }
