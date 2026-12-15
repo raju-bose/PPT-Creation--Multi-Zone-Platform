@@ -1,1 +1,1 @@
-{ "framework": "nextjs", "crons": [{ "path": "/api/cron", "schedule": "15 2 * * *" }], "regions": ["bom1"] }
+{ "framework": "nextjs", "crons": [{ "path": "/api/cron", "schedule": "15 2 * * *" }], "regions": ["bom1"], "git": { "deploymentEnabled": { "claude/*": false } }, "ignoreCommand": "git diff --quiet HEAD^ HEAD -- ." }
