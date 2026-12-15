@@ -91,7 +91,8 @@ export async function POST(req: NextRequest) {
         if (!names.length) return json({ ok: true, photos: [] });
         const { data: signed, error: e2 } = await db.storage.from(BUCKET).createSignedUrls(names, 3600);
         if (e2) throw new Error(e2.message);
-        return json({ ok: true, photos: (signed || []).map((x: any, i: number) => ({ path: names[i], name: names[i].split('/').pop(), url: x.signedUrl })) });
+        const byPath = new Map((signed || []).map((x: any) => [x.path, x.signedUrl]));
+        return json({ ok: true, photos: names.map((n) => ({ path: n, name: n.split('/').pop(), url: byPath.get(n) || '' })).filter((x) => x.url) });
       }
       case 'pptPhotos': {
         // Photos already uploaded for this RO in the PPT app (NRO "photos" bucket + PPT Projects), for AI sort into clearance folders.
@@ -109,7 +110,9 @@ export async function POST(req: NextRequest) {
           const imgs = (ph || []).filter((p: any) => p.file_id && /^image\//.test(String(p.mime || 'image/')));
           if (!imgs.length) continue;
           const { data: signed } = await db.storage.from(bk).createSignedUrls(imgs.map((p: any) => p.file_id), 3600);
-          imgs.forEach((p: any, i: number) => signed?.[i]?.signedUrl && out.push({ name: p.file_name || p.file_id.split('/').pop(), folder: p.folder_id, folderName: fname[p.folder_id] || '', mime: p.mime || 'image/jpeg', url: signed[i].signedUrl, at: Number(p.uploaded_at) || 0 }));
+          // match each link to its photo by path: the storage service does not promise to return them in the order asked
+          const byPath = new Map((signed || []).map((x: any) => [x.path, x.signedUrl]));
+          imgs.forEach((p: any) => { const url = byPath.get(p.file_id); if (url) out.push({ name: p.file_name || p.file_id.split('/').pop(), folder: p.folder_id, folderName: fname[p.folder_id] || '', mime: p.mime || 'image/jpeg', url, at: Number(p.uploaded_at) || 0 }); });
         }
         return json({ ok: true, photos: out });
       }
@@ -147,7 +150,8 @@ export async function POST(req: NextRequest) {
         if (!paths.length) return json({ ok: true, urls: [] });
         const { data, error } = await db.storage.from(BUCKET).createSignedUrls(paths, 7 * 24 * 3600);
         if (error) throw new Error(error.message);
-        return json({ ok: true, urls: (data || []).map((x: any) => x.signedUrl) });
+        const byPath = new Map((data || []).map((x: any) => [x.path, x.signedUrl]));
+        return json({ ok: true, urls: paths.map((p: string) => byPath.get(p) || '') });
       }
       case 'ask': {
         // "Ask AI": find the photos the user asks for among up to 8 thumbnails and say which folder each belongs in (Gemini).
