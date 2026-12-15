@@ -11,6 +11,32 @@ export const dynamic = 'force-dynamic';
 
 const ONLINE_MS = 90 * 1000;
 const PAGES = ['nro', 'projects', 'clearance', 'materials', 'reco'];
+let LAST: { at: number; data: any } = { at: 0, data: null };
+/** who worked last on each tool (newest 3 per tool), cached for 30 s */
+async function lastWork(db: any, now: number) {
+  if (LAST.data && now - LAST.at < 30000) return LAST.data;
+  const rows = async (table: string, by: string, at: string, ro: string) => {
+    const { data } = await db.from(table).select(`${ro},${by},${at}`).not(by, 'is', null).neq(by, '').order(at, { ascending: false }).limit(3);
+    return (data || []).map((r: any) => ({ name: r[by], ro: r[ro] || '', at: Number(r[at]) || 0 }));
+  };
+  const photos = async (table: string, sites: string) => {
+    const { data } = await db.from(table).select('site_id,uploaded_by,uploaded_at').order('uploaded_at', { ascending: false }).limit(3);
+    const ids = [...new Set((data || []).map((r: any) => r.site_id))];
+    const { data: st } = ids.length ? await db.from(sites).select('id,code').in('id', ids) : { data: [] };
+    const code: Record<string, string> = {};
+    (st || []).forEach((x: any) => (code[x.id] = x.code));
+    return (data || []).map((r: any) => ({ name: r.uploaded_by || '', ro: code[r.site_id] || '', at: Number(r.uploaded_at) || 0 }));
+  };
+  const [nro, projects, clearance, materials, reco] = await Promise.all([
+    photos('photos', 'sites'),
+    photos('prj_photos', 'prj_sites'),
+    rows('clr_sites', 'updated_by', 'updated_at', 'ro'),
+    rows('mat_sites', 'updated_by', 'updated_at', 'ro'),
+    rows('reco_sheets', 'updated_by', 'updated_at', 'ro'),
+  ]);
+  LAST = { at: now, data: { nro, projects, clearance, materials, reco } };
+  return LAST.data;
+}
 const json = (data: any, status = 200) => NextResponse.json(data, { status });
 const str = (v: unknown, max: number, re: RegExp) => String(v == null ? '' : v).replace(re, '').slice(0, max);
 
@@ -39,7 +65,9 @@ export async function POST(req: NextRequest) {
     const { data } = await db.from('live_presence').select('name,page,ro,role,at').gt('at', now - ONLINE_MS).order('at', { ascending: false });
     // old rows are cleared now and then
     if (Math.random() < 0.05) await db.from('live_presence').delete().lt('at', now - 24 * 3600 * 1000);
-    return json({ ok: true, me: s.name, now, users: data || [] });
+    let last = null;
+    try { last = await lastWork(db, now); } catch {}
+    return json({ ok: true, me: s.name, now, users: data || [], last });
   } catch (e: any) {
     return json({ ok: false, error: e && e.message ? e.message : String(e) }, 500);
   }

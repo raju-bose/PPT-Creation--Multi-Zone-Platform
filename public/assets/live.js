@@ -22,6 +22,9 @@
     var m = /site=([A-Za-z0-9_-]+)/.exec(location.hash || ''); return m ? m[1] : '';
   }
   function ago(ms) { var s = Math.max(0, Math.round(ms / 1000)); return s < 45 ? 'now' : Math.round(s / 60) + ' min ago'; }
+  function when(t) { if (!t) return ''; var d = new Date(t), s = (Date.now() - t) / 1000;
+    var rel = s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago';
+    return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' (' + rel + ')'; }
   function people(j) {
     // one line per person and page (several tabs of the same page count once)
     var seen = {}, out = [];
@@ -48,6 +51,15 @@
       }).join('');
     });
     if (!any) html += '<div class="e">No one else is online right now.</div>';
+    if (j.last) {
+      html += '<h4 style="margin-top:4px"><span>🕒 Last worked on</span></h4>';
+      ['nro', 'projects', 'clearance', 'materials', 'reco'].forEach(function (pg) {
+        var ls = (j.last[pg] || []).filter(function (x) { return x.name; });
+        html += '<div class="g">' + ICON[pg] + ' ' + LABEL[pg] + '</div>' + (ls.length ? ls.map(function (x) {
+          return '<div class="u">' + esc(x.name) + (x.ro ? ' · <b>' + esc(x.ro) + '</b>' : '') + ' <small>' + when(x.at) + '</small></div>';
+        }).join('') : '<div class="u"><small>No work yet</small></div>');
+      });
+    }
     pan.innerHTML = html;
     document.getElementById('lv-x').onclick = function () { open = false; draw(); };
   }
