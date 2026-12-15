@@ -207,6 +207,19 @@ async function findPptUser(id: string): Promise<any | null> {
   return null;
 }
 
+/** An engineer (role uploader) who has a personal password, matched by login ID, alias or phone; or null. */
+async function findEngineer(id: string): Promise<any | null> {
+  const key = loginKey(id);
+  if (!key) return null;
+  const { data, error } = await sb().from('app_users').select('*').eq('role', 'uploader').not('pass_hash', 'is', null);
+  if (error) throw new Error('The user list could not be read.');
+  for (const u of data || []) {
+    if (loginKey(u.login_id) === key || (u.phone && loginKey(u.phone) === key)) return u;
+    if (Array.isArray(u.aliases) && u.aliases.some((a: string) => loginKey(a) === key)) return u;
+  }
+  return null;
+}
+
 function makeSession(name: string, role: Role, owner: boolean) {
   return { uid: name, name, role, owner, v: SESSION_VERSION, exp: Date.now() + SESSION_MS };
 }
@@ -362,6 +375,20 @@ async function login(req: NextRequest, payload: any) {
   // everyone else (engineers): their own name with the shared password, so the history shows who it was
   if (/^(admin|administrator|user|test|engineer|guest)$/.test(loginKey(id)) || loginKey(id).length < 3) {
     return json({ ok: false, error: 'Enter your own name (for example “Suresh Patil”), not “' + id + '”. Use the engineer password from your team lead.' }, 400);
+  }
+  // an engineer with a personal password: that password only, engineer access only
+  let eng: any = null;
+  try { eng = await findEngineer(id); } catch { /* fall back to the shared password */ }
+  if (eng) {
+    if (eng.active === false) return json({ ok: false, error: 'This login is switched off. Ask Raju Bose.' }, 403);
+    if (!verifyPassword(password, eng.pass_hash)) {
+      await logAccess(req, eng.login_id, 'uploader', 'login_failed', 'Wrong password');
+      return json({ ok: false, error: 'Wrong password for ' + eng.login_id + '.' }, 401);
+    }
+    const es = makeSession(eng.login_id, 'uploader', false);
+    await touchUser(eng.login_id, 'uploader');
+    await logAccess(req, eng.login_id, 'uploader', 'login', 'Signed in (engineer, own password)');
+    return json({ ok: true, user: userOut(es) }, 200, signSession(es));
   }
   if (password !== adminPassword()) {
     await logAccess(req, id, 'uploader', 'login_failed', 'Wrong password');
