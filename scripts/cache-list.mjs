@@ -17,12 +17,13 @@ function lcLoad(){
   try{ const c=JSON.parse(localStorage.getItem(LC_KEY())||"null");
     if(!c||!c.r||!c.u||c.u!==S.myName||Date.now()-c.t>3*864e5) return;
     const r=c.r; S.sites=(r.sites||[]).map(mapSite); S.photos=(r.photos||[]).map(mapPhoto); S.ver=r.ver; S.dbState="ok";
-    S.loaded.sites=S.loaded.photos=true; renderAll();
+    S.loaded.sites=S.loaded.photos=true; S.__lcUsed=1; renderAll();
   }catch(e){ S.ver=null; }
 }
 function lcSave(r){ try{ if(r&&!r.same&&r.me) localStorage.setItem(LC_KEY(),JSON.stringify({u:r.me,t:Date.now(),r:{sites:r.sites,photos:r.photos,ver:r.ver}})); }catch(e){} }
 async function refresh(full){
   if(S.refreshing) return; lcLoad(); S.refreshing=true;`);
+rep('const r=await call("list", (full||S.ver==null)? {} : {since:S.ver});', 'const __lcf=S.__lcUsed; S.__lcUsed=0; const r=await call("list", ((full&&!__lcf)||S.ver==null)? {} : {since:S.ver});');
 rep('    S.ver=r.ver; S.dbState="ok";', '    lcSave(r); S.ver=r.ver; S.dbState="ok";');
 rep('function signOut(msg){\n', 'function signOut(msg){\n  lcClear();\n');
 fs.writeFileSync(p, s);
