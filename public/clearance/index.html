@@ -56,7 +56,7 @@ function home(){CUR=SUB=null;nav();const k=Object.keys(SITES).sort();
  <h3>Site folders</h3><div class="folders">${k.length?k.map(ro=>{const s=SITES[ro],d=Object.keys(s.sent||{}).length;return`<div class="folder" onclick="openSite('${esc(ro)}')"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small>${d}/${types(s).length} mails drafted</small><div style="margin-top:6px"><button class="btn r" style="padding:4px 8px" onclick="event.stopPropagation();delSite('${esc(ro)}')">🗑 Delete</button></div></div>`}).join(''):'<i>No sites yet.</i>'}</div>`}
 function roCheck(ro){if(!/^[A-Z]{3}\d{3}$/.test(ro))return{bad:'RO code must be 3 letters + 3 digits, e.g. ASF034'};const r=invRows(ro);return r.length?{name:r[0].name}:{warn:'RO code '+ro+' is not in the site inventory.'}}
 function newSite(){const ro=document.getElementById('nro').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'');let name=document.getElementById('nname').value.trim();
-if(ro&&!SITES[ro]){const c=roCheck(ro);if(c.bad)return alert('❌ '+c.bad);if(c.warn&&INV&&!confirm('⚠ '+c.warn+'\nCreate the folder anyway?'))return;if(c.name&&!name)name=c.name}
+if(ro&&!SITES[ro]){const c=roCheck(ro);if(c.bad)return alert('❌ '+c.bad);if(c.warn&&INV)return alert('❌ '+c.warn+'\nCheck the RO code – a wrong RO code is not accepted.');if(c.name&&!name)name=c.name}
  if(!ro)return alert('Enter the RO code');if(SITES[ro])return openSite(ro);SITES[ro]={ro,name,eng:'',phone:'',engMail:'',details:'',notes:{},sent:{},custom:[]};CUR=ro;save();openSite(ro)}
 async function delSite(ro){if(!confirm('Delete folder '+ro+' and all its photos?'))return;await api('delete',{ro});delete SITES[ro];home()}
 function openSite(ro){CUR=ro;SUB=null;PART=1;nav();const s=SITES[ro];
@@ -161,7 +161,8 @@ function mark(){SITES[CUR].sent=SITES[CUR].sent||{};SITES[CUR].sent[MK()]=new Da
 const b64=buf=>{let s='',u=new Uint8Array(buf);for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s).replace(/.{76}/g,'$&\r\n')};
 const encH=t=>/^[\x20-\x7e]*$/.test(t)?t:'=?UTF-8?B?'+btoa(unescape(encodeURIComponent(t)))+'?=';
 async function submitDetails(){const S=SITES[CUR],f=FORMS[typ(SUB).key]||{F:[],T:[]},msg=document.getElementById('smsg');S.v=S.v||{};const miss=[];
- if(f&&!(isAtg(typ(SUB).key)&&PART>1)){if(!S.name)miss.push('RO name');f.F.forEach(([k,l])=>{const x=V_(k);if(x&&!S.v[k])S.v[k]=x;if(!String(x||'').trim())miss.push(l)});f.T.forEach(([k,l])=>{const x=V_(k);if(x&&!S.v[k])S.v[k]=x;if(!String(x||'').trim())miss.push(l)})}
+ {const c=roCheck(String(S.ro||CUR||'').toUpperCase());if(c.bad||(c.warn&&INV)){msg.textContent='❌ '+(c.bad||c.warn);return alert('❌ '+(c.bad||c.warn)+'\nRO code is mandatory and must be correct. Fix the RO code before creating the mail.')}}
+ if(f&&!(isAtg(typ(SUB).key)&&PART>1)){f.F.forEach(([k,l])=>{const x=V_(k);if(x&&!S.v[k])S.v[k]=x;if(!String(x||'').trim())miss.push(l)});f.T.forEach(([k,l])=>{const x=V_(k);if(x&&!S.v[k])S.v[k]=x;if(!String(x||'').trim())miss.push(l)})}
  if(miss.length&&!confirm('These details are still blank:\n• '+miss.join('\n• ')+'\n\nCreate the mail draft anyway?')){msg.textContent='⚠ Fill: '+miss.join(', ');return}
  msg.textContent='⏳ Saving…';clearTimeout(tm);try{await api('save',{site:S})}catch(e){msg.textContent='⚠ '+e.message;return}
  msg.textContent='✔ Saved – building draft…';prev();await draft();msg.textContent='✔ Submitted – mail draft downloaded (open the .eml file, check and Send)'}
