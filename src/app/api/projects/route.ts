@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
   const isPpt = s.role === 'ppt';
   const pptOnly = (what: string) => json({ ok: false, error: 'Only the PPT team can ' + what + '.' }, 403);
   const db = sb();
-  if (s.role === 'viewer' && !['me', 'projects'].includes(String(body.action || ''))) {
+  if (s.role === 'viewer' && !['me', 'projects', 'reqs'].includes(String(body.action || ''))) {
     return json({ ok: false, error: 'This login is view only.' }, 403);
   }
 
@@ -107,6 +107,39 @@ export async function POST(req: NextRequest) {
       case 'projects': {
         const { data } = await db.from('projects').select('*').eq('active', true).order('name');
         return json({ ok: true, projects: (data || []).map(mapProject) });
+      }
+
+      case 'reqs': {
+        const { data } = await db.from('prj_reqs').select('*');
+        const reqs: Record<string, any> = {};
+        (data || []).forEach((r: any) => (reqs[r.key] = { req: Array.isArray(r.req) ? r.req : [], by: r.updated_by || '', at: Number(r.updated_at) || 0 }));
+        return json({ ok: true, reqs });
+      }
+
+      case 'saveReq': {
+        if (!isPpt) return pptOnly('change a requirement');
+        const key = str(body.key, 30);
+        if (!/^[A-Z0-9_]+$/.test(key) || key === 'NRO') throw new Error('Unknown project.');
+        if (body.reset) {
+          await db.from('prj_reqs').delete().eq('key', key);
+          await log(req, s, 'requirement_reset', key);
+          return json({ ok: true });
+        }
+        const rows = (Array.isArray(body.req) ? body.req : [])
+          .map((r: any) => ({
+            slide: Math.max(1, Math.min(200, Math.round(Number(r && r.slide) || 0))),
+            name: str(r && r.name, 60).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim(),
+            photos: Math.max(1, Math.min(12, Math.round(Number(r && r.photos) || 1))),
+          }))
+          .filter((r: any) => r.slide >= 1 && r.name.length >= 2)
+          .slice(0, 120);
+        if (!rows.length) throw new Error('Add at least one requirement row.');
+        const { error } = await db
+          .from('prj_reqs')
+          .upsert({ key, req: rows, updated_by: s.name, updated_at: nowMs() }, { onConflict: 'key' });
+        if (error) throw new Error(error.message);
+        await log(req, s, 'requirement_saved', key + ' (' + rows.length + ' rows)');
+        return json({ ok: true, req: rows });
       }
 
       case 'saveProject': {

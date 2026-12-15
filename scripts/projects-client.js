@@ -33,6 +33,27 @@ const BUILTIN=[
     ["ORF031_JHARSUGUDA","{code}_{name}"],["ORF031","{code}"],
     ["KHATA NO. 117/79, PLOT NO. 215/943, 216/944, KHATA NO.117/13 PLOT NO. 212/826, (P), 214(P), 215(P), 216 (P) CORRESPONDING TO PLAO NO. 212/1133, 214/1130, 215/1131, 216/1132, UNDER KHATA NO. 117/141 SITUATED AT VILLAGE/MOUZA : BEHERAPAT, P.S JHARSUGUDA, TEHSIL: JHARSUGUDA, ORISSA-768202  768202","{address}"]]}
 ];
+/* the requirement of a project: which slide gets which photo subfolder and how many photos.
+   The PPT team can change it (Requirement button); these are the defaults from the reference reports. */
+const R=(slide,name,photos)=>({slide,name,photos});
+const REQ={
+  AUG:[R(1,"Cover Photo",1),R(4,"1.1 DU Photo & DU JB Photos",4),R(5,"1.2 DU Photo & DU JB Photos",4),R(6,"2 Tank 1 HSD Photo",2),R(7,"2 Tank 2 MS Photo",2),
+    R(8,"3 Probe Photo",2),R(9,"4.1 Online Status from FCC",1),R(10,"4.2 Inventory Status",1),R(11,"4.3 Tank Status",1),R(12,"5.1 ATG Clearance Mail",1),
+    R(13,"5.2 Automation Clearance Mail",1),R(14,"5.3 OPT Clearance Mail",1),R(16,"7.1 Field Visit Report",1),R(17,"7.2 Field Visit Report",1),
+    R(18,"8.1 Checklist",1),R(19,"8.2 Checklist",1),R(20,"8.3 Checklist",1)],
+  CBG:[R(5,"3 Online Status from FCC",1),R(6,"4 WAP & POS Connection",2),R(7,"5.1 Installation of CBG EPS",2),R(8,"5.2 Installation of CBG EPS",3),
+    R(9,"6.1 CCTV Camera & Cabling CCTV-1",1),R(10,"6.2 CCTV Camera & Cabling CCTV-2-3",1),R(11,"6.3 CCTV Camera & Cabling CCTV-4-5",1),R(12,"6.4 CCTV Camera & Cabling",4),
+    R(15,"7.1 CCTV View on Boss PC",1),R(16,"7.2 CCTV View on Boss PC",1),R(17,"7.3 CCTV View on Boss PC",1),R(18,"7.4 CCTV View on Boss PC",1),R(19,"7.5 CCTV View on Boss PC",1),
+    R(20,"10 SCADA EM Work & PLC Connection",5),R(21,"8 CBG DU Connections",3),R(22,"9 NVR and HDD Product Details",1),R(24,"11.1 CCTV Details and IP Schema",1),
+    R(26,"13.1 Automation & 13.3 EPS Clearances",2),R(27,"13.2 CCTV 13.4 SCADA 13.5 WAP & POS Clearances",3),
+    R(29,"15.1 Field Visit Reports & Checklist",1),R(30,"15.2 Field Visit Reports & Checklist",1),R(31,"15.3 Field Visit Reports & Checklist",1),
+    R(32,"15.4 Field Visit Reports & Checklist",6),R(33,"15.5 Field Visit & 15.6 Material Reconciliation",3)],
+  CSTORE:[R(1,"Cover Photo",1),R(5,"2 IT Network Rack",1),R(6,"3 NVR with HDD",1),R(7,"4 CCTV Installation Pic",2),R(8,"4 CCTV Installation Pic",3),
+    R(9,"CCTV Views 1-2",2),R(10,"CCTV Views 3-4",2),R(11,"CCTV Views 5",1),R(13,"6 Desktop POS",1),R(14,"7 RPOS",1),R(15,"8 Digital Display-1",2),
+    R(16,"9 Digital Display-2",2),R(17,"10 M POS",1),R(18,"11 Wireless Access Points",1),R(21,"14 R POS and M POS Bill",2),R(23,"16 CCTV Clearance",1),
+    R(25,"18 Field Visit Report",4)]
+};
+const reqFolder=r=>String(r.slide).padStart(2,"0")+" "+r.name;
 async function papi(action,payload){
   const r=await fetch("/api/projects",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(Object.assign({action},payload||{}))});
   const j=await r.json().catch(()=>({ok:false,error:"Unexpected server response."})); if(!j.ok) throw new Error(j.error||"Request failed"); return j;
@@ -44,10 +65,11 @@ function is(siteId){ return ON && !!keyOf(siteOf(siteId)); }
 function load(force){
   if(list && !force) return Promise.resolve(list);
   if(listP) return listP;
-  return listP=(async()=>{ let db=[]; try{ const r=await papi("projects"); db=r.projects||[]; }catch(e){}
+  return listP=(async()=>{ let db=[], rq={}; try{ const [r,q]=await Promise.all([papi("projects"),papi("reqs").catch(()=>({reqs:{}}))]); db=r.projects||[]; rq=q.reqs||{}; }catch(e){}
     const ext=db.map(p=>({key:p.key,name:p.name,url:"/api/projects?f="+encodeURIComponent(p.fileId),rules:p.rules||[]}));
     list=BUILTIN.map(b=>{ const o=ext.find(x=>x.key===b.key); return o? Object.assign({},b,{url:o.url,rules:o.rules.length?o.rules:b.rules,custom:true}) : b; })
       .concat(ext.filter(p=>!BUILTIN.some(b=>b.key===p.key)));
+    list.forEach(p=>{ const o=rq[p.key]; p.req=o&&o.req&&o.req.length? o.req : (REQ[p.key]||null); p.reqCustom=!!(o&&o.req&&o.req.length); p.reqBy=o?o.by:""; p.reqAt=o?o.at:0; });
     listP=null; return list; })();
 }
 const projOf=key=>(list||BUILTIN).find(p=>p.key===key);
@@ -121,7 +143,45 @@ async function tpl(p){
   }
   return T[p.key]={buf,paths,pages,tables,info};
 }
-async function folders(key){ const p=projOf(key)||(await load(),projOf(key)); if(!p) throw new Error("Unknown project "+key); const t=await tpl(p); return (t.tables.length? [ANNEX_F] : []).concat(t.pages.map(x=>x.folder)); }
+async function folders(key){ const p=projOf(key)||(await load(),projOf(key)); if(!p) throw new Error("Unknown project "+key); const t=await tpl(p); return (t.tables.length? [ANNEX_F] : []).concat(p.req? p.req.filter(r=>r.slide<=t.paths.length).map(reqFolder) : t.pages.map(x=>x.folder)); }
+/* photos wanted on a slide: the requirement's count, else the template's photo places */
+function wantOf(p,tp,n){ if(p.req){ const rs=p.req.filter(r=>r.slide===n); return rs.length? rs.reduce((a,r)=>a+(+r.photos||1),0) : 0; } const pg=tp.pages.find(x=>x.slide===n); return pg? pg.slots : 0; }
+/* the free content area of a slide: below the heading block, above the footer, inside the page frame */
+function area(doc,W,H){
+  const IN=EMU, boxes=[]; const tree=doc.getElementsByTagNameNS(NS_P,"spTree")[0]; if(!tree) return null;
+  [...tree.children].forEach(el=>{ if(!/^(sp|pic|graphicFrame|grpSp|cxnSp)$/.test(el.localName)) return;
+    const xf=el.getElementsByTagNameNS(NS_A,"xfrm")[0]||el.getElementsByTagNameNS(NS_P,"xfrm")[0]; if(!xf) return;
+    const o=xf.getElementsByTagNameNS(NS_A,"off")[0], e=xf.getElementsByTagNameNS(NS_A,"ext")[0]; if(!o||!e) return;
+    const b={x:+o.getAttribute("x"),y:+o.getAttribute("y"),w:+e.getAttribute("cx"),h:+e.getAttribute("cy"),k:el.localName};
+    if(b.w*b.h>W*H*0.4) return; boxes.push(b); });
+  let top=IN*1.2, bot=H-IN*0.7;
+  boxes.forEach(b=>{ if(b.y<IN*2.4 && b.h<IN*2.5) top=Math.max(top,b.y+b.h); });
+  boxes.forEach(b=>{ if(b.y>H-IN*1.6 && b.y>top) bot=Math.min(bot,b.y); });
+  boxes.forEach(b=>{ if(b.k==="graphicFrame" && b.y>=top-IN*0.1 && b.y+b.h<bot && b.h>IN*0.5) top=Math.max(top,b.y+b.h); });   // tables stay visible, photos go below
+  top+=IN*0.15; bot-=IN*0.15; const x=IN*0.95, w=W-IN*1.9;
+  return bot-top>IN*1.2? {x,y:top,w,h:bot-top} : null;
+}
+/* k photo boxes in a grid that fills the area with the biggest photos (each between 3:4 and 4:3) */
+function grid(a,k){
+  const g=EMU*0.12; let best=null;
+  for(let c=1;c<=k;c++){ const r=Math.ceil(k/c), cw=(a.w-(c-1)*g)/c, ch=(a.h-(r-1)*g)/r; if(cw<=0||ch<=0) continue;
+    let w=cw, h=ch; if(w/h>4/3) w=h*4/3; if(h/w>4/3) h=w*4/3;
+    if(!best||w*h>best.w*best.h) best={c,r,w,h,cw,ch}; }
+  const out=[], {c,r,w,h,cw,ch}=best, oy=(a.h-(r*ch+(r-1)*g))/2;
+  for(let i=0;i<k;i++){ const row=Math.floor(i/c), inRow=Math.min(c,k-row*c), ox=(a.w-(inRow*cw+(inRow-1)*g))/2, col=i-row*c;
+    out.push({x:Math.round(a.x+ox+col*(cw+g)+(cw-w)/2),y:Math.round(a.y+oy+row*(ch+g)+(ch-h)/2),cx:Math.round(w),cy:Math.round(h)}); }
+  return out;
+}
+function addPic(doc,b,no){
+  const tree=doc.getElementsByTagNameNS(NS_P,"spTree")[0];
+  const ids=[...doc.getElementsByTagNameNS(NS_P,"cNvPr")].map(e=>+e.getAttribute("id")||0); const id=Math.max(100,...ids)+1;
+  const x='<p:pic xmlns:p="'+NS_P+'" xmlns:a="'+NS_A+'" xmlns:r="'+NS_R+'"><p:nvPicPr><p:cNvPr id="'+id+'" name="Site Photo '+no+'"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'+
+    '<p:blipFill><a:blip r:embed=""/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="'+b.x+'" y="'+b.y+'"/><a:ext cx="'+b.cx+'" cy="'+b.cy+'"/></a:xfrm>'+
+    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln w="9525"><a:solidFill><a:srgbClr val="7F7F7F"/></a:solidFill></a:ln></p:spPr></p:pic>';
+  const pic=doc.importNode(parse(x).documentElement,true); tree.appendChild(pic);
+  return {pic,blip:pic.getElementsByTagNameNS(NS_A,"blip")[0],x:b.x,y:b.y,cx:b.cx,cy:b.cy};
+}
+async function slideSize(zip){ const d=parse(await zip.file("ppt/presentation.xml").async("string")); const s=d.getElementsByTagNameNS(NS_P,"sldSz")[0]; return s? {W:+s.getAttribute("cx"),H:+s.getAttribute("cy")} : {W:EMU*8.5,H:EMU*11}; }
 
 /* ---------- annexure Excel: one sheet per table of the template, cell for cell ---------- */
 const ANNEX_F="00 Annexure Excel";
@@ -231,22 +291,24 @@ function field(p){
   const cur=S.prjF||"";
   const opts=(list||BUILTIN).map(x=>'<option value="'+esc(x.key)+'"'+(x.key===cur?' selected':'')+(x.url?'':' disabled')+'>'+esc(x.name)+(x.url?'':' – template not added yet')+'</option>').join("");
   return '<div class="fld"><label for="'+p+'-prj">Project</label><select id="'+p+'-prj" name="prj">'+opts+
-    (S.canPPT? '<option value="__add">＋ Add a new project type…</option>' : '')+'</select><span class="hint" id="'+p+'-prjh" style="font-size:12px;color:var(--ink-2)"></span></div>';
+    (S.canPPT? '<option value="__add">＋ Add a new project type…</option><option value="__req">✎ Requirement of the chosen project…</option>' : '')+'</select><span class="hint" id="'+p+'-prjh" style="font-size:12px;color:var(--ink-2)"></span></div>';
 }
-function layoutValue(fd){ if(!ON) return ""; const k=String(fd.get("prj")||""); return k&&k!=="__add"? "PRJ:"+k : ""; }
+function layoutValue(fd){ if(!ON) return ""; const k=String(fd.get("prj")||""); return k&&k!=="__add"&&k!=="__req"? "PRJ:"+k : ""; }
 function bind(p,reset){
   if(!ON) return;
   const sel=document.getElementById(p+"-prj"); if(!sel) return;
   const intro=sel.closest("form")&&sel.closest("form").querySelector("p");
   if(intro) intro.innerHTML='Creates the site with <b>one photo subfolder for every slide of the project template that has pictures</b>. Generate PPT fills that project’s own template.';
   load().then(()=>{ const cur=sel.value;
-    sel.innerHTML=(list||BUILTIN).map(x=>'<option value="'+esc(x.key)+'"'+(x.url?'':' disabled')+'>'+esc(x.name)+(x.url?'':' – template not added yet')+'</option>').join("")+(S.canPPT? '<option value="__add">＋ Add a new project type…</option>' : '');
-    sel.value=cur; if(!sel.value||sel.selectedOptions[0].disabled||sel.value==="__add"){ const o=[...sel.options].find(x=>!x.disabled&&x.value!=="__add"); if(o) sel.value=o.value; }
+    sel.innerHTML=(list||BUILTIN).map(x=>'<option value="'+esc(x.key)+'"'+(x.url?'':' disabled')+'>'+esc(x.name)+(x.url?'':' – template not added yet')+'</option>').join("")+(S.canPPT? '<option value="__add">＋ Add a new project type…</option><option value="__req">✎ Requirement of the chosen project…</option>' : '');
+    sel.value=cur; if(!sel.value||sel.selectedOptions[0].disabled||sel.value==="__add"||sel.value==="__req"){ const o=[...sel.options].find(x=>!x.disabled&&x.value!=="__add"); if(o) sel.value=o.value; }
     if(sel.onchange) sel.onchange(); }).catch(()=>{});
   const lay=document.getElementById(p+"-lay"), tanks=document.getElementById(p+"-t1w"), subs=document.getElementById(p+"-subs"), hint=document.getElementById(p+"-prjh");
   sel.onchange=async()=>{
     const k=sel.value;
     if(k==="__add"){ sel.value=""; addModal(); return; }
+    if(k==="__req"){ const last=sel.dataset.last||""; sel.value=last; if(!last){ toast("Choose a project first."); return; } reqModal(last); return; }
+    sel.dataset.last=k;
     if(lay) lay.closest(".fld").hidden=!!k; if(tanks) tanks.parentElement.hidden=!!k;
     if(!k){ hint.textContent=""; return; }
     hint.textContent="Reading the "+(projOf(k)||{name:k}).name+" template…";
@@ -299,6 +361,38 @@ function addModal(){
       }catch(e){ err.textContent="Could not add the project: "+(e&&e.message||e); }
     });
   $("#pa-cancel").onclick=closeModal;
+}
+
+/* ---------- requirement editor (PPT team) ---------- */
+async function reqModal(key){
+  if(!S.canPPT){ toast("Only the PPT team can change a requirement."); return; }
+  await load(); const p=projOf(key); if(!p){ toast("Choose a project first."); return; }
+  let t; try{ t=await tpl(p); }catch(e){ toast(e.message); return; }
+  const rows=(p.req||t.pages.map(x=>({slide:x.slide,name:x.folder.replace(/^\d+\s+/,""),photos:x.slots}))).map(r=>Object.assign({},r));
+  const opt=n=>t.info.map(x=>'<option value="'+x.n+'"'+(x.n===n?' selected':'')+'>'+x.n+' – '+esc(String(x.head).slice(0,34))+'</option>').join("");
+  const row=(r,i)=>'<tr data-i="'+i+'"><td><select name="s'+i+'" style="max-width:190px">'+opt(r.slide)+'</select></td><td><input name="n'+i+'" value="'+esc(r.name)+'" style="width:100%" maxlength="60"></td>'+
+    '<td><input name="c'+i+'" type="number" min="1" max="12" value="'+(r.photos||1)+'" style="width:56px"></td><td><button type="button" class="btn" data-del="'+i+'" title="Remove">✕</button></td></tr>';
+  const draw=()=>{ const tb=document.getElementById("rq-body"); if(tb) tb.innerHTML=rows.map(row).join(""); };
+  modal('<h3>Requirement – '+esc(p.name)+'</h3><p style="font-size:13px">One row per photo subfolder: the template slide it goes on, the folder name and how many photos the slide takes. '+
+    'No slide is added: when a slide has fewer picture places than photos, the photos are laid out in the slide’s free space. New site folders get these subfolders.'+
+    (p.reqCustom? '<br><span style="color:var(--ink-3)">Changed by '+esc(p.reqBy||"PPT team")+(p.reqAt?' on '+new Date(p.reqAt).toLocaleDateString():'')+'</span>':'')+'</p>'+
+    '<div style="max-height:52vh;overflow:auto"><table style="width:100%;font-size:13px"><thead><tr><th>Slide</th><th>Folder name</th><th>Photos</th><th></th></tr></thead><tbody id="rq-body"></tbody></table></div>'+
+    '<div class="btns"><button type="button" class="btn" id="rq-add">＋ Add row</button><button type="button" class="btn" id="rq-reset">Back to default</button></div>'+
+    '<div class="fld"><span class="err" id="rq-err"></span></div>'+
+    '<div class="btns" style="justify-content:flex-end"><button type="button" class="btn" id="rq-cancel">Cancel</button><button type="submit" class="btn pri">Save requirement</button></div>',
+    async fd=>{
+      const err=$("#rq-err"); const out=rows.map((r,i)=>({slide:+fd.get("s"+i),name:String(fd.get("n"+i)||"").trim(),photos:+fd.get("c"+i)||1})).filter(r=>r.name.length>=2);
+      if(!out.length){ err.textContent="Add at least one row with a folder name."; return; }
+      try{ err.textContent="Saving…"; await papi("saveReq",{key,req:out.sort((a,b)=>a.slide-b.slide)}); listP=null; await load(true); closeModal(); toast("Requirement of "+p.name+" saved – "+out.length+" subfolders. New site folders use it."); }
+      catch(e){ err.textContent=e.message; }
+    });
+  draw();
+  const sync=()=>rows.forEach((r,i)=>{ const f=n=>document.querySelector('[name="'+n+i+'"]'); if(f("s")){ r.slide=+f("s").value; r.name=f("n").value; r.photos=+f("c").value||1; } });
+  document.getElementById("rq-body").onclick=e=>{ const b=e.target.closest("[data-del]"); if(!b) return; sync(); rows.splice(+b.getAttribute("data-del"),1); draw(); };
+  $("#rq-add").onclick=()=>{ sync(); const last=rows[rows.length-1]; rows.push({slide:last?last.slide:1,name:"",photos:1}); draw(); };
+  $("#rq-reset").onclick=async()=>{ if(!confirm("Use the default requirement of "+p.name+" again?")) return;
+    try{ await papi("saveReq",{key,reset:true}); listP=null; await load(true); closeModal(); toast("Requirement of "+p.name+" set back to default."); }catch(e){ $("#rq-err").textContent=e.message; } };
+  $("#rq-cancel").onclick=closeModal;
 }
 
 /* ---------- Generate PPT ---------- */
@@ -422,7 +516,8 @@ async function exportPPT(siteId){
   // load the photos (6 at a time) while slides are prepared
   const work=[];
   for(let i=0;i<tp.paths.length;i++){ const ph=bySlide[i+1]; if(!ph||!ph.length) continue; work.push(i); }
-  let total=work.reduce((a,i)=>a+Math.min(bySlide[i+1].length,(tp.pages.find(x=>x.slide===i+1)||{slots:0}).slots),0), mediaNo=0;
+  let total=work.reduce((a,i)=>a+Math.min(bySlide[i+1].length,wantOf(p,tp,i+1)||bySlide[i+1].length),0), mediaNo=0;
+  const SZ=await slideSize(zip);
   const docs={};
   for(let i=0;i<tp.paths.length;i++){
     const path=tp.paths[i]; const doc=parse(await zip.file(path).async("string")); let changed=applyRules(doc,p.rules||[],site);
@@ -431,8 +526,13 @@ async function exportPPT(siteId){
     if(annex) formsOf(p.key).filter(f=>f.slide===i+1).forEach(f=>{ const k=applyForm(doc,f,annex.forms[f.sheet]); if(k){ devices+=k; changed=true; } });
     docs[path]=doc;
     const ph=bySlide[i+1]; if(ph&&ph.length){
-      const sl=slots(doc), rp=relsPath(path); const rels=parse(await zip.file(rp).async("string")); const root=rels.documentElement;
-      const tasks=sl.slice(0,ph.length).map((s,k)=>({s,ph:ph[k]}));
+      let sl=slots(doc); const rp=relsPath(path);
+      const want=Math.min(ph.length,wantOf(p,tp,i+1)||ph.length);
+      if(want>sl.length){   // more photos than the template's places: lay them all out in the slide's free space (no new slide)
+        sl.forEach(s=>s.pic.parentNode.removeChild(s.pic));
+        const a=area(doc,SZ.W,SZ.H); sl=a? grid(a,want).map((b,k)=>addPic(doc,b,k+1)) : sl.filter(()=>false);
+      } const rels=parse(await zip.file(rp).async("string")); const root=rels.documentElement;
+      const tasks=sl.slice(0,want).map((s,k)=>({s,ph:ph[k]}));
       let q=0; const run=async()=>{ while(q<tasks.length){ const t=tasks[q++];
         try{ const jpg=await photoJpeg(await get(t.ph),isPdfFile(t.ph),t.s.cx,t.s.cy,share); const m=++mediaNo, rid="rIdPrj"+m;
           zip.file("ppt/media/prj"+m+".jpeg",jpg);
@@ -458,5 +558,5 @@ async function exportPPT(siteId){
   try{ await call("pptGenerated",{id:site.id}); }catch(e){}
   toast("PPT ready · "+(blob.size/1048576).toFixed(1)+" MB · "+n+" photos placed"+(annex? " · "+cells+" table cells"+(devices?" and "+devices+" OPT / EPS rows":"")+" from "+annex.file : "")+(miss? " · "+miss+" could not be read":"")+" · "+Math.max(1,Math.round((Date.now()-t0)/1000))+" s");
 }
-return {slideList,annexTemplate,on:ON,keep,bar,is,tag,field,bind,layoutValue,dialog,exportPPT,addModal,load,folders,nameOf,keyOf};
+return {reqModal,slideList,annexTemplate,on:ON,keep,bar,is,tag,field,bind,layoutValue,dialog,exportPPT,addModal,load,folders,nameOf,keyOf};
 })();
