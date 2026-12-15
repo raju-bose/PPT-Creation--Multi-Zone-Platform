@@ -455,6 +455,6 @@ async function impFile(file){const s=SITES[CUR];if(!s)return;const ext=(file.nam
  ch.forEach(({i,q})=>{i.act=String(q);if(!isBulk(i)&&q>unitsOf(i).length){ensureUnits(i);syncItem(i)}});
  save();render();setStatus('✔ Actual Qty filled for '+ch.length+' material(s) from '+file.name)}
 load();
-</script><script src="/assets/support.js" defer></script><script src="/assets/pdash.js" data-kind="all" data-site-link="/platform.html" defer></script>
+</script><script src="/assets/support.js" defer></script>
 <script src="/assets/mat-video.js?v=1"></script>
 </body></html>

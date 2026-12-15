@@ -34,7 +34,7 @@ const sty=document.createElement('style'); sty.textContent=css; document.head.ap
 const root=document.createElement('section'); root.id='pdash'; root.setAttribute('aria-label','Dashboard');
 const CK='pdash:data:'+PAGE; let data=null, charts=[], busy=false;
 try{ const c=JSON.parse(sessionStorage.getItem(CK)||'null'); if(c&&c.filter&&c.filter.zone===st.zone&&c.filter.kind===st.kind) data=c; }catch(e){}
-function mount(){ if(document.getElementById('pdash')) return; const m=document.querySelector('main'); if(m&&m.parentNode) m.parentNode.insertBefore(root,m); else document.body.insertBefore(root,document.body.firstChild); render(); const go=()=>{ if(st.open) load(); }; const idle=()=> window.requestIdleCallback? requestIdleCallback(go,{timeout:6000}) : setTimeout(go,2500); if(document.readyState==='complete') setTimeout(idle,1500); else addEventListener('load',()=>setTimeout(idle,1500),{once:true}); }
+function mount(){ if(document.getElementById('pdash')) return; const m=document.querySelector('main'); if(m&&m.parentNode) m.parentNode.insertBefore(root,m.nextSibling); else document.body.insertBefore(root,document.body.firstChild); render(); const go=()=>{ if(st.open) load(); }; const idle=()=> window.requestIdleCallback? requestIdleCallback(go,{timeout:6000}) : setTimeout(go,2500); if(document.readyState==='complete') setTimeout(idle,1500); else addEventListener('load',()=>setTimeout(idle,1500),{once:true}); }
 async function load(){ if(busy) return; busy=true;
   try{ const r=await fetch('/api/dash',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({zone:st.zone,kind:st.kind})});
     if(r.status===401){ root.style.display='none'; busy=false; setTimeout(load,15000); return; }
