@@ -389,8 +389,8 @@
   height: 8px;
   border-radius: 50%;
   background: #34d399;
-  box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.6);
-  animation: afPulse 2.2s infinite;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.35);
+  animation: none;
 }
 
 .af-live.busy i {
@@ -407,14 +407,11 @@
 }
 
 @keyframes afPulse {
-  0% {
-    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
+  0%, 100% {
+    opacity: 1;
   }
-  70% {
-    box-shadow: 0 0 0 7px rgba(52, 211, 153, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0);
+  50% {
+    opacity: 0.35;
   }
 }
 
@@ -779,10 +776,10 @@ button.af-pick-go:hover {
 
 @keyframes afRun {
   from {
-    margin-left: 0;
+    transform: translateX(0);
   }
   to {
-    margin-left: 60%;
+    transform: translateX(150%);
   }
 }
 
