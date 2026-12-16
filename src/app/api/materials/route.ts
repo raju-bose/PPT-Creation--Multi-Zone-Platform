@@ -36,7 +36,7 @@ async function handle(req: NextRequest) {
       case 'list': {
         const { data, error } = await db.from('mat_sites').select('*').order('ro');
         if (error) throw new Error(error.message);
-        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
+        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', admin: s.role === 'ppt', sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
       }
       case 'save': {
         const site = body.site || {};
@@ -186,7 +186,7 @@ Reply ONLY with JSON: {"rows": [{"i": <index>, "qty": <number>, "found": "<short
       case 'recoList': {
         const { data, error } = await db.from('reco_sheets').select('*').order('ro');
         if (error) throw new Error(error.message);
-        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', sheets: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
+        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', admin: s.role === 'ppt', sheets: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
       }
       case 'recoSave': {
         const sh = body.sheet || {};
@@ -199,6 +199,27 @@ Reply ONLY with JSON: {"rows": [{"i": <index>, "qty": <number>, "found": "<short
         const { error } = await db.from('reco_sheets').upsert({ ro, data, updated_by: s.name, updated_at: nowMs() }, { onConflict: 'ro' });
         if (error) throw new Error(error.message);
         return json({ ok: true, updatedBy: s.name, updatedAt: nowMs() });
+      }
+      case 'rename':
+      case 'recoRename': {
+        if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team (admin) can rename.' }, 403);
+        const t = body.action === 'rename' ? 'mat_sites' : 'reco_sheets';
+        const ro = roOf(body.ro), to = roOf(body.to), name = String(body.name || '').trim();
+        if (!ro || !to) throw new Error('RO code missing.');
+        const { data: row } = await db.from(t).select('*').eq('ro', ro).maybeSingle();
+        if (!row) throw new Error('Folder ' + ro + ' not found.');
+        if (to !== ro) {
+          const { data: clash } = await db.from(t).select('ro').eq('ro', to).maybeSingle();
+          if (clash) throw new Error('Folder ' + to + ' already exists.');
+        }
+        const data = { ...(row.data || {}), ro: to, ...(name ? { name } : {}) };
+        const { error } = await db.from(t).upsert({ ro: to, data, updated_by: s.name, updated_at: nowMs() }, { onConflict: 'ro' });
+        if (error) throw new Error(error.message);
+        if (to !== ro) {
+          await db.from(t).delete().eq('ro', ro);
+          if (t === 'mat_sites') await db.from('mat_videos').update({ ro: to }).eq('ro', ro);
+        }
+        return json({ ok: true });
       }
       case 'recoDelete': {
         if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team (admin) can delete.' }, 403);

@@ -15,11 +15,11 @@ export const LABELS: Record<string, Record<string, string>> = {
   projects: NRO,
   prjsetup: { saveReq: 'Requirement changed', saveProject: 'Project type added' },
   clearance: {
-    save: 'Clearance details saved', delete: 'Clearance site deleted', upload: 'Clearance photo uploaded', uploadurl: 'Clearance photo uploaded',
+    save: 'Clearance details saved', delete: 'Clearance site deleted', rename: 'Clearance folder renamed', upload: 'Clearance photo uploaded', uploadurl: 'Clearance photo uploaded',
     delphoto: 'Clearance photo deleted', eml: 'Clearance mail draft created', mailed: 'Clearance mail prepared',
   },
   materials: {
-    save: 'Material balance sheet saved', delete: 'Material site deleted', videoDone: 'Material video uploaded', videoDel: 'Material video deleted',
+    save: 'Material balance sheet saved', delete: 'Material site deleted', rename: 'Material folder renamed', recoRename: 'Reconciliation sheet renamed', videoDone: 'Material video uploaded', videoDel: 'Material video deleted',
     recoSave: 'Material reconciliation saved', recoDelete: 'Material reconciliation deleted',
   },
 };

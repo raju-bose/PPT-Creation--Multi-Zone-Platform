@@ -62,7 +62,7 @@ async function api(action,p={}){const r=await fetch('/api/materials',{method:'PO
 function setStatus(t){document.querySelectorAll('.st').forEach(e=>e.textContent=t)}
 function showLogin(){document.getElementById('home').innerHTML='<p>Please <a href="/">sign in on the home page</a> first, then come back to Material Reconciliation.</p>'}
 function save(ro){ro=ro||CUR;if(!ro||!SITES[ro]||VIEWONLY)return;clearTimeout(timers[ro]);setStatus('Saving…');timers[ro]=setTimeout(()=>api('save',{site:SITES[ro]}).then(j=>{SITES[ro].updatedBy=j.updatedBy;SITES[ro].updatedAt=j.updatedAt;setStatus('✔ Saved')}).catch(()=>{}),600)}
-async function load(){try{const j=await api('list');USER=j.user;VIEWONLY=!!j.viewOnly;SITES={};j.sites.forEach(x=>SITES[x.ro]=x);document.getElementById('who').textContent=(j.viewOnly?'👁 View only · ':'👷 ')+USER;renderFolders()}catch(e){}}
+async function load(){try{const j=await api('list');USER=j.user;VIEWONLY=!!j.viewOnly;ADMIN=!!j.admin;SITES={};j.sites.forEach(x=>SITES[x.ro]=x);document.getElementById('who').textContent=(j.viewOnly?'👁 View only · ':'👷 ')+USER;renderFolders()}catch(e){}}
 const clean=v=>v==null?'':String(v).replace(/ /g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
@@ -170,10 +170,10 @@ function renderFolders(){const el=document.getElementById('folders'),q=clean(doc
  el.innerHTML=k.length?k.map(ro=>{const s=SITES[ro],t=stats(s),pc=t.n?Math.round((t.n-t.pend)*100/t.n):0;
   return`<div class="folder ${t.mm?'mm':!t.pend?'done':''}" data-open="${esc(ro)}"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small class="mut">${esc(s.state||'')}${s.type?' · '+esc(s.type):''} · ${t.n} materials</small>
   <div class="prog"><i style="width:${pc}%"></i></div><div class="bar" style="gap:4px"><span class="chip c-ok">${t.ok} OK</span>${t.mm?`<span class="chip c-short">${t.mm} mismatch</span>`:''}${t.pend?`<span class="chip c-pend">${t.pend} pending</span>`:''}</div>
-  <div class="bar" style="margin-top:8px;gap:6px"><button class="btn o" data-prev="${esc(ro)}">👁 Preview</button>${VIEWONLY?'':`<button class="btn ro" data-del="${esc(ro)}">🗑 Delete</button>`}</div></div>`}).join(''):'<i>'+(q?'No folder matches.':'No sites yet. Upload a dispatch sheet.')+'</i>'}
+  <div class="bar" style="margin-top:8px;gap:6px"><button class="btn o" data-prev="${esc(ro)}">👁 Preview</button>${ADMIN?`<button class="btn" data-ren="${esc(ro)}">✏️ Edit</button><button class="btn ro" data-del="${esc(ro)}">🗑 Delete</button>`:''}</div></div>`}).join(''):'<i>'+(q?'No folder matches.':'No sites yet. Upload a dispatch sheet.')+'</i>'}
 document.getElementById('fq').oninput=renderFolders;
 document.getElementById('folders').onclick=e=>{const b=e.target.closest('[data-prev],[data-del],[data-open]');if(!b)return;e.stopPropagation();
- if(b.dataset.prev)preview(b.dataset.prev);else if(b.dataset.del)delFolder(b.dataset.del);else openSite(b.dataset.open)};
+ if(b.dataset.prev)preview(b.dataset.prev);else if(b.dataset.ren)renFolder(b.dataset.ren);else if(b.dataset.del)delFolder(b.dataset.del);else openSite(b.dataset.open)};
 
 /* ---------- site sheet (edit + preview in one layout): one row per unit, material & quantity cells span the unit rows ---------- */
 function openSite(ro){CUR=ro;EDIT=!VIEWONLY;render()}
@@ -225,7 +225,7 @@ function render(){const s=SITES[CUR];if(!s)return back();document.getElementById
  siteInfo(s);let sr=1;const rows=s.items.map((i,n)=>{const h=rowMatch(i)?itemRows(s,i,n,sr):'';sr+=unitsOf(i).length;return h}).join('')||`<tr><td colspan="26" style="padding:14px" class="mut">No materials match this filter.</td></tr>`;
  const F=(k,l)=>`<button data-f="${k}" class="${FILTER===k?'on':''}">${l}</button>`;
  el.innerHTML=`<div class="bar noprint"><button class="btn g" data-act="back">← Folders</button>${VIEWONLY?'':EDIT?'<button class="btn b" data-act="prev">👁 Preview</button>':'<button class="btn" data-act="edit">✏ Edit</button>'}
- ${EDIT?'<button class="btn b" type="button" onclick="impDel()" title="Fill Actual Qty from a delivery challan / dispatch sheet (Excel or PDF)">📥 Import delivered qty (Excel / PDF)</button>':''}<button class="btn" data-act="xls">⬇ Download Excel</button><button class="btn g" data-act="print">🖨 Print</button>${VIEWONLY?'':'<button class="btn ro" data-act="del">🗑 Delete folder</button>'}<span class="sp"></span><span class="st mut"></span></div>
+ ${EDIT?'<button class="btn b" type="button" onclick="impDel()" title="Fill Actual Qty from a delivery challan / dispatch sheet (Excel or PDF)">📥 Import delivered qty (Excel / PDF)</button>':''}<button class="btn" data-act="xls">⬇ Download Excel</button><button class="btn g" data-act="print">🖨 Print</button>${!ADMIN?'':'<button class="btn ro" data-act="del">🗑 Delete folder</button>'}<span class="sp"></span><span class="st mut"></span></div>
  <h2 style="margin:12px 0 6px">${EDIT?'✏':'👁'} ${esc(s.ro)} – ${esc(s.name)}</h2>
  <div class="meta"><div><b>Project:</b> ${esc(s.project)||'–'}</div><div><b>Region / State:</b> ${esc(s.region)||'–'} / ${esc(s.state)||'–'}</div><div><b>Type:</b> ${esc(s.type)||'–'}</div>${EDIT?`<div><b>OTP Status:</b> <select data-site="otpStatus" style="width:90px">${['','Yes','No'].map(v=>`<option value="${v}"${otpYN(s.otpStatus)===v?' selected':''}>${v||'— select —'}</option>`).join('')}</select></div><div><b>OTP Date:</b> <input type="date" data-site="otpDate" value="${toISO(s.otpDate)}" title="${esc(s.otpDate)}" style="width:140px"></div><div><b>RO Type:</b> <input data-site="roType" value="${esc(s.roType)}" style="width:90px"></div>`:`<div><b>OTP:</b> ${otpYN(s.otpStatus)||'–'} ${esc(s.otpDate)}</div><div><b>RO Type:</b> ${esc(s.roType)||'–'}</div>`}<div><b>Contact:</b> ${esc((s.contact||[]).join(' · '))||'–'}</div>
  <div style="grid-column:1/-1"><b>Address:</b> ${esc(s.address)||'–'}</div><div class="mut" style="grid-column:1/-1">Last saved by ${esc(s.updatedBy||'–')} ${s.updatedAt?new Date(s.updatedAt).toLocaleString('en-IN'):''}${s.file?' · Source file: '+esc(s.file):''}</div></div>
@@ -300,6 +300,8 @@ function back(){CUR=null;FILTER='all';Q='';document.getElementById('site').hidde
 function delFolder(ro){const s=SITES[ro];if(!s)return;if(!confirm(`Delete folder ${ro} – ${s.name}?\n\nAll actual qty, make/model, serial no, IP and remarks of this site will be removed for everyone. This cannot be undone.`))return;
  setStatus('Deleting…');api('delete',{ro}).then(()=>{delete SITES[ro];setStatus('🗑 Folder '+ro+' deleted');if(CUR===ro)back();else renderFolders()}).catch(()=>{})}
 function del(){delFolder(CUR)}
+var ADMIN=false;function renFolder(ro){const s=SITES[ro];if(!s)return;const to=(prompt('RO code:',ro)||'').trim().toUpperCase().replace(/\s+/g,'');if(!to)return;const nm=(prompt('Site name:',s.name||'')||'').trim();if(to===ro&&nm===(s.name||''))return;
+ api('rename',{ro,to,name:nm}).then(()=>{delete SITES[ro];s.ro=to;if(nm)s.name=nm;SITES[to]=s;setStatus('✏️ Folder renamed to '+to);renderFolders()}).catch(()=>{})}
 
 /* ---------- Excel export: styled reconciliation sheet + one-row-per-unit sheet in the NRO Site inventory layout ---------- */
 function exportX(){if(!window.XLSX)return alert('Excel library did not load – check internet and refresh.');const s=siteInfo(SITES[CUR]);s.items.forEach(i=>{prefill(s,i);instFill(s,i)});ipFill(s);const t=stats(s);
