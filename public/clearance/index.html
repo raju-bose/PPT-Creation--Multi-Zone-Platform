@@ -106,7 +106,7 @@ function invRows(ro){const R=invRows0(ro);schLoad(ro);const sc=SCH[ro];if(!sc||!
  R.forEach(x=>{const h=take(x.d);if(h){x.ip=h.ip;if(!ok(x.sn)&&ok(h.sn))x.sn=h.sn;if(!ok(x.make)&&h.make)x.make=h.make;if(!ok(x.model)&&h.model)x.model=h.model}});
  const st=(R[0]||{}).state||'',nm=(R[0]||{}).name||'';left.forEach(h=>R.push({state:st,name:nm,d:h.name,make:h.make,model:h.model,sn:h.sn,ip:h.ip}));return R}
 const find=(rows,re)=>rows.filter(x=>re.test(x.d));
-function invDefaults(s){const d=invDefaults0(s),sc=SCH[s.ro];if(sc&&sc.rows&&sc.rows.length){const g=(n,k)=>sc[n]&&ok(sc[n][k])?sc[n][k]:'';if(g('main','gw'))d.gw=g('main','gw');if(g('cctv','gw'))d.cctvgw=g('cctv','gw');if(g('cctv','mask'))d.mask=g('cctv','mask')}return d}
+function invDefaults(s){const d=invDefaults0(s),sc=SCH[s.ro];if(sc&&sc.rows&&sc.rows.length){const g=(n,k)=>sc[n]&&ok(sc[n][k])?sc[n][k]:'';if(g('main','gw'))d.gw=g('main','gw');if(g('cctv','gw'))d.cctvgw=g('cctv','gw');if(g('cctv','mask'))d.mask=g('cctv','mask');const pk=re=>{const r=sc.rows.find(x=>re.test(String(x.name||''))&&ok(x.ip));return r?r.ip:''},put=(k,re)=>{const v=pk(re);if(v)d[k]=v};put('atgip',/^(?!.*(probe|sensor|sump)).*\bATG\b/i);put('ipcip',/\bIPC\b|INDUSTRIAL PC/i);put('nvrip',/\bNVR\b|\bDVR\b/i);put('amsip',/\bAMS\b|ACTIVITY MONITORING/i);put('epsip',/\bEPS\b|PRICE SIGN/i);put('mmsip',/\bMMS\b|HEAD ?COUNT/i);if(!g('main','gw')){const r=pk(/ROUTER|\bISR\b|MERAKI|AIR ?FIBER/i);if(r)d.gw=r}if(g('main','mask')&&d.router)d.router=d.router.replace(/\/ 255\.255\.255\.\d+$/,'/ '+g('main','mask'))}return d}
 function invDefaults0(s){const R=invRows(s.ro);if(!R.length)return{};const one=re=>find(R,re)[0]||{};
  const router=one(/ISR|ROUTER/i),atg=one(/ATG CONTROL/i),ipc=one(/INDUSTRIAL PC/i),nvr=one(/^NVR/i);
  const du=find(R,/DU Sump/i),stp=find(R,/STP Sump/i),ints=find(R,/INTERSTITIAL/i),probes=find(R,/ATG PROBE/i),opt=find(R,/^OPT/i);
@@ -118,7 +118,7 @@ function invDefaults0(s){const R=invRows(s.ro);if(!R.length)return{};const one=r
   router:ok(router.ip)?`1 | ${st} |  | ${s.ro} | ${s.name||(R[0]||{}).name} NRO | Pvt Link (Jio Air Fiber) | ${ok(router.model)?router.model:''} | ${router.ip} | ${router.ip} / 255.255.255.192`:'',
   camcount:String(find(R,/CAMERA/i).length||''),amsip:ok(one(/ACTIVITY MONITORING/i).ip)?one(/ACTIVITY MONITORING/i).ip:'',epsip:ok(one(/PRICE SIGN/i).ip)?one(/PRICE SIGN/i).ip:'',epscount:String(find(R,/PRICE SIGN/i).length||''),mmsip:ok(one(/MMS|Head Count/i).ip)?one(/MMS|Head Count/i).ip:'',stcode:STC[st]||'',state:st,totalopt:opt.length?String(opt.length):'',optver:''}}
 // equipment rows (Make / Model / Serial / IP) for the standard-format clearances
-const EQ={CCTV:/NVR|CAMERA/i,OEM_AMS:/ACTIVITY MONITORING/i,OEM_EPS:/PRICE SIGN/i,OEM_IPC:/INDUSTRIAL PC/i,OEM_MMS:/MMS|Head Count/i,OEM_OPT:/^OPT/i,ATG:/ATG Controller/i,AUTOMATION:/FCC|Forecourt/i,JIO_AIRFIBER:/ISR|ROUTER|MERAKI/i};
+const EQ={CCTV:/NVR|CAMERA|^CCTV/i,OEM_AMS:/ACTIVITY MONITORING|^AMS\b/i,OEM_EPS:/PRICE SIGN|^EPS\b/i,OEM_IPC:/INDUSTRIAL PC|^IPC\b/i,OEM_MMS:/MMS|Head Count/i,OEM_OPT:/^OPT/i,ATG:/ATG Controller|^ATG$/i,AUTOMATION:/FCC|Forecourt/i,JIO_AIRFIBER:/ISR|ROUTER|MERAKI/i};
 function eqRows(k,ro){const re=EQ[k];if(!re)return'';const R=find(invRows(ro),re).filter(x=>ok(x.sn)||ok(x.ip));
  if(R.length)return R.map(x=>[x.d,ok(x.make)?x.make:'',ok(x.model)?x.model:'',ok(x.sn)?x.sn:'',ok(x.ip)?x.ip:''].join(' | ')).join('\n');
  // site not in the inventory: start the table with the device and the IP already entered on the form; make / model / serial are added by hand
