@@ -49,7 +49,7 @@ async function handle(req: NextRequest) {
         // zone of each RO code from the platform's site folders (north / east), used for zone-wise mail Cc
         const regions: Record<string, string> = {};
         for (const r of [...(rb.data || []), ...(ra.data || [])]) if (r.code && r.region) regions[String(r.code).trim().toUpperCase()] = String(r.region);
-        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', regions, sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
+        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', admin: s.role === 'ppt', regions, sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
       }
       case 'workLive': {
         // work status set on the platform's site folders (PPT zones and PPT Projects).
@@ -78,6 +78,27 @@ async function handle(req: NextRequest) {
         const { error } = await db.from('clr_sites').upsert({ ro, data, updated_by: s.name, updated_at: nowMs() }, { onConflict: 'ro' });
         if (error) throw new Error(error.message);
         return json({ ok: true, updatedBy: s.name, updatedAt: nowMs() });
+      }
+      case 'rename': {
+        if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team (admin) can rename.' }, 403);
+        const ro = roOf(body.ro), to = roOf(body.to), name = String(body.name || '').trim();
+        if (!ro || !to) throw new Error('RO code missing.');
+        const { data: row } = await db.from('clr_sites').select('*').eq('ro', ro).maybeSingle();
+        if (!row) throw new Error('Folder ' + ro + ' not found.');
+        if (to !== ro) {
+          const { data: clash } = await db.from('clr_sites').select('ro').eq('ro', to).maybeSingle();
+          if (clash) throw new Error('Folder ' + to + ' already exists.');
+          const { data: files } = await db.storage.from(BUCKET).list(ro, { limit: 1000 });
+          for (const f of files || []) {
+            const { data: sub } = await db.storage.from(BUCKET).list(`${ro}/${f.name}`, { limit: 1000 });
+            for (const x of sub || []) await db.storage.from(BUCKET).move(`${ro}/${f.name}/${x.name}`, `${to}/${f.name}/${x.name}`);
+          }
+        }
+        const data = { ...(row.data || {}), ro: to, ...(name ? { name } : {}) };
+        const { error } = await db.from('clr_sites').upsert({ ro: to, data, updated_by: s.name, updated_at: nowMs() }, { onConflict: 'ro' });
+        if (error) throw new Error(error.message);
+        if (to !== ro) await db.from('clr_sites').delete().eq('ro', ro);
+        return json({ ok: true });
       }
       case 'delete': {
         if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team (admin) can delete.' }, 403);

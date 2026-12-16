@@ -1114,6 +1114,14 @@ async function updateSite(payload: any) {
     for (const [t, c] of [['clr_sites', 'ro'], ['mat_sites', 'ro'], ['mat_videos', 'ro'], ['reco_sheets', 'ro'], ['site_signoffs', 'code'], ['client_feedback', 'code']]) {
       try { await sb().from(t).update({ [c]: newCode }).eq(c, oldCode); } catch { /* best effort */ }
     }
+    try {
+      const st = sb().storage.from('clearance');
+      const { data: files } = await st.list(oldCode, { limit: 1000 });
+      for (const f of files || []) {
+        const { data: sub } = await st.list(`${oldCode}/${f.name}`, { limit: 1000 });
+        for (const x of sub || []) await st.move(`${oldCode}/${f.name}/${x.name}`, `${newCode}/${f.name}/${x.name}`);
+      }
+    } catch { /* best effort */ }
   }
   return { ok: true };
 }
