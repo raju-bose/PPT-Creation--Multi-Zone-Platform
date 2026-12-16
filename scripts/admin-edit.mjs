@@ -30,7 +30,8 @@ document.addEventListener("click",async e=>{
     return; }
 },true);
 `;
-const end = s.lastIndexOf('})();');
-s = '/*__adminEdit*/' + s.slice(0, end) + helpers + s.slice(end);
+const at = s.indexOf('function openSite(id, folderId){');
+if (at < 0) { console.log('[admin-edit] openSite not found. Stopping the build.'); process.exit(1); }
+s = '/*__adminEdit*/' + s.slice(0, at) + helpers + s.slice(at);
 fs.writeFileSync(p, s);
 console.log('[admin-edit] Edit on site cards and subfolders added');
