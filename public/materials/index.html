@@ -126,7 +126,10 @@ function ipFill(s){const ro=s.ro;if(SCH[ro]===undefined){SCH[ro]=null;fetch('/ap
 function syncItem(i){const U=i.units||[];i.make=uniq(U.map(u=>u.make)).join(', ');i.model=uniq(U.map(u=>u.model)).join(', ');i.dev=uniq(U.map(u=>u.dev)).join(', ');
  i.serial=U.map(u=>clean(u.serial)).filter(Boolean).join(', ');i.ip=U.map(u=>clean(u.ip)).filter(Boolean).join(', ')}
 /* fill make/model/serial/IP once per line: make & model only from the Device Master */
-function prefill(s,i){if(!INV||!MASTER)return;const U=ensureUnits(i);if(i._pf3)return;const inv=invFor(s.ro,i.code),sg=suggest(i.desc);
+/* materials made by Aditya Infonet itself: make is always ADITYA INFONET */
+const AI_MADE=/POLE MOUNTING BRACKET|JUNCTION BOX|MULTIPLE DIMENSION DOME|MULTI ?DIMENSION(AL)? DOME/i;
+function aiMake(i){if(!AI_MADE.test(clean(i.desc)))return false;const U=ensureUnits(i);let ch=false;const D=clean(i.desc).toUpperCase(),mdl=/BRACKET/.test(D)?'POLE MOUNTING BRACKET':/JUNCTION/.test(D)?'JUNCTION BOX':'MULTI DIMENSION CAMERA',m=masterOf('ADITYA INFONET',mdl);U.forEach(u=>{if(u.make!=='ADITYA INFONET'||u.model!==mdl){u.make='ADITYA INFONET';u.model=mdl;u.dev=m?devLabel(m):'';ch=true}});if(ch)syncItem(i);return true}
+function prefill(s,i){if(aiMake(i))return;if(!INV||!MASTER)return;const U=ensureUnits(i);if(i._pf3)return;const inv=invFor(s.ro,i.code),sg=suggest(i.desc);
  const invM=inv.map(r=>matchModel(r[9],r[8])),anyM=invM.find(Boolean);
  U.forEach((u,k)=>{const r=inv[k];
   if(!i._pf&&r){if(!u.serial&&r[10]&&r[10]!=='NA')u.serial=r[10];if(!u.ip&&IPRE.test(r[11]))u.ip=r[11]}
