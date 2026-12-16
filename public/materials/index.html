@@ -142,9 +142,12 @@ function prefill(s,i){if(!INV||!MASTER)return;const U=ensureUnits(i);if(i._pf3)r
 function parse(wb){const out=[];for(const n of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});
  const h=a.findIndex(r=>r.some(c=>/mat\.?\s*code/i.test(clean(c))));if(h<0)continue;
  const H=a[h].map(c=>clean(c).toLowerCase());const ix=k=>H.findIndex(x=>k.test(x));
- const c={proj:ix(/^project/),reg:ix(/^region/),st:ix(/^state/),ro:ix(/ro\s*code/),nm:ix(/ro\s*name/),ty:ix(/^type/),code:ix(/mat\.?\s*code/),ds:ix(/desc/),q:ix(/req/),u:ix(/uom/),ad:ix(/address/),ct:ix(/contact/)};
+ const c={proj:ix(/^project/),reg:ix(/^region/),st:ix(/^state/),ro:ix(/ro\s*code/),nm:ix(/ro\s*name/),ty:ix(/^type/),code:ix(/mat\.?\s*code/),ds:ix(/desc/),q:ix(/req/)>=0?ix(/req/):ix(/rcd|received|qty/),u:ix(/uom/),ad:ix(/address/),ct:ix(/contact/)};
  let site=null;for(const r of a.slice(h+1)){const g=k=>c[k]<0?'':clean(r[c[k]]);
-  if(g('ro')){site={ro:g('ro').toUpperCase(),name:g('nm'),project:g('proj'),region:g('reg'),state:g('st'),type:g('ty'),address:g('ad'),contact:[g('ct')].filter(Boolean),items:[]};out.push(site)}
+  const rc=g('ro').toUpperCase().replace(/\s+/g,'');
+  if(g('ro')&&!/^[A-Z0-9][A-Z0-9_-]{2,29}$/.test(rc))continue; /* "Name:", "Signature :" footer rows are not sites */
+  if(rc&&out.some(x=>x.ro===rc)){site=out.find(x=>x.ro===rc)} /* RO code repeated on every item row: same site */
+  else if(g('ro')){site={ro:rc,name:g('nm'),project:g('proj'),region:g('reg'),state:g('st'),type:g('ty'),address:g('ad'),contact:[g('ct')].filter(Boolean),items:[]};out.push(site)}
   else if(site&&g('ct'))site.contact.push(g('ct'));
   if(site&&g('code'))site.items.push({code:g('code'),desc:g('ds'),req:Number(g('q'))||0,uom:g('u'),act:'',ip:'',rem:'',make:'',model:'',dev:'',serial:''})}}
  return out}
