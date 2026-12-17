@@ -633,7 +633,7 @@ function board(){
   const sites=zoneSites();
   if(!sites.length){ if(box) box.remove(); return; }
   const rows=sites.map(s=>({s,st:siteStats(s)})).sort((a,b)=>b.st.pct-a.st.pct||b.st.last-a.st.last);
-  const show=rows.slice(0,8);
+  const show=rows;   // every site, 0% ones too
   const html='<div class="af-board-h"><div><h3>PPT status by site</h3><p>Updates by itself as photos and files arrive.</p></div>'+(rows.length>show.length? '<button type="button" class="btn" data-af-find="1">All '+rows.length+' sites</button>' : '')+'</div><div class="af-cards">'+
     show.map(({s,st})=>{ const xl=!!fileKey(s), left=st.total-st.done;
       return '<div class="af-card"><div class="af-card-top"><div class="af-card-ring '+(st.pct===100?"full":"")+'">'+RING(st.pct,56)+'</div><div class="af-card-nm"><b>'+esc(s.code)+'</b><span>'+esc(s.name)+'</span></div></div>'+
