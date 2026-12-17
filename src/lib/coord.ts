@@ -35,6 +35,13 @@ const folderList = (r: any) => (Array.isArray(r.subfolders) ? r.subfolders : [])
   .map((f: any) => ({ id: String(typeof f === 'object' ? f.id : f), name: String(typeof f === 'object' ? f.name || f.title || f.id : f) }))
   .filter((f: any) => !f.name.startsWith('~NR~'));
 
+// Same rule as the site page: these folders are optional (records only) and count only when they have photos.
+const normF = (n: string) => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/(^|\.)0+(\d)/g, '$1$2');
+const OPTIONAL = new Set(['14.1 Device Serial Numbers', '16.1 Annexure Documents', '15.1 CCTV IP Details',
+  '1 List of Equipment', '5 IT Rack Device Details', '10 Login Credentials', '11 CCTV Inventory Summary', '12 IP Scheme', '13 CCTV IP Scheme',
+  '14 Consolidated Make Model & Serial No', '16 Annexure 1 - Port Details', '17 Clearance Dates', '18 Project Execution Dates & Resources', '19 Technical Support'].map(normF));
+const isOptional = (name: string) => { const n = normF(name); return OPTIONAL.has(n) || /^5 it rack [23]$/.test(n); };
+
 export async function overview() {
   const db = sb();
   const [a, b, pa, pb, clr, reco, mat, ub] = await Promise.all([
@@ -62,7 +69,7 @@ export async function overview() {
   for (const p of allPhotos) { const k = p.scope + ':' + p.site_id; if (!bySite.has(k)) bySite.set(k, []); bySite.get(k)!.push(p); }
   const rows: SiteRow[] = [...(a.data || []).map((r: any) => ({ r, scope: 'nro' as const })), ...(b.data || []).map((r: any) => ({ r, scope: 'prj' as const }))].map(({ r, scope }) => {
     const key = scope + ':' + r.id, ph = bySite.get(key) || [], have = new Set(ph.map((p) => String(p.folder_id)));
-    const folders = folderList(r), missing = folders.filter((f: any) => !have.has(f.id)).map((f: any) => f.name);
+    const folders = folderList(r).filter((f: any) => !isOptional(f.name) || have.has(f.id)), missing = folders.filter((f: any) => !have.has(f.id)).map((f: any) => f.name);
     const filled = folders.length - missing.length;
     const times = ph.map((p) => Number(p.uploaded_at) || 0).filter(Boolean);
     const code = String(r.code || '').toUpperCase();
@@ -71,8 +78,8 @@ export async function overview() {
     const pptAt = Number(r.ppt_created_at || r.ppt_updated_at) || 0;
     const material = recoSet.has(code) ? 'sheet' : matSet.has(code) ? 'reco' : '';
     const stages = {
-      photos: (folders.length && !missing.length ? 'green' : filled ? 'yellow' : 'red') as Stage,
-      ppt: (pptAt ? 'green' : folders.length && !missing.length ? 'yellow' : 'red') as Stage,
+      photos: (folders.length && (folders.length - missing.length) * 100 >= folders.length * 98 ? 'green' : filled ? 'yellow' : 'red') as Stage,
+      ppt: (pptAt ? 'green' : folders.length && (folders.length - missing.length) * 100 >= folders.length * 98 ? 'yellow' : 'red') as Stage,
       clearance: (clrPending.length === 0 ? 'green' : clrSent.length ? 'yellow' : 'red') as Stage,
       material: (material === 'sheet' ? 'green' : material ? 'yellow' : 'red') as Stage,
     };
