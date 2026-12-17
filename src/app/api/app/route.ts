@@ -76,6 +76,7 @@ function mapSite(row: any) {
     workBy: row.work_by || '',
     workAt: row.work_at || 0,
     ipScheme: row.ip_scheme || null,
+    photoMarks: row.photo_marks || null,
     pptCreatedBy: row.ppt_created_by || '',
     pptCreatedAt: row.ppt_created_at || 0,
     pptUpdatedBy: row.ppt_updated_by || '',
@@ -551,6 +552,15 @@ async function postHandler(req: NextRequest, body: any) {
         const { error } = await sb().from(T('sites')).update({ work_status: st, work_by: session.name, work_at: nowMs() }).eq('id', String(payload.id));
         if (error) throw new Error(error.message);
         return json({ ok: true, by: session.name, at: nowMs() }, 200, freshCookie);
+      }
+      case 'setMarks': {
+        await assertSiteAccess(String(payload.id), session);
+        const mk = payload.marks;
+        if (!mk || typeof mk !== 'object' || Array.isArray(mk)) throw new Error('Bad marks');
+        if (JSON.stringify(mk).length > 20000) throw new Error('Marks too large');
+        const { error } = await sb().from(T('sites')).update({ photo_marks: mk, updated_at: nowMs() }).eq('id', String(payload.id));
+        if (error) throw new Error(error.message);
+        return json({ ok: true }, 200, freshCookie);
       }
       case 'setIpScheme': {
         await assertSiteAccess(String(payload.id), session);
