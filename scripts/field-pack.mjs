@@ -31,7 +31,7 @@ const curSite=()=>S.sites.find(x=>x.id===S.siteId);
 const folderOf=(st,id)=>st&&(st.subfolders||[]).find(x=>x.id===id);
 const norm=t=>String(t||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const fmt=t=>new Date(t).toLocaleString("en-GB",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
-function siteLL(st){ const n=String(st&&st.latlong||"").match(/-?\d{1,3}\.\d{3,}/g); return n&&n.length>=2? [Number(n[0]),Number(n[1])] : null; }
+function siteLL(st){ const n=String(st&&st.latlong||"").match(/-?\d{1,3}\.\d{3,}/g); if(!n||n.length<2) return null; let a=Number(n[0]),b=Number(n[1]); if(a>=68&&a<=98&&b>=6&&b<=37){const t=a;a=b;b=t;} return [a,b]; }
 function metres(a,b){ const R=6371000,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dn=r(b[1]-a[1]); const h=Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dn/2)**2; return Math.round(2*R*Math.asin(Math.sqrt(h))); }
 function getPos(){ if(FP.pos&&Date.now()-FP.posAt<120000) return Promise.resolve(FP.pos);
   return new Promise(ok=>{ if(!navigator.geolocation) return ok(null); navigator.geolocation.getCurrentPosition(p=>{ FP.pos=[p.coords.latitude,p.coords.longitude]; FP.posAt=Date.now(); ok(FP.pos); },()=>ok(null),{enableHighAccuracy:true,timeout:9000,maximumAge:120000}); }); }
