@@ -1,4 +1,5 @@
 {"source":"device-make-model-master.xlsx","updated":"2026-12-15","cols":["make", "model", "device", "sub"],"devices":[
+{"make":"INVENCO","model":"G6-400","device":"OPT","sub":"Outdoor Payment Terminal"},
 {"make":"ADITYA INFONET","model":"POLE MOUNTING BRACKET","device":"Camera Pole Bracket","sub":""},
 {"make":"ADITYA INFONET","model":"JUNCTION BOX","device":"Camera Junction Box","sub":""},
 {"make":"ADITYA INFONET","model":"MULTI DIMENSION CAMERA","device":"Multi-Dimension Camera","sub":""},
