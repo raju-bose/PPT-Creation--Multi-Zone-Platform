@@ -448,12 +448,14 @@ async function photoJpeg(buf,isPdf,cx,cy,maxBytes){
   let src;
   if(isPdf) src=await pdfImage(buf);
   else src=await createImageBitmap(new Blob([buf]),{imageOrientation:"from-image"});
-  const sw0=src.width, sh0=src.height, r=cx/cy; let sx=0, sy=0, sw=sw0, sh=sh0;
-  if(sw/sh>r){ const nw=sh*r; sx=(sw-nw)/2; sw=nw; } else { const nh=sw/r; sy=(sh-nh)/2; sh=nh; }
+  // the WHOLE photo fits inside the template box (no cropping, no stretching); the spare space is white
+  const sw=src.width, sh=src.height, r=cx/cy, ir=sw/sh;
   let out=null;
   for(const [mw,q] of SIZE_STEPS){
-    const W=Math.max(1,Math.min(mw,Math.round(sw))), H=Math.max(1,Math.round(W/r));
-    const c=document.createElement("canvas"); c.width=W; c.height=H; c.getContext("2d").drawImage(src,sx,sy,sw,sh,0,0,W,H);
+    const W=Math.max(1,Math.min(mw,Math.round(ir>r? sw : sh*r))), H=Math.max(1,Math.round(W/r));
+    const dw=ir>r? W : H*ir, dh=ir>r? W/ir : H;
+    const c=document.createElement("canvas"); c.width=W; c.height=H; const g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,W,H);
+    g.drawImage(src,0,0,sw,sh,(W-dw)/2,(H-dh)/2,dw,dh);
     const b=await new Promise(res=>c.toBlob(res,"image/jpeg",q)); c.width=c.height=0;
     out=new Uint8Array(await b.arrayBuffer());
     if(!maxBytes||out.length<=maxBytes) break;
