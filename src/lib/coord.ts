@@ -14,7 +14,9 @@ export const CLR_DUE_DAYS = 7;
 function latLng(v: any): { lat: number | null; lng: number | null } {
   const n = String(v || '').match(/-?\d+(?:\.\d+)?/g);
   if (!n || n.length < 2) return { lat: null, lng: null };
-  const lat = Number(n[0]), lng = Number(n[1]);
+  let lat = Number(n[0]), lng = Number(n[1]);
+  // India: latitude 6–37, longitude 68–98. Swap if entered the other way round.
+  if (lat >= 68 && lat <= 98 && lng >= 6 && lng <= 37) [lat, lng] = [lng, lat];
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng) ? { lat, lng } : { lat: null, lng: null };
 }
 

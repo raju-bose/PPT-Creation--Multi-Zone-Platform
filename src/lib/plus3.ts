@@ -13,7 +13,9 @@ export const AGE_ESC_DAYS = 14; // open this long: alert the PPT team / managers
 export function latLng(v: any): { lat: number; lng: number } | null {
   const n = String(v || '').match(/-?\d+(?:\.\d+)?/g);
   if (!n || n.length < 2) return null;
-  const lat = Number(n[0]), lng = Number(n[1]);
+  let lat = Number(n[0]), lng = Number(n[1]);
+  // India: latitude 6–37, longitude 68–98. Swap if entered the other way round.
+  if (lat >= 68 && lat <= 98 && lng >= 6 && lng <= 37) [lat, lng] = [lng, lat];
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng) ? { lat, lng } : null;
 }
 export function distM(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
