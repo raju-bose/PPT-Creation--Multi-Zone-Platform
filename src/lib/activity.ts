@@ -4,7 +4,7 @@ import { APP_COOKIE, nowMs, sb, verifySession } from '@/lib/core';
 /** Activity log: one row for every change made on the platform (who, which tool, what, which site, when, from which device). */
 const NRO: Record<string, string> = {
   createSite: 'Site folder created', updateSite: 'Site details changed', deleteSite: 'Site folder deleted',
-  setSubfolders: 'Photo folders changed', setWork: 'Work status changed', setIpScheme: 'IP scheme saved', setCaption: 'Photo caption changed',
+  setSubfolders: 'Photo folders changed', setWork: 'Work status changed', setIpScheme: 'IP scheme saved', setMarks: 'Device arrows marked', setCaption: 'Photo caption changed',
   setEngineers: 'Engineers assigned', upload: 'Photo uploaded', uploadDone: 'Photo uploaded', replaceDone: 'Photo replaced (full size)',
   deletePhoto: 'Photo deleted', videoDone: 'Video uploaded', videoDel: 'Video deleted', requestReshoot: 'Re-shoot requested',
   resolveReshoot: 'Re-shoot resolved', comment: 'Comment added', pptGenerated: 'PPT generated', checkIn: 'Checked in at site',
