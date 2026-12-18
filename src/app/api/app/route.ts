@@ -978,8 +978,9 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
         if (!isPpt || !canCreateUsers(session)) {
           return json({ ok: false, error: 'Only Raju Bose, Avinash or Mahadev can create a login.' }, 403);
         }
-        const out = await createUser(payload);
-        await logAccess(req, session.name, session.role, 'user', 'Created the ' + (out.viewer ? 'view-only' : 'PPT team') + ' login ' + out.login);
+        // Avinash / Mahadev create engineer logins (upload photos and files); only the owner can make PPT team or view-only logins
+        const out = await createUser(session.owner ? payload : { ...payload, engineer: true, viewer: false });
+        await logAccess(req, session.name, session.role, 'user', 'Created the ' + (out.engineer ? 'engineer' : out.viewer ? 'view-only' : 'PPT team') + ' login ' + out.login);
         return json({ ok: true, login: out.login, password: out.password }, 200, freshCookie);
       }
       case 'setUserActive': {
@@ -1299,16 +1300,18 @@ async function createUser(payload: any) {
   if (name.length < 3) throw new Error('Enter the full name for the login (at least 3 letters).');
   if (loginKey(name) === 'admin') throw new Error('“Admin” is the shared photo-upload login. Choose the person’s own name.');
   if (await findPptUser(name)) throw new Error('A login with that name already exists.');
-  const viewer = !!payload.viewer;
+  const engineer = !!payload.engineer;
+  const viewer = !engineer && !!payload.viewer;
+  if (engineer && (await findEngineer(name))) throw new Error('An engineer login with that name already exists.');
   const password = newPassword();
   const { error } = await sb()
     .from('app_users')
     .upsert(
-      { login_id: name, display_name: name, role: viewer ? 'viewer' : 'ppt', pass_hash: hashPassword(password), is_owner: false, active: true, last_seen: 0 },
+      { login_id: name, display_name: name, role: engineer ? 'uploader' : viewer ? 'viewer' : 'ppt', pass_hash: hashPassword(password), is_owner: false, active: true, last_seen: 0 },
       { onConflict: 'login_id' },
     );
   if (error) throw new Error(error.message);
-  return { login: name, password, viewer };
+  return { login: name, password, viewer, engineer };
 }
 
 async function setUserActive(payload: any, session: any) {
