@@ -68,7 +68,7 @@ const clean=v=>v==null?'':String(v).replace(/ /g,' ').trim();
 const esc=s=>clean(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const IPRE=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 function uniq(a){return[...new Set(a.filter(x=>x&&x!=='NA'))]}
-const VER='v16'
+const VER='v17'
 /* OTP Status is Yes/No; older inventory values like "OTPed" count as Yes */
 const otpYN=v=>{const t=clean(v).toUpperCase();return!t||t==='NA'||t==='#N/A'?'':/^(Y|YES|OTPED|OTP DONE|DONE|COMPLETED?)$/.test(t)?'Yes':/^(N|NO|NOT|PENDING|NOT OTPED)/.test(t)?'No':''};
 /* dates are kept as dd-mm-yyyy (the inventory format); the calendar input works in yyyy-mm-dd */
@@ -97,7 +97,7 @@ function matchModel(model,make){if(!MASTER||!model)return null;const k=MKEY(mode
 /* which kind of device a dispatch line is, from its description → a test on the master's device/sub type */
 const CATS=[[/ACTIVITY MONITOR|\bAMS\b/,/\bAMS\b/],[/HEAD ?COUNT|\bMMS\b/,/\bMMS\b/],[/KEY MAN|\bKMS\b/,/\bKMS\b/],[/INDUSTRIAL PC|\bIPC\b/,/\bIPC\b/],
  [/VARIFOCAL|VERIFOCAL|VARI-FOCAL/,/VERIFOCUL|VARIFOCAL/],[/4G/,/\b4G\b/],[/\bDOME\b/,/DOME/],[/BULLET/,/BULLET/],[/HDD|HARD DIS[KC]/,/HARD DISK/],
- [/\bNVR\b/,/\bNVR\b/],[/\bDVR\b|\bXVR\b|VIDEO RECORDER/,/DVR|XVR/],[/ACCESS POINT|WI-?FI|\bMR36\b/,/WIFI/],[/POE/,/\bPOE\b/],[/SWITCH/,/SWITCH|\bL2\b|POE/],
+ [/\bNVR\b/,/\bNVR\b/],[/\bDVR\b|\bXVR\b|VIDEO RECORDER/,/DVR|XVR/],[/ACCESS POINT|WI-?FI|\bMR36\b/,/WIFI/],[/\bACK\b|ACKNOWLEDG/,/\bACK\b|ACKNOWLEDGE/],[/HOOTER|SIREN|FLASHER/,/HOOTER/],[/ROUTER|\bISR\b|C1121/,/ROUTER/],[/POE/,/\bPOE\b/],[/SWITCH/,/SWITCH|\bL2\b|POE/],
  [/FORECOURT|\bFCC\b/,/\bFCC\b/],[/PRICE SIGN|\bEPS\b/,/\bEPS\b/],[/\bATG\b.*(CONTROLLER|CONSOLE)/,/\bATG\b/],[/FILL PIPE/,/FILL PIPE/],[/RISER/,/RISER/],[/CAP TH|MANUAL DIP|DIP LOCK/,/MANUAL DIP/],
  [/\bSSC\b|\bSCC\b|SITE SERVER/,/\bSSC\b|\bSCC\b/],[/DESKTOP|BOSS PC|\bCPU\b/,/BOSS PC/],[/^MONITOR|MONITOR,|\bLCD\b|\bLED MONITOR/,/MONITOR/],[/DISPENSING UNIT|DISPENSER/,/^DU\b/],[/^(?!.*RELCON).*(\bOPT\b|OUTDOOR PAYMENT)/,/\bOPT\b/]];
 function suggest(desc){const D=clean(desc).toUpperCase();const c=CATS.find(([re])=>re.test(D));return c&&MASTER?MASTER.filter(d=>c[1].test(d.txt)):[]}
