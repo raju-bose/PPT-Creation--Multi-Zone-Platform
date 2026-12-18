@@ -241,7 +241,7 @@ function makeSession(name: string, role: Role, owner: boolean) {
 }
 
 /** PPT team logins (besides the owner) who may create new logins from the History page. */
-const USER_CREATORS = ['avinash', 'mahadev'];
+const USER_CREATORS = ['avinash', 'mahadev', 'mahesh kshirsagar', 'gaurao thombre'];
 function canCreateUsers(sess: any) {
   return !!sess && sess.role === 'ppt' && (!!sess.owner || USER_CREATORS.includes(String(sess.name || '').trim().toLowerCase()));
 }
@@ -976,7 +976,7 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
         return json(await history(Number(payload.limit) || 500), 200, freshCookie);
       case 'createUser': {
         if (!isPpt || !canCreateUsers(session)) {
-          return json({ ok: false, error: 'Only Raju Bose, Avinash or Mahadev can create a login.' }, 403);
+          return json({ ok: false, error: 'Only Raju Bose, Avinash, Mahadev, Mahesh Kshirsagar or Gaurao Thombre can create a login.' }, 403);
         }
         // Avinash / Mahadev create engineer logins (upload photos and files); only the owner can make PPT team or view-only logins
         const out = await createUser(session.owner ? payload : { ...payload, engineer: true, viewer: false });
