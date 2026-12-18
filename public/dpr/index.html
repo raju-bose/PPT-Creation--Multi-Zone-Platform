@@ -49,6 +49,7 @@ const dmy=d=>d&&/^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(8,10)+'-'+d.slice(5,7)+'-'
 async function api(action,data){const r=await fetch('/api/dpr',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action,...data})});const j=await r.json().catch(()=>({ok:false,error:'Server error'}));if(r.status===401){location.href='/platform.html';throw new Error('Please sign in again')}if(!j.ok)throw new Error(j.error||'Error');return j}
 const loadJs=src=>new Promise((ok,no)=>{if(document.querySelector('script[src="'+src+'"]'))return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Could not load '+src));document.head.appendChild(s)});
 
+const COORDS=['Gaurav Srivastav','Yugandhar Kanekar','Gourav Thombe','Pushpender Kumar'];
 // Activities from the DPR format (Summary sheet)
 const ACT=[['Material Status',['Material verification']],
 ['Cables and Accessories',['Laying of ATG Probes & leak sensors (3 core, 0.75 sqmm) / (DU communication cable)','Laying of Cat 6 UTP cable for Data / CCTV point','5 C 1.5 mm2 cable laying for ATG to Hooter','Termination of 3 Core X 0.75 sqmm cable','Termination of UTP cable']],
@@ -104,7 +105,7 @@ function daily(){const c=S.cur,last=c.daily[c.daily.length-1]||{},ed=S.edit||{};
  $('#sub').innerHTML='<div class="card"><b>'+(ed.id?'Edit entry':'Add today\'s progress')+'</b><div class="grid2" style="margin-top:8px">'+
  '<label>Date<input type="date" id="d-day" value="'+esc(ed.day||today())+'" min="'+esc(c.site.start||'')+'"></label>'+
  '<label>Visit No.<input type="number" id="d-vis" min="1" value="'+esc(ed.visit_no||last.visit_no||1)+'"></label>'+
- '<label>Coordinator<input id="d-co" value="'+esc(ed.coordinator||last.coordinator||'')+'"></label>'+
+ '<label>Coordinator<select id="d-co">'+(()=>{const cur=ed.coordinator||last.coordinator||'';const L=COORDS.includes(cur)||!cur?COORDS:[cur,...COORDS];return '<option value="">– Select coordinator –</option>'+L.map(n=>'<option'+(n===cur?' selected':'')+'>'+esc(n)+'</option>').join('')})()+'</select></label>'+
  '<label>In time<input type="time" id="d-in" value="'+esc(ed.in_time||'09:30')+'"></label><label>Out time<input type="time" id="d-out" value="'+esc(ed.out_time||'18:00')+'"></label></div>'+
  '<div class="grid2" style="margin-top:8px;grid-template-columns:1fr 2fr"><label>Employee names (one per line, "+1" for a helper)<textarea id="d-emp">'+esc(ed.employees!=null?ed.employees:last.employees||'')+'</textarea></label><label>Extra note (optional)<textarea id="d-work" placeholder="Leave blank – the ticked work below is written automatically">'+esc(ed.work||'')+'</textarea></label></div>'+
  '<div style="margin-top:8px"><b>Tick the work done today</b> <span class="muted">(Work description is written automatically)</span><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px;margin-top:6px">'+
@@ -132,7 +133,7 @@ function visits(){const c=S.cur,st=stats();const rows=[['Site Execution Visits',
  $('#sub').innerHTML='<div class="card"><table>'+rows.map(r=>'<tr><th style="width:280px">'+r[0]+'</th><td>'+esc(r[1])+'</td></tr>').join('')+'</table></div>'}
 
 async function act(a,id,el){const c=S.cur;try{
- if(a==='saveDaily'){const items=[...document.querySelectorAll('.d-it:checked')].map(x=>x.value),note=$('#d-work').value.trim(),work=[...items.map(i=>i+' – work done'),...(note?[note]:[])].join('\n');if(!work){toast('Tick the work done today');return}await api('saveDaily',{items,siteId:c.site.id,id:(S.edit||{}).id,day:$('#d-day').value,visitNo:$('#d-vis').value,coordinator:$('#d-co').value,inTime:$('#d-in').value,outTime:$('#d-out').value,employees:$('#d-emp').value.trim(),work});S.edit=null;toast('DPR saved');await reload()}
+ if(a==='saveDaily'){const items=[...document.querySelectorAll('.d-it:checked')].map(x=>x.value),note=$('#d-work').value.trim(),work=[...items.map(i=>i+' – work done'),...(note?[note]:[])].join('\n');if(!work){toast('Tick the work done today');return}if(!$('#d-co').value){toast('Select the coordinator');return}await api('saveDaily',{items,siteId:c.site.id,id:(S.edit||{}).id,day:$('#d-day').value,visitNo:$('#d-vis').value,coordinator:$('#d-co').value,inTime:$('#d-in').value,outTime:$('#d-out').value,employees:$('#d-emp').value.trim(),work});S.edit=null;toast('DPR saved');await reload()}
  else if(a==='editDaily'){S.edit=c.daily.find(r=>r.id===id);daily();scrollTo(0,0)}
  else if(a==='cancelEdit'){S.edit=null;daily()}
  else if(a==='delDaily'){if(confirm('Delete this DPR entry?')){await api('delDaily',{id});await reload()}}
