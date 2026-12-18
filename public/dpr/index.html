@@ -139,8 +139,21 @@ function issues(){const c=S.cur;
  (L.length?'':'<tr><td colspan="7" class="muted">No issues.</td></tr>')+'</table></div>'};
  $('#sub').innerHTML='<div class="card"><b>Report an issue</b><div class="grid2" style="margin-top:8px"><label>Type<select id="i-k"><option value="site">Site dependency</option><option value="material">Material dependency</option></select></label><label>Date of reporting<input type="date" id="i-d" value="'+today()+'"></label><label>Device name<input id="i-dev"></label><label>Remarks<input id="i-rem" value="Informed to State Team"></label></div><label class="muted" style="display:block;margin-top:8px">Query / issue<textarea id="i-q"></textarea></label><div class="bar" style="margin-top:8px"><button class="btn rd" data-act="addIssue">➕ Add issue</button>'+(c.admin?'':'<span class="muted">Only the admin can tick an issue as cleared.</span>')+'</div></div>'+tbl('site')+tbl('material')}
 
-function visits(){const c=S.cur,st=stats();const rows=[['Site Execution Visits',st.vis],['Execution Overtime Man days',0],['Total Manpower at Site (Today)',st.today],['Total Man Days',st.md],['Total Days',st.days],['Engineer Name',st.names.join(', ')],['Site Completion %',st.pct+'%']];
- $('#sub').innerHTML='<div class="card"><table>'+rows.map(r=>'<tr><th style="width:280px">'+r[0]+'</th><td>'+esc(r[1])+'</td></tr>').join('')+'</table></div>'}
+function visits(){const c=S.cur,st=stats(),d=c.daily,dd=r=>r.day?dmy(r.day):'',ppl=e=>String(e||'').split('\n').map(x=>x.trim()).filter(Boolean),eng=e=>ppl(e).filter(x=>!/^\+\d+$/.test(x)),hlp=e=>ppl(e).filter(x=>/^\+\d+$/.test(x)).reduce((n,x)=>n+ +x.slice(1),0);
+ const tbl=(h,rs)=>rs.length?'<table style="margin-top:6px"><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rs.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</table>':'<div class="muted" style="margin-top:6px">Nothing to show</div>';
+ const byV={};for(const r of d){const v=+r.visit_no||1;(byV[v]=byV[v]||[]).push(r)}
+ const byE={};for(const r of d)for(const n of eng(r.employees)){const x=byE[n]=byE[n]||{days:0,first:'',last:''};x.days++;if(!x.first)x.first=dd(r);x.last=dd(r)}
+ const ot=d.filter(r=>r.out_time&&r.out_time>'18:00');
+ const last=d[d.length-1];const acts=ACT.flatMap(g=>g[1]).map(i=>[i,st.am[i]]);
+ const rows=[
+  ['Site Execution Visits',st.vis,tbl(['Visit','Days','From','To'],Object.keys(byV).map(v=>[v,byV[v].length,dd(byV[v][0]),dd(byV[v][byV[v].length-1])]))],
+  ['Execution Overtime Man days',ot.reduce((n,r)=>n+manOf(r.employees),0),tbl(['Date','Out time','Manpower'],ot.map(r=>[dd(r),r.out_time,manOf(r.employees)]))+'<div class="muted" style="font-size:12px">Days with check-out after 18:00</div>'],
+  ['Total Manpower at Site (Today)',st.today,last?tbl(['Date','Engineers','Helpers','Total'],[[dd(last),eng(last.employees).join(', '),hlp(last.employees),manOf(last.employees)]]):tbl([],[])],
+  ['Total Man Days',st.md,tbl(['Date','Visit','Engineers','Helpers','Man days'],d.map(r=>[dd(r),r.visit_no||1,eng(r.employees).join(', '),hlp(r.employees),manOf(r.employees)]))],
+  ['Total Days',st.days,tbl(['Date','In','Out','Coordinator'],d.map(r=>[dd(r),r.in_time||'',r.out_time||'',r.coordinator||'']))],
+  ['Engineer Name',st.names.length+' engineer(s)',tbl(['Engineer','Days at site','First day','Last day'],Object.keys(byE).sort().map(n=>[n,byE[n].days,byE[n].first,byE[n].last]))],
+  ['Site Completion %',st.pct+'%',tbl(['Activity','Status'],acts.map(([i,a])=>[i,a&&a.na?'NA':a&&a.pct!=null&&a.pct!==''?a.pct+'%':'–']))]];
+ $('#sub').innerHTML='<div class="card">'+rows.map(r=>'<details style="border-bottom:1px solid var(--line);padding:8px 4px"><summary style="cursor:pointer;display:flex;gap:10px"><b style="width:280px">▸ '+r[0]+'</b><span>'+esc(r[1])+'</span></summary>'+r[2]+'</details>').join('')+'</div>'}
 
 async function act(a,id,el){const c=S.cur;try{
  if(a==='saveDaily'){const items=[...document.querySelectorAll('.d-it:checked')].map(x=>x.value),note=$('#d-work').value.trim(),work=[...items.map(i=>i+' – work done'),...(note?[note]:[])].join('\n');if(!work){toast('Tick the work done today');return}if(!$('#d-co').value){toast('Select the coordinator');return}if(!document.querySelector('.d-eng:checked')){toast('Select the engineer(s) at site');return}await api('saveDaily',{items,siteId:c.site.id,id:(S.edit||{}).id,day:$('#d-day').value,visitNo:$('#d-vis').value,coordinator:$('#d-co').value,inTime:$('#d-in').value,outTime:$('#d-out').value,employees:empVal(),work});S.edit=null;toast('DPR saved');await reload()}
