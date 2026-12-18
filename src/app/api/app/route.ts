@@ -240,8 +240,14 @@ function makeSession(name: string, role: Role, owner: boolean) {
   return { uid: name, name, role, owner, v: SESSION_VERSION, exp: Date.now() + SESSION_MS };
 }
 
+/** PPT team logins (besides the owner) who may create new logins from the History page. */
+const USER_CREATORS = ['avinash', 'mahadev'];
+function canCreateUsers(sess: any) {
+  return !!sess && sess.role === 'ppt' && (!!sess.owner || USER_CREATORS.includes(String(sess.name || '').trim().toLowerCase()));
+}
+
 function userOut(sess: any) {
-  return { id: sess.name, name: sess.name, role: sess.role === 'ppt' ? 'admin' : sess.role === 'viewer' ? 'viewer' : 'user', viewOnly: sess.role === 'viewer', owner: !!sess.owner };
+  return { id: sess.name, name: sess.name, role: sess.role === 'ppt' ? 'admin' : sess.role === 'viewer' ? 'viewer' : 'user', viewOnly: sess.role === 'viewer', owner: !!sess.owner, creator: canCreateUsers(sess) };
 }
 
 export async function GET(req: NextRequest) {
@@ -969,8 +975,8 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
         if (!isPpt) return pptOnly('see the access history');
         return json(await history(Number(payload.limit) || 500), 200, freshCookie);
       case 'createUser': {
-        if (!isPpt || !session.owner) {
-          return json({ ok: false, error: 'Only Raju Bose can create a login.' }, 403);
+        if (!isPpt || !canCreateUsers(session)) {
+          return json({ ok: false, error: 'Only Raju Bose, Avinash or Mahadev can create a login.' }, 403);
         }
         const out = await createUser(payload);
         await logAccess(req, session.name, session.role, 'user', 'Created the ' + (out.viewer ? 'view-only' : 'PPT team') + ' login ' + out.login);
@@ -1063,7 +1069,7 @@ async function list(payload: any, session: any) {
   const photos = (photoRes.data || []).filter((r: any) => ids.has(r.site_id)).map(mapPhoto);
   const ver = version(sites, photos);
   const since = payload && payload.since ? String(payload.since) : '';
-  const who = { role: session.role === 'ppt' ? 'admin' : session.role === 'viewer' ? 'viewer' : 'user', viewOnly: session.role === 'viewer', owner: !!session.owner, me: session.name };
+  const who = { role: session.role === 'ppt' ? 'admin' : session.role === 'viewer' ? 'viewer' : 'user', viewOnly: session.role === 'viewer', owner: !!session.owner, creator: canCreateUsers(session), me: session.name };
   if (since && since === ver) {
     return { ok: true, ver, same: true, sites: [], photos: [], reshoots: await openReshoots(ids), ...who };
   }
