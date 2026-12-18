@@ -66,6 +66,13 @@ export async function POST(req: NextRequest) {
         const { error } = await db.from('dpr_daily').insert({ ...row, created_by: s.name, created_at: nowMs() });
         if (error) throw new Error(error.message);
       }
+      const ticked = (Array.isArray(b.items) ? b.items : []).map((x: any) => txt(x, 200)).filter(Boolean).slice(0, 60);
+      if (ticked.length) {
+        const { data: cur } = await db.from('dpr_activity').select('item,pct,na').eq('site_id', st.id).in('item', ticked);
+        const has: Record<string, any> = Object.fromEntries((cur || []).map((r: any) => [r.item, r]));
+        const up = ticked.filter((i: string) => !has[i] || (!has[i].na && !(Number(has[i].pct) > 0))).map((i: string) => ({ site_id: st.id, item: i, pct: 50, na: false, updated_by: s.name, updated_at: nowMs() }));
+        if (up.length) await db.from('dpr_activity').upsert(up);
+      }
       if (!st.dpr_start) await db.from('sites').update({ dpr_start: row.day }).eq('id', st.id).is('dpr_start', null);
       return json({ ok: true });
     }
@@ -81,6 +88,7 @@ export async function POST(req: NextRequest) {
       return json({ ok: true });
     }
     if (a === 'saveActivity') {
+      if (!admin) throw new Error('Only the admin (PPT team) can tick the activity summary.');
       const st = await site(b.siteId);
       const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 80).map((r: any) => ({
         site_id: st.id, item: txt(r.item, 200), na: !!r.na, pct: r.na || r.pct === '' || r.pct == null ? null : Math.max(0, Math.min(100, Number(r.pct) || 0)),
