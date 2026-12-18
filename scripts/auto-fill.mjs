@@ -27,7 +27,7 @@ const PATCHES = [
   ['async fd=>{ closeModal(); try{ await exportPPT(siteId,', 'async fd=>{ const dprDate=String(fd.get("dpr")||""); closeModal(); try{ await exportPPT(siteId,'],
   // roles come from the server: PPT team ("admin") or photo upload
   ['S.canEdit = r.role==="admin" && isPptName(S.myName); S.canPPT = S.canEdit; applyRole();',
-   'S.canEdit = r.role==="admin"; S.canPPT = S.canEdit; S.isOwner = !!r.owner; if(r.me) S.myName = r.me; applyRole();'],
+   'S.canEdit = r.role==="admin"; S.canPPT = S.canEdit; S.isOwner = !!r.owner; S.canCreate = !!r.creator || S.isOwner; if(r.me) S.myName = r.me; applyRole();'],
   ['function applyRole(){ const q=$("#qa-new"); if(q) q.style.display=S.canEdit?"":"none"; }',
    'function applyRole(){ const q=$("#qa-new"); if(q) q.style.display=""; AF.role(); }'],
   // every signed-in user can create a site folder; editing, deleting and the PPT stay with the PPT team
