@@ -60,4 +60,7 @@
 {"make":"SEAGATE","model":"ST6000VX001","device":"HARD DISK","sub":"HARD DISK 6 TB"},
 {"make":"SEAGATE","model":"ST6000VX009","device":"HARD DISK","sub":"HARD DISK 6 TB"},
 {"make":"STERNA","model":"AMS","device":"AMS","sub":""},
-{"make":"STERNA","model":"KMS","device":"KMS","sub":""}]}
+{"make":"STERNA","model":"KMS","device":"KMS","sub":""},
+{"make":"CISCO","model":"C1121X-8P","device":"Router","sub":"C1121X Router"},
+{"make":"OMISOL","model":"HORN-LITE","device":"Hooter","sub":"Hooter with Flasher Light"},
+{"make":"OMISOL","model":"ACK. SWITCH","device":"Ack Switch","sub":"Acknowledge Switch"}]}
