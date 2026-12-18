@@ -63,7 +63,7 @@ const ACT=[['Material Status',['Material verification']],
 ['Head Count monitoring /Man power Monitoring System - (MMS)',['MMS Installation & Commissioning']],
 ['Sign off',['Material reconciliation']]];
 const statusOf=a=>!a||a.pct==null&&!a.na?'Pending':a.na?'Not Applicable':Number(a.pct)>=100?'Completed':Number(a.pct)<=0?'Pending':'WIP';
-const manOf=e=>String(e||'').split('\n').map(x=>x.trim()).filter(Boolean).length;
+const manOf=e=>String(e||'').split('\n').map(x=>x.trim()).filter(Boolean).reduce((n,x)=>n+(/^\+\d+$/.test(x)?+x.slice(1):1),0);
 
 let S={tab:'dash',sites:[],admin:false,cur:null,sub:'daily'};
 function nav(){const t=[['dash','📊 Dashboard']];if(S.cur)t.push(['site','🏁 '+S.cur.site.code+' – '+S.cur.site.name]);$('#nav').innerHTML=t.map(([k,l])=>'<button data-tab="'+k+'" aria-pressed="'+(S.tab===k)+'">'+esc(l)+'</button>').join('')}
@@ -101,19 +101,27 @@ function site(){const c=S.cur,st=stats(),open=c.issues.filter(i=>!i.cleared).len
  const si=$('#start');if(c.admin)si.onchange=async()=>{try{await api('setStart',{siteId:c.site.id,start:si.value});toast('Start date saved');await reload()}catch(x){toast(x.message)}};
  ({daily,summary,issues,visits})[S.sub]()}
 
+function empPick(cur){const lines=String(cur||'').split('\n').map(x=>x.trim()).filter(Boolean),help=lines.filter(x=>/^\+\d+$/.test(x)).reduce((n,x)=>n+ +x.slice(1),0),names=lines.filter(x=>!/^\+\d+$/.test(x));
+ const L=[...new Set([...(S.cur.engineers||[]),...names])].sort((a,b)=>a.localeCompare(b));
+ return '<details id="d-emp" style="border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:var(--card)"><summary style="cursor:pointer;color:var(--ink)" id="d-emp-s">'+(names.length?esc(names.join(', ')):'– Select engineers –')+'</summary><input id="d-emp-q" placeholder="Search" style="width:100%;margin:6px 0"><div style="max-height:220px;overflow:auto">'+
+ L.map(n=>'<label style="display:flex;gap:6px;color:var(--ink);font-size:13px;padding:2px 0" data-n="'+esc(n.toLowerCase())+'"><input type="checkbox" class="d-eng" value="'+esc(n)+'"'+(names.includes(n)?' checked':'')+'>'+esc(n)+'</label>').join('')+
+ '</div></details><span style="margin-top:6px">Helpers <select id="d-help">'+[0,1,2,3,4,5,6,7,8].map(i=>'<option'+(i===help?' selected':'')+'>'+i+'</option>').join('')+'</select></span>'}
+function empVal(){const n=[...document.querySelectorAll('.d-eng:checked')].map(x=>x.value),h=+($('#d-help')||{}).value||0;return [...n,...(h?['+'+h]:[])].join('\n')}
 function daily(){const c=S.cur,last=c.daily[c.daily.length-1]||{},ed=S.edit||{};
  $('#sub').innerHTML='<div class="card"><b>'+(ed.id?'Edit entry':'Add today\'s progress')+'</b><div class="grid2" style="margin-top:8px">'+
  '<label>Date<input type="date" id="d-day" value="'+esc(ed.day||today())+'" min="'+esc(c.site.start||'')+'"></label>'+
  '<label>Visit No.<input type="number" id="d-vis" min="1" value="'+esc(ed.visit_no||last.visit_no||1)+'"></label>'+
  '<label>Coordinator<select id="d-co">'+(()=>{const cur=ed.coordinator||last.coordinator||'';const L=COORDS.includes(cur)||!cur?COORDS:[cur,...COORDS];return '<option value="">– Select coordinator –</option>'+L.map(n=>'<option'+(n===cur?' selected':'')+'>'+esc(n)+'</option>').join('')})()+'</select></label>'+
  '<label>In time<input type="time" id="d-in" value="'+esc(ed.in_time||'09:30')+'"></label><label>Out time<input type="time" id="d-out" value="'+esc(ed.out_time||'18:00')+'"></label></div>'+
- '<div class="grid2" style="margin-top:8px;grid-template-columns:1fr 2fr"><label>Employee names (one per line, "+1" for a helper)<textarea id="d-emp">'+esc(ed.employees!=null?ed.employees:last.employees||'')+'</textarea></label><label>Extra note (optional)<textarea id="d-work" placeholder="Leave blank – the ticked work below is written automatically">'+esc(ed.work||'')+'</textarea></label></div>'+
+ '<div class="grid2" style="margin-top:8px;grid-template-columns:1fr 2fr"><label>Engineers at site'+empPick(ed.employees!=null?ed.employees:last.employees||'')+'</label><label>Extra note (optional)<textarea id="d-work" placeholder="Leave blank – the ticked work below is written automatically">'+esc(ed.work||'')+'</textarea></label></div>'+
  '<div style="margin-top:8px"><b>Tick the work done today</b> <span class="muted">(Work description is written automatically)</span><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px;margin-top:6px">'+
  ACT.flatMap(g=>g[1]).map(it=>'<label style="display:flex;gap:6px;align-items:flex-start;font-size:13px"><input type="checkbox" class="d-it" value="'+esc(it)+'" style="width:18px;height:18px;flex:none">'+esc(it)+'</label>').join('')+'</div></div>'+
  '<div class="bar" style="margin-top:8px"><button class="btn" data-act="saveDaily">💾 Save</button>'+(ed.id?'<button class="btn g" data-act="cancelEdit">Cancel</button>':'')+'</div></div>'+
  '<div class="card"><table><tr><th>Date</th><th>Visit</th><th>Man days</th><th>Employee</th><th>Work description</th><th>In</th><th>Out</th><th>Coordinator</th><th></th></tr>'+
  c.daily.slice().reverse().map(r=>'<tr><td>'+dmy(r.day)+'</td><td>'+esc(r.visit_no)+'</td><td>'+manOf(r.employees)+'</td><td class="pre">'+esc(r.employees)+'</td><td class="pre">'+esc(r.work)+'</td><td>'+esc(r.in_time)+'</td><td>'+esc(r.out_time)+'</td><td>'+esc(r.coordinator)+'</td><td style="white-space:nowrap"><button class="btn g" data-act="editDaily" data-id="'+r.id+'">✏</button>'+(c.admin?' <button class="btn g" data-act="delDaily" data-id="'+r.id+'">🗑</button>':'')+'</td></tr>').join('')+
- (c.daily.length?'':'<tr><td colspan="9" class="muted">No DPR entries yet.</td></tr>')+'</table></div>'}
+ (c.daily.length?'':'<tr><td colspan="9" class="muted">No DPR entries yet.</td></tr>')+'</table></div>';
+ const q=$('#d-emp-q');if(q)q.oninput=()=>document.querySelectorAll('#d-emp label[data-n]').forEach(l=>l.style.display=l.dataset.n.includes(q.value.toLowerCase())?'':'none');
+ document.querySelectorAll('.d-eng').forEach(x=>x.onchange=()=>{const n=[...document.querySelectorAll('.d-eng:checked')].map(y=>y.value);$('#d-emp-s').textContent=n.length?n.join(', '):'– Select engineers –'})}
 
 function summary(){const am=stats().am,ad=S.cur.admin;
  $('#sub').innerHTML='<div class="card"><div class="bar"><span class="muted">'+(ad?'Tick <b>✔ Done</b> when an activity is finished – 100%, status and today\'s date fill in automatically. Tick <b>NA</b> if not applicable. Saved instantly.':'Only the admin can tick the activity summary.')+'</span></div><table><tr><th>Work</th><th>Activity</th><th>Status</th><th>✔ Done</th><th>NA</th><th>Work %</th><th>Remarks</th><th>Date of installation completed</th></tr>'+
@@ -133,7 +141,7 @@ function visits(){const c=S.cur,st=stats();const rows=[['Site Execution Visits',
  $('#sub').innerHTML='<div class="card"><table>'+rows.map(r=>'<tr><th style="width:280px">'+r[0]+'</th><td>'+esc(r[1])+'</td></tr>').join('')+'</table></div>'}
 
 async function act(a,id,el){const c=S.cur;try{
- if(a==='saveDaily'){const items=[...document.querySelectorAll('.d-it:checked')].map(x=>x.value),note=$('#d-work').value.trim(),work=[...items.map(i=>i+' – work done'),...(note?[note]:[])].join('\n');if(!work){toast('Tick the work done today');return}if(!$('#d-co').value){toast('Select the coordinator');return}await api('saveDaily',{items,siteId:c.site.id,id:(S.edit||{}).id,day:$('#d-day').value,visitNo:$('#d-vis').value,coordinator:$('#d-co').value,inTime:$('#d-in').value,outTime:$('#d-out').value,employees:$('#d-emp').value.trim(),work});S.edit=null;toast('DPR saved');await reload()}
+ if(a==='saveDaily'){const items=[...document.querySelectorAll('.d-it:checked')].map(x=>x.value),note=$('#d-work').value.trim(),work=[...items.map(i=>i+' – work done'),...(note?[note]:[])].join('\n');if(!work){toast('Tick the work done today');return}if(!$('#d-co').value){toast('Select the coordinator');return}if(!document.querySelector('.d-eng:checked')){toast('Select the engineer(s) at site');return}await api('saveDaily',{items,siteId:c.site.id,id:(S.edit||{}).id,day:$('#d-day').value,visitNo:$('#d-vis').value,coordinator:$('#d-co').value,inTime:$('#d-in').value,outTime:$('#d-out').value,employees:empVal(),work});S.edit=null;toast('DPR saved');await reload()}
  else if(a==='editDaily'){S.edit=c.daily.find(r=>r.id===id);daily();scrollTo(0,0)}
  else if(a==='cancelEdit'){S.edit=null;daily()}
  else if(a==='delDaily'){if(confirm('Delete this DPR entry?')){await api('delDaily',{id});await reload()}}
