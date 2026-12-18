@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DPR – NRO Daily Progress Report</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#16202a;--ink2:#5a6875;--line:#dde3e8;--g:#2e7d32;--gl:#e8f5e9;--r:#c62828;--rl:#ffebee;--y:#f9a825;--acc:#1565c0}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:#0d2b45;color:#fff}
+header h1{font-size:18px;margin:0;flex:1}header a{color:#bbdefb;text-decoration:none;font-size:13px}
+nav{display:flex;gap:4px;padding:8px 14px;flex-wrap:wrap;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav button{border:1px solid var(--line);background:none;color:var(--ink);border-radius:18px;padding:6px 12px;font:inherit;cursor:pointer}
+nav button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+main{padding:12px 14px;max-width:1300px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px;overflow-x:auto}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+input,select,textarea{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+textarea{min-height:60px;width:100%}
+.btn{border:0;border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer;background:var(--acc);color:#fff}
+.btn.g{background:var(--line);color:var(--ink)}.btn.gr{background:var(--g)}.btn.rd{background:var(--r)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--ink2);background:var(--card)}td.pre{white-space:pre-line}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.kpi div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}.kpi b{display:block;font-size:22px}
+.muted{color:var(--ink2);font-size:12px}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap}
+.badge.r{background:var(--r)}.badge.g{background:var(--g)}.badge.y{background:var(--y);color:#222}.badge.n{background:#90a4ae}
+tr.open td{background:var(--rl)}tr.open td:first-child{border-left:4px solid var(--r)}
+tr.done td{background:var(--gl)}tr.done td:first-child{border-left:4px solid var(--g)}
+tr.click{cursor:pointer}tr.click:hover td{filter:brightness(.97)}
+.prog{height:8px;background:var(--line);border-radius:4px;min-width:80px;overflow:hidden}.prog i{display:block;height:100%;background:var(--g)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.grid2 label{display:flex;flex-direction:column;font-size:12px;color:var(--ink2);gap:3px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#263238;color:#fff;padding:9px 14px;border-radius:8px;display:none;z-index:50}
+td input[type=number]{width:70px}td input.t{width:100%;min-width:120px}
+</style>
+</head>
+<body>
+<header><a href="/platform.html">← Platform</a><h1>📋 DPR – NRO Daily Progress Report</h1><span id="who"></span></header>
+<nav id="nav"></nav>
+<main id="v"><div class="card">Loading…</div></main>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s),esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3500)};
+const today=()=>new Date(Date.now()+5.5*36e5).toISOString().slice(0,10);
+const dmy=d=>d&&/^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(8,10)+'-'+d.slice(5,7)+'-'+d.slice(0,4):(d||'');
+async function api(action,data){const r=await fetch('/api/dpr',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action,...data})});const j=await r.json().catch(()=>({ok:false,error:'Server error'}));if(r.status===401){location.href='/platform.html';throw new Error('Please sign in again')}if(!j.ok)throw new Error(j.error||'Error');return j}
+const loadJs=src=>new Promise((ok,no)=>{if(document.querySelector('script[src="'+src+'"]'))return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Could not load '+src));document.head.appendChild(s)});
+
+// Activities from the DPR format (Summary sheet)
+const ACT=[['Material Status',['Material verification']],
+['Cables and Accessories',['Laying of ATG Probes & leak sensors (3 core, 0.75 sqmm) / (DU communication cable)','Laying of Cat 6 UTP cable for Data / CCTV point','5 C 1.5 mm2 cable laying for ATG to Hooter','Termination of 3 Core X 0.75 sqmm cable','Termination of UTP cable']],
+['CCTV',['Cameras','POE Switch','NVR with HDD']],
+['ATG with Leak Detection',['ATG Probes with in-tank leak detection','ATG Controller with Leak Detection Module','Class III Hydrocarbon leak sensors (Phase 1)','Hooter & ACK switch','Testing of Hydrocarbon leak Sensors & Hooter']],
+['Electronic Price Sign (LED Type)',['Price lines','Control unit and accessories(RF Module)']],
+['AMS and Locking Assembly',['AMS Cabinet','Locking Assembly Units (Fill Pipe, ATG Riser Cap, Dip Pipe, 3" Cam lock coupler (type B))']],
+['Forecourt Automation',['Forecourt controller(FCC)','Card Operated payment terminal(OPT)','Network panel, 27U']],
+['IT Infra',['Router CISCO 1100','Wifi access point','Lan switch L2','Back office PC','VSAT','Jio Link','Vodafone Link','Airtel link']],
+['IPC (Industrial PC)',['IPC Installation & Commissioning']],
+['Head Count monitoring /Man power Monitoring System - (MMS)',['MMS Installation & Commissioning']],
+['Sign off',['Material reconciliation']]];
+const statusOf=a=>!a||a.pct==null&&!a.na?'Pending':a.na?'Not Applicable':Number(a.pct)>=100?'Completed':Number(a.pct)<=0?'Pending':'WIP';
+const manOf=e=>String(e||'').split('\n').map(x=>x.trim()).filter(Boolean).length;
+
+let S={tab:'dash',sites:[],admin:false,cur:null,sub:'daily'};
+function nav(){const t=[['dash','📊 Dashboard']];if(S.cur)t.push(['site','🏁 '+S.cur.site.code+' – '+S.cur.site.name]);$('#nav').innerHTML=t.map(([k,l])=>'<button data-tab="'+k+'" aria-pressed="'+(S.tab===k)+'">'+esc(l)+'</button>').join('')}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-tab],[data-site],[data-sub],[data-act]');if(!b)return;
+ if(b.dataset.tab){S.tab=b.dataset.tab;render()}
+ else if(b.dataset.site)openSite(b.dataset.site);
+ else if(b.dataset.sub){S.sub=b.dataset.sub;render()}
+ else act(b.dataset.act,b.dataset.id,b)});
+
+async function loadSites(){const j=await api('sites');S.sites=j.sites;S.admin=j.admin;$('#who').textContent=j.admin?'Admin':''}
+async function openSite(id){try{S.cur=await api('get',{siteId:id});S.tab='site';render()}catch(x){toast(x.message)}}
+async function reload(){S.cur=await api('get',{siteId:S.cur.site.id});render()}
+
+function render(){nav();S.tab==='site'&&S.cur?site():dash()}
+function dash(){const q=(S.q||'').toLowerCase(),L=S.sites.filter(s=>!q||(s.code+' '+s.name+' '+(s.state||'')).toLowerCase().includes(q)).sort((a,b)=>b.open-a.open||(b.last||'').localeCompare(a.last||''));
+ const open=S.sites.reduce((n,s)=>n+s.open,0),cl=S.sites.reduce((n,s)=>n+s.cleared,0),act=S.sites.filter(s=>s.days).length;
+ $('#v').innerHTML='<div class="kpi"><div>Sites<b>'+S.sites.length+'</b></div><div>Sites with DPR<b>'+act+'</b></div><div style="border-left:4px solid var(--r)">Open issues<b style="color:var(--r)">'+open+'</b></div><div style="border-left:4px solid var(--g)">Cleared issues<b style="color:var(--g)">'+cl+'</b></div></div>'+
+ '<div class="card"><div class="bar"><input id="q" placeholder="Search RO code / name / state" value="'+esc(S.q||'')+'" style="flex:1"><span class="muted">Red = outlet has open issues · Green = all issues cleared</span></div><table><tr><th>RO Code</th><th>RO Name</th><th>State</th><th>DPR start</th><th>Days</th><th>Last DPR</th><th>Completion</th><th>Issues</th></tr>'+
+ L.map(s=>{const p=s.pctN?Math.round(s.pctSum/s.pctN):0,cls=s.open?'open':s.cleared?'done':'';return '<tr class="click '+cls+'" data-site="'+s.id+'"><td><b>'+esc(s.code)+'</b></td><td>'+esc(s.name)+'</td><td>'+esc(s.state)+'</td><td>'+dmy(s.start)+'</td><td>'+s.days+'</td><td>'+dmy(s.last)+'</td><td><div class="prog"><i style="width:'+p+'%"></i></div><span class="muted">'+p+'%</span></td><td>'+(s.open?'<span class="badge r">🔴 '+s.open+' open</span> ':'')+(s.cleared?'<span class="badge g">✔ '+s.cleared+' cleared</span>':'')+(!s.open&&!s.cleared?'<span class="muted">–</span>':'')+'</td></tr>'}).join('')+'</table></div>';
+ const qi=$('#q');qi.oninput=()=>{S.q=qi.value;const pos=qi.selectionStart;dash();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)}}
+
+function stats(){const d=S.cur.daily,vis=d.reduce((m,r)=>Math.max(m,+r.visit_no||1),0),md=d.reduce((n,r)=>n+manOf(r.employees),0);
+ const am=Object.fromEntries(S.cur.activity.map(a=>[a.item,a]));const items=ACT.flatMap(g=>g[1]);const vals=items.map(i=>am[i]).filter(a=>a&&!a.na&&a.pct!=null);
+ const pct=items.filter(i=>!(am[i]&&am[i].na)).length?Math.round(vals.reduce((n,a)=>n+Number(a.pct),0)/items.filter(i=>!(am[i]&&am[i].na)).length):0;
+ const last=d[d.length-1];const names=[...new Set(d.flatMap(r=>String(r.employees||'').split('\n').map(x=>x.trim()).filter(x=>x&&!/^\+\d/.test(x))))];
+ return {vis,md,days:d.length,pct,today:last?manOf(last.employees):0,names,am}}
+
+function site(){const c=S.cur,st=stats(),open=c.issues.filter(i=>!i.cleared).length;
+ const subs=[['daily','📅 Daily Progress'],['summary','✅ Activity Summary'],['issues','⚠ Site & Material Issues ('+open+' open)'],['visits','👷 Visits & Mandays']];
+ $('#v').innerHTML='<div class="card"><div class="bar"><b style="font-size:16px">'+esc(c.site.code)+' – '+esc(c.site.name)+' NRO</b><span class="muted">'+esc(c.site.state||'')+'</span><span style="flex:1"></span>'+
+ '<label class="muted">DPR start <input type="date" id="start" value="'+esc(c.site.start)+'" '+(c.admin?'':'disabled')+'></label>'+
+ '<button class="btn gr" data-act="xlsx">⬇ Excel</button><button class="btn rd" data-act="pdf">⬇ PDF</button></div>'+
+ '<div class="kpi" style="margin:0"><div>Completion<b>'+st.pct+'%</b></div><div>Days<b>'+st.days+'</b></div><div>Man days<b>'+st.md+'</b></div><div style="border-left:4px solid '+(open?'var(--r)':'var(--g)')+'">Open issues<b style="color:'+(open?'var(--r)':'var(--g)')+'">'+open+'</b></div></div></div>'+
+ '<div class="bar">'+subs.map(([k,l])=>'<button class="btn '+(S.sub===k?'':'g')+'" data-sub="'+k+'">'+l+'</button>').join('')+'</div><div id="sub"></div>';
+ const si=$('#start');if(c.admin)si.onchange=async()=>{try{await api('setStart',{siteId:c.site.id,start:si.value});toast('Start date saved');await reload()}catch(x){toast(x.message)}};
+ ({daily,summary,issues,visits})[S.sub]()}
+
+function daily(){const c=S.cur,last=c.daily[c.daily.length-1]||{},ed=S.edit||{};
+ $('#sub').innerHTML='<div class="card"><b>'+(ed.id?'Edit entry':'Add today\'s progress')+'</b><div class="grid2" style="margin-top:8px">'+
+ '<label>Date<input type="date" id="d-day" value="'+esc(ed.day||today())+'" min="'+esc(c.site.start||'')+'"></label>'+
+ '<label>Visit No.<input type="number" id="d-vis" min="1" value="'+esc(ed.visit_no||last.visit_no||1)+'"></label>'+
+ '<label>Coordinator<input id="d-co" value="'+esc(ed.coordinator||last.coordinator||'')+'"></label>'+
+ '<label>In time<input type="time" id="d-in" value="'+esc(ed.in_time||'09:30')+'"></label><label>Out time<input type="time" id="d-out" value="'+esc(ed.out_time||'18:00')+'"></label></div>'+
+ '<div class="grid2" style="margin-top:8px;grid-template-columns:1fr 2fr"><label>Employee names (one per line, "+1" for a helper)<textarea id="d-emp">'+esc(ed.employees!=null?ed.employees:last.employees||'')+'</textarea></label><label>Work description (one per line)<textarea id="d-work">'+esc(ed.work||'')+'</textarea></label></div>'+
+ '<div class="bar" style="margin-top:8px"><button class="btn" data-act="saveDaily">💾 Save</button>'+(ed.id?'<button class="btn g" data-act="cancelEdit">Cancel</button>':'')+'</div></div>'+
+ '<div class="card"><table><tr><th>Date</th><th>Visit</th><th>Man days</th><th>Employee</th><th>Work description</th><th>In</th><th>Out</th><th>Coordinator</th><th></th></tr>'+
+ c.daily.slice().reverse().map(r=>'<tr><td>'+dmy(r.day)+'</td><td>'+esc(r.visit_no)+'</td><td>'+manOf(r.employees)+'</td><td class="pre">'+esc(r.employees)+'</td><td class="pre">'+esc(r.work)+'</td><td>'+esc(r.in_time)+'</td><td>'+esc(r.out_time)+'</td><td>'+esc(r.coordinator)+'</td><td style="white-space:nowrap"><button class="btn g" data-act="editDaily" data-id="'+r.id+'">✏</button>'+(c.admin?' <button class="btn g" data-act="delDaily" data-id="'+r.id+'">🗑</button>':'')+'</td></tr>').join('')+
+ (c.daily.length?'':'<tr><td colspan="9" class="muted">No DPR entries yet.</td></tr>')+'</table></div>'}
+
+function summary(){const am=stats().am;
+ $('#sub').innerHTML='<div class="card"><div class="bar"><span class="muted">Work % (0–100), tick NA when not applicable. Status updates automatically.</span><span style="flex:1"></span><button class="btn" data-act="saveAct">💾 Save summary</button></div><table><tr><th>Work</th><th>Activity</th><th>Status</th><th>Work %</th><th>NA</th><th>Remarks</th><th>Date of installation completed</th></tr>'+
+ ACT.map(([g,items])=>items.map((it,i)=>{const a=am[it]||{},s=statusOf(am[it]);return '<tr data-item="'+esc(it)+'">'+(i?'':'<td rowspan="'+items.length+'"><b>'+esc(g)+'</b></td>')+'<td>'+esc(it)+'</td><td><span class="badge '+(s==='Completed'?'g':s==='WIP'?'y':s==='Not Applicable'?'n':'r')+'">'+s+'</span></td><td><input type="number" min="0" max="100" class="a-p" value="'+(a.pct==null?'':esc(a.pct))+'"></td><td><input type="checkbox" class="a-na" '+(a.na?'checked':'')+'></td><td><input class="t a-r" value="'+esc(a.remarks||'')+'"></td><td><input class="t a-d" placeholder="dd-mm-yyyy" value="'+esc(a.done_dates||'')+'"></td></tr>'}).join('')).join('')+'</table></div>'}
+
+function issues(){const c=S.cur;
+ const tbl=k=>{const L=c.issues.filter(i=>i.kind===k);return '<div class="card"><b>'+(k==='site'?'Site Dependencies':'Material Dependencies')+'</b><table style="margin-top:6px"><tr><th>Date of reporting</th><th>Device name</th><th>Query</th><th>Status</th><th>Date of clearance</th><th>Remarks</th><th>'+(c.admin?'Admin tick':'')+'</th></tr>'+
+ L.map(i=>'<tr class="'+(i.cleared?'done':'open')+'"><td>'+dmy(i.reported)+'</td><td>'+esc(i.device)+'</td><td>'+esc(i.query)+'</td><td>'+(i.cleared?'<span class="badge g">✔ Cleared</span>':'<span class="badge r">🔴 Pending</span>')+'</td><td>'+(i.cleared?'<b>'+dmy(i.cleared_date)+'</b><div class="muted">by '+esc(i.cleared_by||'')+'</div>':'')+'</td><td>'+esc(i.remarks)+'</td><td style="white-space:nowrap">'+(c.admin?'<label><input type="checkbox" data-act="clear" data-id="'+i.id+'" '+(i.cleared?'checked':'')+'> Cleared</label> <button class="btn g" data-act="delIssue" data-id="'+i.id+'">🗑</button>':'')+'</td></tr>').join('')+
+ (L.length?'':'<tr><td colspan="7" class="muted">No issues.</td></tr>')+'</table></div>'};
+ $('#sub').innerHTML='<div class="card"><b>Report an issue</b><div class="grid2" style="margin-top:8px"><label>Type<select id="i-k"><option value="site">Site dependency</option><option value="material">Material dependency</option></select></label><label>Date of reporting<input type="date" id="i-d" value="'+today()+'"></label><label>Device name<input id="i-dev"></label><label>Remarks<input id="i-rem" value="Informed to State Team"></label></div><label class="muted" style="display:block;margin-top:8px">Query / issue<textarea id="i-q"></textarea></label><div class="bar" style="margin-top:8px"><button class="btn rd" data-act="addIssue">➕ Add issue</button>'+(c.admin?'':'<span class="muted">Only the admin can tick an issue as cleared.</span>')+'</div></div>'+tbl('site')+tbl('material')}
+
+function visits(){const c=S.cur,st=stats();const rows=[['Site Execution Visits',st.vis],['Execution Overtime Man days',0],['Total Manpower at Site (Today)',st.today],['Total Man Days',st.md],['Total Days',st.days],['Engineer Name',st.names.join(', ')],['Site Completion %',st.pct+'%']];
+ $('#sub').innerHTML='<div class="card"><table>'+rows.map(r=>'<tr><th style="width:280px">'+r[0]+'</th><td>'+esc(r[1])+'</td></tr>').join('')+'</table></div>'}
+
+async function act(a,id,el){const c=S.cur;try{
+ if(a==='saveDaily'){await api('saveDaily',{siteId:c.site.id,id:(S.edit||{}).id,day:$('#d-day').value,visitNo:$('#d-vis').value,coordinator:$('#d-co').value,inTime:$('#d-in').value,outTime:$('#d-out').value,employees:$('#d-emp').value.trim(),work:$('#d-work').value.trim()});S.edit=null;toast('DPR saved');await reload()}
+ else if(a==='editDaily'){S.edit=c.daily.find(r=>r.id===id);daily();scrollTo(0,0)}
+ else if(a==='cancelEdit'){S.edit=null;daily()}
+ else if(a==='delDaily'){if(confirm('Delete this DPR entry?')){await api('delDaily',{id});await reload()}}
+ else if(a==='saveAct'){const rows=[...document.querySelectorAll('tr[data-item]')].map(t=>({item:t.dataset.item,pct:t.querySelector('.a-p').value,na:t.querySelector('.a-na').checked,remarks:t.querySelector('.a-r').value,doneDates:t.querySelector('.a-d').value}));await api('saveActivity',{siteId:c.site.id,rows});toast('Summary saved');await reload()}
+ else if(a==='addIssue'){await api('addIssue',{siteId:c.site.id,kind:$('#i-k').value,reported:$('#i-d').value,device:$('#i-dev').value,query:$('#i-q').value.trim(),remarks:$('#i-rem').value});toast('Issue added – shown in red until the admin clears it');await reload()}
+ else if(a==='clear'){let date='';if(el.checked){date=prompt('Date of clearance (YYYY-MM-DD)',today());if(date===null){el.checked=false;return}}await api('clearIssue',{id,cleared:el.checked,date});toast(el.checked?'Issue cleared':'Issue reopened');await reload()}
+ else if(a==='delIssue'){if(confirm('Delete this issue?')){await api('delIssue',{id});await reload()}}
+ else if(a==='xlsx')await xlsx();
+ else if(a==='pdf')await pdf();
+}catch(x){toast(x.message);if(a==='clear')el.checked=!el.checked}}
+
+function title(){const c=S.cur;return c.site.code+'-'+c.site.name+' NRO'}
+function fname(ext){const c=S.cur;return 'DPR - '+c.site.code+' - '+c.site.name+' NRO - '+dmy(today())+'.'+ext}
+function summaryRows(){const am=stats().am;return ACT.flatMap(([g,items])=>items.map((it,i)=>{const a=am[it]||{};return [i?'':g,it,statusOf(am[it]),a.na?'NA':a.pct==null?'0%':a.pct+'%','',a.remarks||'',a.done_dates||'']}))}
+function issueRows(k){return S.cur.issues.filter(i=>i.kind===k).map(i=>[dmy(i.reported),i.device,i.query,i.cleared?'Completed':'Pending',i.cleared?dmy(i.cleared_date):'',i.remarks])}
+
+async function xlsx(){toast('Building Excel…');await loadJs('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+ const c=S.cur,st=stats(),wb=new ExcelJS.Workbook(),hdr='FFC9DAF8',RED='FFFFCDD2',GRN='FFC8E6C9';
+ const sheet=(name,head,rows,t,widths,color)=>{const ws=wb.addWorksheet(name);ws.addRow([t]);ws.mergeCells(1,1,1,head.length);ws.getRow(1).font={bold:true,size:13};ws.addRow(head).eachCell(x=>{x.font={bold:true};x.fill={type:'pattern',pattern:'solid',fgColor:{argb:hdr}}});
+  rows.forEach(r=>{const row=ws.addRow(r);const f=color&&color(r);row.eachCell({includeEmpty:true},x=>{x.alignment={wrapText:true,vertical:'top'};if(f)x.fill={type:'pattern',pattern:'solid',fgColor:{argb:f}}})});
+  ws.columns.forEach((col,i)=>col.width=widths[i]||16);ws.eachRow(r=>r.eachCell({includeEmpty:true},x=>x.border={top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}}));return ws};
+ sheet('Summary',['Work','Activity','Status','Work in Percentage','Site Query','Remarks','Date of Installation Completed'],summaryRows(),'Work Progress Report - '+title()+' - Status & Site Dependencies as on '+dmy(today()),[24,48,14,12,16,30,22],r=>r[2]==='Completed'?GRN:r[2]==='Pending'?RED:null);
+ const v=wb.addWorksheet('Visits & Mandays');v.addRow([title()]).font={bold:true};[['Site Execution Man Days',''],['Site Execution Visits',st.vis],['Execution Overtime Man days',0],['Engineer at site',st.today],['Helper at site',0],['Total Manpower at Site (Today)',st.today],['Total Man Days',st.md],['Total Days',st.days],['Engineer Name',st.names.join('\n')],['Site Completion %',st.pct+'%']].forEach(r=>v.addRow(r));v.getColumn(1).width=34;v.getColumn(2).width=24;
+ sheet('Site Dependencies',['Date Of Reporting','Device Name','Query','Status','Date of Completion','Remarks'],issueRows('site'),'Site Dependencies @ '+title(),[14,18,40,12,16,26],r=>r[3]==='Completed'?GRN:RED);
+ sheet('Material Dependencies',['Date Of Reporting','Device Name','Query','Status','Date of Completion','Remarks'],issueRows('material'),'Material Dependencies @ '+title(),[14,18,40,12,16,26],r=>r[3]==='Completed'?GRN:RED);
+ sheet('Daily Progress Report',['Date','RO Code','RO Name','Coordinator','Visit No.','Man Days','Employee Name','Work Description','In Time','Out Time'],c.daily.map(r=>[dmy(r.day),c.site.code,c.site.name,r.coordinator,+r.visit_no||1,manOf(r.employees),r.employees,r.work,r.in_time,r.out_time]),'ADITYA INFONET – DailyProgressReport @ '+title(),[12,10,16,18,8,9,18,44,9,9]);
+ const buf=await wb.xlsx.writeBuffer();dl(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),fname('xlsx'));toast('Excel downloaded')}
+
+async function pdf(){toast('Building PDF…');await loadJs('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');await loadJs('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js');
+ const c=S.cur,st=stats(),doc=new jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'});const H=[201,218,248];
+ const sec=(t,head,body,color,first)=>{if(!first)doc.addPage();doc.setFontSize(13);doc.text(t,14,14);doc.autoTable({startY:19,head:[head],body,theme:'grid',styles:{fontSize:8,cellPadding:1.6,valign:'top'},headStyles:{fillColor:H,textColor:20},didParseCell:d=>{if(d.section==='body'&&color){const f=color(d.row.raw);if(f)d.cell.styles.fillColor=f}}})};
+ doc.setFontSize(9);
+ sec('Work Progress Report - '+title()+' - as on '+dmy(today())+'   (Completion '+st.pct+'%)',['Work','Activity','Status','Work %','Site Query','Remarks','Date of Installation Completed'],summaryRows(),r=>r[2]==='Completed'?[200,230,201]:r[2]==='Pending'?[255,205,210]:null,true);
+ sec('Visits & Mandays - '+title(),['Item','Value'],[['Site Execution Visits',st.vis],['Total Manpower at Site (Today)',st.today],['Total Man Days',st.md],['Total Days',st.days],['Engineer Name',st.names.join(', ')],['Site Completion %',st.pct+'%']]);
+ sec('Site Dependencies @ '+title(),['Date Of Reporting','Device Name','Query','Status','Date of Completion','Remarks'],issueRows('site'),r=>r[3]==='Completed'?[200,230,201]:[255,205,210]);
+ sec('Material Dependencies @ '+title(),['Date Of Reporting','Device Name','Query','Status','Date of Completion','Remarks'],issueRows('material'),r=>r[3]==='Completed'?[200,230,201]:[255,205,210]);
+ sec('ADITYA INFONET – Daily Progress Report @ '+title(),['Date','RO Code','RO Name','Coordinator','Visit','Man Days','Employee Name','Work Description','In','Out'],c.daily.map(r=>[dmy(r.day),c.site.code,c.site.name,r.coordinator,r.visit_no,manOf(r.employees),r.employees,r.work,r.in_time,r.out_time]));
+ dl(doc.output('blob'),fname('pdf'));toast('PDF downloaded')}
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+
+(async()=>{try{await loadSites();const id=new URLSearchParams(location.search).get('site');if(id)await openSite(id);else render()}catch(x){$('#v').innerHTML='<div class="card">'+esc(x.message)+'</div>'}})();
+</script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { APP_COOKIE, loginKey, nowMs, sb, verifySession } from '@/lib/core';
+
+/** Daily Progress Report (/dpr) for NRO sites: daily log, activity status, site/material issues with admin clearance. */
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+const json = (d: any, status = 200) => NextResponse.json(d, { status });
+const txt = (v: unknown, n = 2000) => String(v == null ? '' : v).slice(0, n);
+const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+const uuid = (v: unknown) => (/^[0-9a-f-]{36}$/i.test(String(v || '')) ? String(v) : '');
+const engList = (v: unknown) => String(v || '').split(/[,;\n]+/).map((x) => loginKey(x)).filter(Boolean);
+const openTo = (eng: unknown, s: any) => s.role === 'ppt' || s.role === 'viewer' || !engList(eng).length || engList(eng).includes(loginKey(s.name));
+
+export async function POST(req: NextRequest) {
+  const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
+  if (!s) return json({ ok: false, error: 'Please sign in again.' }, 401);
+  let b: any = {};
+  try { b = JSON.parse((await req.text()) || '{}'); } catch { return json({ ok: false, error: 'Bad request' }, 400); }
+  const a = String(b.action || '');
+  const db = sb();
+  const admin = s.role === 'ppt';
+  try {
+    if (s.role === 'viewer' && !['sites', 'get'].includes(a)) throw new Error('This login is view only.');
+    const site = async (id: string) => {
+      const { data } = await db.from('sites').select('id,code,name,state,engineers,dpr_start').eq('id', uuid(id)).maybeSingle();
+      if (!data) throw new Error('Site not found');
+      if (!openTo(data.engineers, s)) throw new Error('This site is not assigned to you.');
+      return data;
+    };
+    if (a === 'sites') {
+      const { data: sites } = await db.from('sites').select('id,code,name,state,engineers,dpr_start').order('code');
+      const mine = (sites || []).filter((r: any) => openTo(r.engineers, s));
+      const [{ data: iss }, { data: act }, { data: dl }] = await Promise.all([
+        db.from('dpr_issues').select('site_id,cleared'),
+        db.from('dpr_activity').select('site_id,pct,na'),
+        db.from('dpr_daily').select('site_id,day'),
+      ]);
+      const m: Record<string, any> = {};
+      for (const r of mine) m[r.id] = { id: r.id, code: r.code, name: r.name, state: r.state, start: r.dpr_start || '', open: 0, cleared: 0, pctSum: 0, pctN: 0, days: 0, last: '' };
+      for (const r of iss || []) if (m[r.site_id]) r.cleared ? m[r.site_id].cleared++ : m[r.site_id].open++;
+      for (const r of act || []) if (m[r.site_id] && !r.na && r.pct != null) { m[r.site_id].pctSum += Number(r.pct); m[r.site_id].pctN++; }
+      for (const r of dl || []) if (m[r.site_id]) { m[r.site_id].days++; if (r.day > m[r.site_id].last) m[r.site_id].last = r.day; }
+      return json({ ok: true, admin, sites: Object.values(m) });
+    }
+    if (a === 'get') {
+      const st = await site(b.siteId);
+      const [d, ac, is] = await Promise.all([
+        db.from('dpr_daily').select('*').eq('site_id', st.id).order('day'),
+        db.from('dpr_activity').select('*').eq('site_id', st.id),
+        db.from('dpr_issues').select('*').eq('site_id', st.id).order('reported'),
+      ]);
+      return json({ ok: true, admin, me: s.name, site: { id: st.id, code: st.code, name: st.name, state: st.state, start: st.dpr_start || '', engineers: st.engineers || '' }, daily: d.data || [], activity: ac.data || [], issues: is.data || [] });
+    }
+    if (a === 'saveDaily') {
+      const st = await site(b.siteId);
+      const row: any = { site_id: st.id, day: day(b.day), visit_no: Math.max(1, Number(b.visitNo) || 1), coordinator: txt(b.coordinator, 80), employees: txt(b.employees, 400), work: txt(b.work), in_time: txt(b.inTime, 10), out_time: txt(b.outTime, 10) };
+      if (!row.day) throw new Error('Pick the date.');
+      if (st.dpr_start && row.day < st.dpr_start) throw new Error('This date is before the DPR start date (' + st.dpr_start + ').');
+      if (uuid(b.id)) {
+        const { data: old } = await db.from('dpr_daily').select('created_by').eq('id', b.id).eq('site_id', st.id).maybeSingle();
+        if (!old) throw new Error('Entry not found');
+        if (!admin && loginKey(old.created_by) !== loginKey(s.name)) throw new Error('Only the admin or the person who wrote this entry can change it.');
+        const { error } = await db.from('dpr_daily').update(row).eq('id', b.id);
+        if (error) throw new Error(error.message);
+      } else {
+        const { error } = await db.from('dpr_daily').insert({ ...row, created_by: s.name, created_at: nowMs() });
+        if (error) throw new Error(error.message);
+      }
+      if (!st.dpr_start) await db.from('sites').update({ dpr_start: row.day }).eq('id', st.id).is('dpr_start', null);
+      return json({ ok: true });
+    }
+    if (a === 'delDaily') {
+      if (!admin) throw new Error('Only the admin (PPT team) can delete a DPR entry.');
+      await db.from('dpr_daily').delete().eq('id', uuid(b.id));
+      return json({ ok: true });
+    }
+    if (a === 'setStart') {
+      if (!admin) throw new Error('Only the admin can set the start date.');
+      const st = await site(b.siteId);
+      await db.from('sites').update({ dpr_start: day(b.start) || null }).eq('id', st.id);
+      return json({ ok: true });
+    }
+    if (a === 'saveActivity') {
+      const st = await site(b.siteId);
+      const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 80).map((r: any) => ({
+        site_id: st.id, item: txt(r.item, 200), na: !!r.na, pct: r.na || r.pct === '' || r.pct == null ? null : Math.max(0, Math.min(100, Number(r.pct) || 0)),
+        remarks: txt(r.remarks, 500), done_dates: txt(r.doneDates, 200), updated_by: s.name, updated_at: nowMs(),
+      })).filter((r: any) => r.item);
+      if (rows.length) { const { error } = await db.from('dpr_activity').upsert(rows); if (error) throw new Error(error.message); }
+      return json({ ok: true });
+    }
+    if (a === 'addIssue') {
+      const st = await site(b.siteId);
+      const row = { site_id: st.id, kind: b.kind === 'material' ? 'material' : 'site', reported: day(b.reported) || new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10), device: txt(b.device, 120), query: txt(b.query, 800), remarks: txt(b.remarks, 500), created_by: s.name, created_at: nowMs() };
+      if (!row.query) throw new Error('Write the issue.');
+      const { error } = await db.from('dpr_issues').insert(row);
+      if (error) throw new Error(error.message);
+      return json({ ok: true });
+    }
+    if (a === 'clearIssue') {
+      if (!admin) throw new Error('Only the admin (PPT team) can tick an issue as cleared.');
+      const id = uuid(b.id);
+      const { data: is } = await db.from('dpr_issues').select('site_id').eq('id', id).maybeSingle();
+      if (!is) throw new Error('Issue not found');
+      const on = !!b.cleared;
+      const { error } = await db.from('dpr_issues').update({ cleared: on, cleared_date: on ? day(b.date) || new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10) : null, cleared_by: on ? s.name : null, remarks: b.remarks != null ? txt(b.remarks, 500) : undefined }).eq('id', id);
+      if (error) throw new Error(error.message);
+      return json({ ok: true });
+    }
+    if (a === 'delIssue') {
+      if (!admin) throw new Error('Only the admin can delete an issue.');
+      await db.from('dpr_issues').delete().eq('id', uuid(b.id));
+      return json({ ok: true });
+    }
+    return json({ ok: false, error: 'Unknown action' }, 400);
+  } catch (e: any) {
+    return json({ ok: false, error: e?.message || String(e) }, 400);
+  }
+}

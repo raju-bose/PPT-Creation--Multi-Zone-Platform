@@ -16,6 +16,7 @@ const nextConfig = {
       { source: '/signoff', destination: '/signoff/index.html' },
       { source: '/portal', destination: '/portal/index.html' },
       { source: '/activity', destination: '/activity/index.html' },
+      { source: '/dpr', destination: '/dpr/index.html' },
     ];
   },
 };
