@@ -102,10 +102,12 @@ function site(){const c=S.cur,st=stats(),open=c.issues.filter(i=>!i.cleared).len
  ({daily,summary,issues,visits})[S.sub]()}
 
 function empPick(cur){const lines=String(cur||'').split('\n').map(x=>x.trim()).filter(Boolean),help=lines.filter(x=>/^\+\d+$/.test(x)).reduce((n,x)=>n+ +x.slice(1),0),names=lines.filter(x=>!/^\+\d+$/.test(x));
- const L=[...new Set([...(S.cur.engineers||[]),...names])].sort((a,b)=>a.localeCompare(b));
- return '<details id="d-emp" style="border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:var(--card)"><summary style="cursor:pointer;color:var(--ink)" id="d-emp-s">'+(names.length?esc(names.join(', ')):'– Select engineers –')+'</summary><input id="d-emp-q" placeholder="Search" style="width:100%;margin:6px 0"><div style="max-height:220px;overflow:auto">'+
- L.map(n=>'<label style="display:flex;gap:6px;color:var(--ink);font-size:13px;padding:2px 0" data-n="'+esc(n.toLowerCase())+'"><input type="checkbox" class="d-eng" value="'+esc(n)+'"'+(names.includes(n)?' checked':'')+'>'+esc(n)+'</label>').join('')+
- '</div></details><span style="margin-top:6px">Helpers <select id="d-help">'+[0,1,2,3,4,5,6,7,8].map(i=>'<option'+(i===help?' selected':'')+'>'+i+'</option>').join('')+'</select></span>'}
+ const E=(S.cur.engineers||[]).map(e=>typeof e==='string'?{name:e,zone:'Engineers'}:e),known=new Set(E.map(e=>e.name)),G={};
+ for(const e of [...E,...names.filter(n=>!known.has(n)).map(n=>({name:n,zone:'Saved earlier'}))])(G[e.zone]=G[e.zone]||[]).push(e.name);
+ const row=n=>'<label style="display:flex;gap:6px;color:var(--ink);font-size:13px;padding:2px 0" data-n="'+esc(n.toLowerCase())+'"><input type="checkbox" class="d-eng" value="'+esc(n)+'"'+(names.includes(n)?' checked':'')+'>'+esc(n)+'</label>';
+ return '<details id="d-emp" style="border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:var(--card)"><summary style="cursor:pointer;color:var(--ink)" id="d-emp-s">'+(names.length?esc(names.join(', ')):'– Select engineers –')+'</summary><input id="d-emp-q" placeholder="Search" style="width:100%;margin:6px 0"><div style="max-height:260px;overflow:auto">'+
+ Object.keys(G).map(z=>'<div class="d-zone" style="font-weight:700;font-size:12px;color:#c62828;margin-top:6px">'+esc(z==='North'?'North (PPT logins)':z==='East'?'East (Employee master)':z)+'</div>'+G[z].map(row).join('')).join('')+
+ '</div></details><span style="margin-top:6px">Helpers <select id="d-help">'+Array.from({length:21},(_,i)=>i).map(i=>'<option'+(i===help?' selected':'')+'>'+i+'</option>').join('')+'</select></span>'}
 function empVal(){const n=[...document.querySelectorAll('.d-eng:checked')].map(x=>x.value),h=+($('#d-help')||{}).value||0;return [...n,...(h?['+'+h]:[])].join('\n')}
 function daily(){const c=S.cur,last=c.daily[c.daily.length-1]||{},ed=S.edit||{};
  $('#sub').innerHTML='<div class="card"><b>'+(ed.id?'Edit entry':'Add today\'s progress')+'</b><div class="grid2" style="margin-top:8px">'+

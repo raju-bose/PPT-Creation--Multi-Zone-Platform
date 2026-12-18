@@ -49,8 +49,15 @@ export async function POST(req: NextRequest) {
         db.from('dpr_activity').select('*').eq('site_id', st.id),
         db.from('dpr_issues').select('*').eq('site_id', st.id).order('reported'),
       ]);
-      const { data: eu } = await db.from('app_users').select('display_name,login_id').eq('role', 'uploader').eq('active', true);
-      const engineers = [...new Set((eu || []).map((r: any) => String(r.display_name || r.login_id || '').trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+      const [{ data: eu }, { data: ee }] = await Promise.all([
+        db.from('app_users').select('display_name,login_id').in('role', ['uploader', 'ppt']).eq('active', true),
+        db.from('dpr_engineers').select('name,zone').eq('active', true),
+      ]);
+      const seen = new Set<string>(), engineers: { name: string; zone: string }[] = [];
+      const add = (n: any, z: string) => { const name = String(n || '').trim().replace(/\s+/g, ' '); const k = z + '|' + name.toLowerCase(); if (name && !seen.has(k)) { seen.add(k); engineers.push({ name, zone: z }); } };
+      for (const r of eu || []) add((r as any).display_name || (r as any).login_id, 'North');
+      for (const r of ee || []) add((r as any).name, (r as any).zone === 'north' ? 'North' : 'East');
+      engineers.sort((x, y) => x.zone.localeCompare(y.zone) || x.name.localeCompare(y.name));
       return json({ ok: true, admin, me: s.name, engineers, site: { id: st.id, code: st.code, name: st.name, state: st.state, start: st.dpr_start || '', engineers: st.engineers || '' }, daily: d.data || [], activity: ac.data || [], issues: is.data || [] });
     }
     if (a === 'saveDaily') {
