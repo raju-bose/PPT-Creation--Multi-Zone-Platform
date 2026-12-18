@@ -49,7 +49,9 @@ export async function POST(req: NextRequest) {
         db.from('dpr_activity').select('*').eq('site_id', st.id),
         db.from('dpr_issues').select('*').eq('site_id', st.id).order('reported'),
       ]);
-      return json({ ok: true, admin, me: s.name, site: { id: st.id, code: st.code, name: st.name, state: st.state, start: st.dpr_start || '', engineers: st.engineers || '' }, daily: d.data || [], activity: ac.data || [], issues: is.data || [] });
+      const { data: eu } = await db.from('app_users').select('display_name,login_id').eq('role', 'uploader').eq('active', true);
+      const engineers = [...new Set((eu || []).map((r: any) => String(r.display_name || r.login_id || '').trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+      return json({ ok: true, admin, me: s.name, engineers, site: { id: st.id, code: st.code, name: st.name, state: st.state, start: st.dpr_start || '', engineers: st.engineers || '' }, daily: d.data || [], activity: ac.data || [], issues: is.data || [] });
     }
     if (a === 'saveDaily') {
       const st = await site(b.siteId);
