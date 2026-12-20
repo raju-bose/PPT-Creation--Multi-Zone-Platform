@@ -25,6 +25,7 @@ function setupState(site){ const code=String(site.code||"").toUpperCase();
   const ip=!!(site.ipScheme&&Array.isArray(site.ipScheme.rows)&&site.ipScheme.rows.some(r=>r&&r.ip));
   return {code,mat,ip}; }
 function setupBanner(site){
+  if(window.PRJ_MODE) return "";
   if(!S.canWrite&&!S.canEdit) return "";
   if(!SETUP.mat){ setupMatLoad(); return ""; }
   const st=setupState(site); if(st.mat&&st.ip) return "";
@@ -39,7 +40,7 @@ function setupBanner(site){
     step(1,"Material Reconciliation",st.mat,"mat",true,"Opens Material Reconciliation for "+esc(st.code)+". Upload the material callout Excel there.")+
     step(2,"IP Scheme",st.ip,"ip",!!st.mat,st.mat?"Fill the Gateway and Subnet mask – the IPs are made automatically.":"Do this after Material Reconciliation.")+'</div>';
 }
-function setupPopup(id){ const site=S.sites.find(x=>x.id===id); if(!site||S.siteId!==id||S.folderId) return; const st=setupState(site); if(st.mat&&st.ip) return;
+function setupPopup(id){ if(window.PRJ_MODE) return; const site=S.sites.find(x=>x.id===id); if(!site||S.siteId!==id||S.folderId) return; const st=setupState(site); if(st.mat&&st.ip) return;
   const old=document.getElementById("setup-pop"); if(old) old.remove();
   const li=(n,l,d)=>'<div style="display:flex;gap:10px;align-items:center;margin:8px 0"><span style="width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:700;background:'+(d?'#2e7d32':'#c62828')+'">'+(d?'✓':n)+'</span><b style="flex:1">'+l+'</b><span style="font-size:12px;color:'+(d?'#2e7d32':'#c62828')+'">'+(d?'Done':'Pending')+'</span></div>';
   const w=document.createElement("div"); w.id="setup-pop";
@@ -54,7 +55,7 @@ function setupPopup(id){ const site=S.sites.find(x=>x.id===id); if(!site||S.site
     '<button class="btn" data-setup="later">Later</button></div>'+
     '<div style="font-size:11px;color:#5f6b7a;margin-top:8px">This reminder shows every time the site is opened until both are done.</div></div>';
   document.body.appendChild(w); }
-function setupNotify(code){ const site=S.sites.find(x=>String(x.code).toUpperCase()===String(code).toUpperCase()); if(!site) return;
+function setupNotify(code){ if(window.PRJ_MODE) return; const site=S.sites.find(x=>String(x.code).toUpperCase()===String(code).toUpperCase()); if(!site) return;
   const st=setupState(site); if(st.mat&&st.ip) return;
   const n="Site "+st.code+" created. Next: ① Material Reconciliation, then ② IP Scheme.";
   toast(n);
