@@ -1,3 +1,4 @@
+import { withActivity } from '@/lib/activity';
 import { NextRequest, NextResponse } from 'next/server';
 import { APP_COOKIE, verifySession } from '@/lib/core';
 import { aiReview, attendance, attendanceXlsx, billing, driveBackup, driveReady, feedbackSummary, setMin, stockList, stockMove, stockXlsx } from '@/lib/plus7';
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 const json = (d: any, s = 200) => NextResponse.json(d, { status: s, headers: { 'cache-control': 'no-store' } });
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
   if (!s) return json({ ok: false, error: 'Please sign in' }, 401);
   let b: any = {};
@@ -40,4 +41,11 @@ export async function POST(req: NextRequest) {
       default: return json({ ok: false, error: 'Unknown action' }, 400);
     }
   } catch (e: any) { return json({ ok: false, error: e?.message || 'Server error' }, 400); }
+}
+
+/** Every change made here is written to the activity log (see /activity). */
+export async function POST(req: NextRequest) {
+  let body: any = {};
+  try { body = JSON.parse((await req.clone().text()) || '{}'); } catch {}
+  return withActivity(req, 'plus7', body, () => handlePOST(req));
 }

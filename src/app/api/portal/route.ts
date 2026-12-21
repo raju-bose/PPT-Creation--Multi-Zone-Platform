@@ -1,3 +1,4 @@
+import { withActivity } from '@/lib/activity';
 import { NextRequest, NextResponse } from 'next/server';
 import { APP_COOKIE, baseUrl, nowMs, sb, verifySession } from '@/lib/core';
 import { checkPortal, portalToken, signoffUrl } from '@/lib/signlink';
@@ -11,7 +12,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const json = (d: any, s = 200) => NextResponse.json(d, { status: s, headers: { 'cache-control': 'no-store' } });
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   let body: any = {};
   try { body = await req.json(); } catch { /* empty */ }
   try {
@@ -53,4 +54,11 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return json({ ok: false, error: e?.message || 'Server error' }, 400);
   }
+}
+
+/** Every change made here is written to the activity log (see /activity). */
+export async function POST(req: NextRequest) {
+  let body: any = {};
+  try { body = JSON.parse((await req.clone().text()) || '{}'); } catch {}
+  return withActivity(req, 'portal', body, () => handlePOST(req));
 }

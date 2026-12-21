@@ -1,3 +1,4 @@
+import { withActivity } from '@/lib/activity';
 import { NextRequest, NextResponse } from 'next/server';
 import { APP_COOKIE, baseUrl, sb, verifySession } from '@/lib/core';
 import { LINK_DAYS, checkToken as check, signoffUrl } from '@/lib/signlink';
@@ -45,7 +46,7 @@ const sends = async (id: string) =>
 const history = async (id: string) =>
   ((await sb().from('site_signoffs').select('client_name,designation,decision,comment,at,version_at').eq('site_id', id).order('at', { ascending: false }).limit(20)).data || []);
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   let body: any = {};
   try { body = await req.json(); } catch { /* empty */ }
   try {
@@ -129,4 +130,11 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return json({ ok: false, error: e?.message || 'Server error' }, 400);
   }
+}
+
+/** Every change made here is written to the activity log (see /activity). */
+export async function POST(req: NextRequest) {
+  let body: any = {};
+  try { body = JSON.parse((await req.clone().text()) || '{}'); } catch {}
+  return withActivity(req, 'signoff', body, () => handlePOST(req));
 }

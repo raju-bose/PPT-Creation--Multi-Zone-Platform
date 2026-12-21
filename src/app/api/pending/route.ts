@@ -1,3 +1,4 @@
+import { withActivity } from '@/lib/activity';
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import { APP_COOKIE, nowMs, sb, verifySession, zoneLabel } from '@/lib/core';
@@ -200,7 +201,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
   if (!s) return json({ ok: false, error: 'Please sign in again.' }, 401);
   let body: any = {};
@@ -260,4 +261,11 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return json({ ok: false, error: e?.message || 'Server error' }, 500);
   }
+}
+
+/** Every change made here is written to the activity log (see /activity). */
+export async function POST(req: NextRequest) {
+  let body: any = {};
+  try { body = JSON.parse((await req.clone().text()) || '{}'); } catch {}
+  return withActivity(req, 'pending', body, () => handlePOST(req));
 }
