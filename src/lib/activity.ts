@@ -9,6 +9,7 @@ const NRO: Record<string, string> = {
   deletePhoto: 'Photo deleted', videoDone: 'Video uploaded', videoDel: 'Video deleted', requestReshoot: 'Re-shoot requested',
   resolveReshoot: 'Re-shoot resolved', comment: 'Comment added', pptGenerated: 'PPT generated', checkIn: 'Checked in at site',
   checkOut: 'Checked out of site', createUser: 'User created', setUserActive: 'User switched on/off', resetPassword: 'Password reset',
+  changePassword: 'Own password changed', setContact: 'Login e-mail / WhatsApp saved', twoStep: 'Two-step login changed', pptVersionUrl: 'Old PPT version downloaded',
 };
 export const LABELS: Record<string, Record<string, string>> = {
   nro: NRO,
@@ -18,6 +19,14 @@ export const LABELS: Record<string, Record<string, string>> = {
     save: 'Clearance details saved', delete: 'Clearance site deleted', rename: 'Clearance folder renamed', upload: 'Clearance photo uploaded', uploadurl: 'Clearance photo uploaded',
     delphoto: 'Clearance photo deleted', eml: 'Clearance mail draft created', mailed: 'Clearance mail prepared',
   },
+  dpr: {
+    saveDaily: 'DPR daily report saved', delDaily: 'DPR daily report deleted', saveActivity: 'DPR activity saved', setStart: 'DPR start date set',
+    addIssue: 'DPR issue added', clearIssue: 'DPR issue cleared', delIssue: 'DPR issue deleted',
+  },
+  signoff: { link: 'Client sign-off link made', send: 'Client sign-off mail sent' },
+  portal: { save: 'Client portal login saved', active: 'Client portal login switched on/off' },
+  pending: { setEmail: 'Pending-photo mail address saved', sendNow: 'Pending-photo mail sent', weeklyNow: 'Weekly report mail sent', monthlyNow: 'Monthly report mail sent' },
+  plus7: { stockMove: 'Stock moved', stockMin: 'Stock minimum level set', backupNow: 'Backup started', feedback: 'Feedback sent' },
   materials: {
     save: 'Material balance sheet saved', delete: 'Material site deleted', rename: 'Material folder renamed', recoRename: 'Reconciliation sheet renamed', videoDone: 'Material video uploaded', videoDel: 'Material video deleted',
     recoSave: 'Material reconciliation saved', recoDelete: 'Material reconciliation deleted',
@@ -25,6 +34,7 @@ export const LABELS: Record<string, Record<string, string>> = {
 };
 export const TOOL_NAMES: Record<string, string> = {
   nro: 'NRO platform', projects: 'PPT Projects', prjsetup: 'PPT Projects setup', clearance: 'Clearance mail', materials: 'Material evaluation',
+  dpr: 'DPR', signoff: 'Client sign-off', portal: 'Client portal', pending: 'Pending-photo mails', plus7: 'Stock / backup',
 };
 
 function ip(req: NextRequest) {
@@ -58,6 +68,12 @@ async function siteOf(tool: string, body: any): Promise<{ ro: string; site: stri
       if (!out.ro && p.site && p.site.code) { out.ro = String(p.site.code); out.site = String(p.site.name || ''); }
       if (!out.ro && p.code) { out.ro = String(p.code); out.site = String(p.name || ''); }
       if (body.action === 'createUser' || body.action === 'setUserActive' || body.action === 'resetPassword') out.extra = String(p.id || p.name || p.login || '');
+    } else if ((tool === 'dpr' || tool === 'signoff') && body.siteId) {
+      const { data } = await sb().from('sites').select('code,name').eq('id', String(body.siteId)).maybeSingle();
+      if (data) { out.ro = data.code || ''; out.site = data.name || ''; }
+      out.extra = String(body.date || body.text || body.to || '').slice(0, 200);
+    } else if (tool === 'portal' || tool === 'pending' || tool === 'plus7') {
+      out.extra = String(body.name || body.login || body.email || body.item || body.code || '').slice(0, 200);
     } else if (tool === 'prjsetup') {
       out.extra = String(body.key || body.name || '');
     } else {

@@ -1,3 +1,4 @@
+import { withActivity } from '@/lib/activity';
 import { NextRequest, NextResponse } from 'next/server';
 import { APP_COOKIE, loginKey, nowMs, sb, verifySession } from '@/lib/core';
 
@@ -11,7 +12,7 @@ const uuid = (v: unknown) => (/^[0-9a-f-]{36}$/i.test(String(v || '')) ? String(
 const engList = (v: unknown) => String(v || '').split(/[,;\n]+/).map((x) => loginKey(x)).filter(Boolean);
 const openTo = (eng: unknown, s: any) => s.role === 'ppt' || s.role === 'viewer' || !engList(eng).length || engList(eng).includes(loginKey(s.name));
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
   if (!s) return json({ ok: false, error: 'Please sign in again.' }, 401);
   let b: any = {};
@@ -133,4 +134,11 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return json({ ok: false, error: e?.message || String(e) }, 400);
   }
+}
+
+/** Every change made here is written to the activity log (see /activity). */
+export async function POST(req: NextRequest) {
+  let body: any = {};
+  try { body = JSON.parse((await req.clone().text()) || '{}'); } catch {}
+  return withActivity(req, 'dpr', body, () => handlePOST(req));
 }
