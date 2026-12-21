@@ -29,6 +29,6 @@ const p = path.join(OUT, 'index.html');
 let s = fs.readFileSync(p, 'utf8');
 if (!s.includes('<head>')) { console.error('[mateval] index.html has no <head>. Stopping the build.'); process.exit(1); }
 s = s.replace('<head>', '<head><base href="/mateval/"><script src="/mateval/gate.js"></script>');
-s = s.replace('</body>', '<script src="/mateval/ml-cable.js?v=1"></script></body>');
+s = s.replace('</body>', '<script src="/mateval/ml-cable.js?v=2"></script></body>');
 fs.writeFileSync(p, s);
 console.log('[mateval] ' + n + ' files copied into /mateval');

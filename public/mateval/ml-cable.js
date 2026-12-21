@@ -61,7 +61,10 @@
     const base = root.cableRules.compute(root), R = rule(), B = building();
     const size = (Number(B.len) || 0) + (Number(B.wid) || 0);
     const allowance = Number(base.settings && base.settings.allowance) || 0;
-    const out = { size, R, lines: {} };
+    const keys = (base.routes || []).map(r => String(r.key));
+    const indoor = ((base.lines[CODES.cat6] || {}).runs || []).filter(r => /indoor\s+dome/i.test(r.label)).length;
+    const x = { size, tanks: keys.filter(k => /^TK-/.test(k)).length, dus: keys.filter(k => /^DU-/.test(k)).length, cams: (base.cameras || []).length, indoor, totem: keys.includes('TOTEM') ? 1 : 0 };
+    const out = { size, R, x, lines: {} };
     Object.entries(CODES).forEach(([name, code]) => {
       const L = base.lines[code] || { runs: [] };
       const runs = L.runs.map(r => Object.assign({ label: r.label, was: r.len }, decide(r, size, R, r.allow === 0 && kind(r.label) !== 'loop' && kind(r.label) !== 'fixed' ? 0 : allowance)));
@@ -124,7 +127,9 @@
       num('camA', 'Camera run: a (m)', '0.5', R.camA) + num('camB', 'Camera run: b (× L+W)', '0.05', R.camB) + num('totemA', 'Totem run: a (m)', '0.5', R.totemA) + num('totemB', 'Totem run: b (× L+W)', '0.05', R.totemB) + '</div>' +
       '<div class="mlcTree"><b>Decision tree</b> for each run: ① distance known (entered / site sheet / drawing)? → use it &nbsp;·&nbsp; ② else building length + width entered? → <b>linear regression</b> distance = a + b × (L + W) &nbsp;·&nbsp; ③ else → default distance. Looping and indoor-dome runs keep their fixed length. Then line = Σ(distance + allowance) × (1 + ' + esc(R.extra) + '%). <span style="background:#eef4ff;padding:1px 6px;border-radius:4px">blue = regression</span> <span style="background:#fff4dc;padding:1px 6px;border-radius:4px">amber = default</span></div>' +
       '<div class="mlcGrid">' + box('signal') + box('braided') + box('cat6') + '</div>' +
+      '<div id="mlSk" class="mlcTree" style="background:#fff">Loading the scikit-learn models…</div>' +
       '<div class="mlcBtns"><button type="button" data-ml-recalc class="alt">Recalculate</button><button type="button" data-ml-apply>Use these quantities in the material sheet</button><span class="mlcMsg">' + esc(msg || '') + '</span></div>';
+    sk(res);
     p.querySelector('[data-ml-recalc]').onclick = () => { read(); render('Recalculated.'); };
     p.querySelector('[data-ml-apply]').onclick = () => { read(); const r = compute(); const n = r ? apply(r) : 0; render(n ? n + ' cable line(s) updated in the material sheet.' : 'No cable lines found in the material sheet.'); if (root.say) root.say('Smart cable estimate applied to ' + n + ' line(s).'); };
   }
@@ -141,6 +146,52 @@
     save(KEY, R); save(BKEY + ro(), B);
   }
 
+  /* ---------- scikit-learn (learns from confirmed sites) ---------- */
+  const MNAME = { linear: 'Linear Regression', tree: 'Decision Tree', forest: 'Random Forest', boost: 'Gradient Boosting' };
+  const post = (u, b) => fetch(u, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
+  let skLast = null;
+  async function sk(res, note) {
+    const box = $('mlSk'); if (!box) return;
+    const R = res.R, step = Math.max(1, Number(R.roundTo) || 5), up = v => Math.ceil(v * (1 + (Number(R.extra) || 0) / 100) / step) * step;
+    let d, list;
+    try {
+      list = await post('/api/mlcable', { action: 'list' });
+      if (!list.ok) throw new Error(list.error);
+      d = await post('/api/sk', { samples: list.samples, x: res.x });
+      if (!d.ok) throw new Error(d.error);
+    } catch (e) { box.innerHTML = '<b>scikit-learn</b>: could not run (' + esc(e && e.message || e) + '). The decision tree + regression above still works.'; return; }
+    skLast = { d, res };
+    const mine = (list.samples || []).find(s => s.ro === ro()) || {};
+    const head = '<b>🤖 scikit-learn models</b> — trained on confirmed sites (actual cable used). Features: L+W ' + res.x.size + ' m, ' + res.x.tanks + ' tanks, ' + res.x.dus + ' DUs, ' + res.x.cams + ' outdoor cameras, ' + res.x.indoor + ' indoor domes, totem ' + (res.x.totem ? 'yes' : 'no') + '. Prediction + ' + esc(R.extra) + '% extra, rounded up to ' + step + ' m. Error = cross-validated mean absolute error (m); ★ = best model.<br>';
+    const rows = Object.keys(MNAME).map(m => '<tr><td>' + MNAME[m] + '</td>' + Object.keys(NAMES).map(l => { const L = d.lines[l]; const M = L && L.ready && L.models[m]; return '<td class="n">' + (M ? (L.best === m ? '★ ' : '') + up(M.pred) + ' m <small>(±' + (M.mae == null ? '?' : M.mae) + ')</small>' : '—') + '</td>'; }).join('') + '</tr>').join('');
+    const counts = Object.keys(NAMES).map(l => NAMES[l].split(' (')[0] + ': ' + d.lines[l].n + ' site(s)').join(' · ');
+    const ready = Object.values(d.lines).some(L => L.ready);
+    const lin = d.lines.signal && d.lines.signal.ready ? d.lines.signal.models.linear : null;
+    const tree = d.lines.cat6 && d.lines.cat6.ready ? d.lines.cat6.models.tree : null;
+    box.innerHTML = head + (ready ? '' : '<span style="color:#a15c00">The models start once ' + d.min + ' sites are confirmed for a line. </span>') + '<small>' + counts + '</small>' +
+      '<div class="mlcBox" style="margin-top:8px"><table><thead><tr><td><b>Model</b></td>' + Object.values(NAMES).map(n => '<td class="n"><b>' + esc(n.split(' (')[0]) + '</b></td>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      (lin ? '<details><summary>Linear Regression formula (signal)</summary><code>' + lin.intercept + ' + ' + Object.entries(lin.coef).map(([k, v]) => v + '·' + k).join(' + ') + '</code></details>' : '') +
+      (tree ? '<details><summary>Decision Tree rules (CAT6 4-pair)</summary><pre style="font-size:11px">' + esc(tree.rules) + '</pre></details>' : '') +
+      '<div style="margin-top:8px"><b>Teach the models</b> — after the site is done, enter the actual cable used (m) for ' + esc(ro()) + ':' +
+      ['signal', 'braided', 'cat6'].map(l => ' <label style="font-size:11px">' + esc(NAMES[l].split(' (')[0]) + ' <input type="number" min="0" step="1" data-act="' + l + '" style="width:80px" value="' + (mine[l + '_m'] == null ? '' : mine[l + '_m']) + '"></label>').join('') +
+      ' <button type="button" data-sk-save style="border:1px solid #1f3a68;background:#fff;color:#1f3a68;border-radius:8px;padding:5px 10px;cursor:pointer">Save actual &amp; retrain</button>' +
+      (ready ? ' <button type="button" data-sk-use style="border:1px solid #1f3a68;background:#1f3a68;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">Use best ML model in material sheet</button>' : '') +
+      ' <span class="mlcMsg">' + esc(note || '') + '</span></div>';
+    box.querySelector('[data-sk-save]').onclick = async () => {
+      const y = {}; box.querySelectorAll('[data-act]').forEach(el => { if (el.value.trim() !== '') y[el.dataset.act] = Number(el.value); });
+      const r = await post('/api/mlcable', { action: 'save', ro: ro(), x: res.x, y }).catch(e => ({ ok: false, error: String(e) }));
+      sk(res, r.ok ? 'Saved for ' + ro() + ' and the models were retrained.' : r.error);
+    };
+    const use = box.querySelector('[data-sk-use]');
+    if (use) use.onclick = () => {
+      const rowsM = root.materials || []; let n = 0;
+      Object.entries(CODES).forEach(([l, code]) => { const L = d.lines[l]; if (!L || !L.ready) return; const i = rowsM.findIndex(r => clean(r[0]) === code); if (i < 0) return; rowsM[i][2] = String(up(L.models[L.best].pred)); n++; });
+      if (root.drawRows) root.drawRows();
+      if (root.executed && root.executed.materials) root.executed.materials = rowsM.map(r => r.slice());
+      sk(res, n + ' cable line(s) set from the best scikit-learn model.');
+    };
+  }
+
   // Show the panel after each evaluation run, once the cable rules have run.
   function hook() {
     if (typeof root.scanEverySourceFile !== 'function' || root.scanEverySourceFile.mlCable) return;
@@ -155,5 +206,5 @@
   function start() { hook(); try { if (root.cableRuleResults) render(); } catch (e) { /* not ready */ } }
   root.addEventListener('ez-addons-ready', start);
   if (root.cableRules) start();
-  root.mlCable = { compute, decide, regression, apply, render, DEF };
+  root.mlCable = { sk, compute, decide, regression, apply, render, DEF };
 })(window);
