@@ -82,3 +82,16 @@
 (function(){try{var D=864e5,now=Date.now(),last=+localStorage.getItem('ppt-clean-at')||0;if(now-last<D)return;localStorage.setItem('ppt-clean-at',now);
 Object.keys(localStorage).forEach(function(k){if(k.indexOf('ppt-list-cache:')===0){try{var c=JSON.parse(localStorage.getItem(k));if(!c||now-c.t>3*D)localStorage.removeItem(k)}catch(e){localStorage.removeItem(k)}}});
 if(window.caches)caches.keys().then(function(ks){ks.forEach(function(k){if(k==='ppt-shell-v1'||(k==='clr-share'&&location.pathname.indexOf('/clearance')!==0))caches.delete(k)})});}catch(e){}})();
+
+/* Activity monitor: tell the server every 2 minutes that this signed-in page is open, so the sign-in time can be measured. */
+(function(){
+  if (window.__pingOn) return; window.__pingOn = 1;
+  var last = 0;
+  function ping(){
+    if (document.hidden || Date.now() - last < 100000) return; last = Date.now();
+    try { fetch('/api/app', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'ping', page: location.pathname }), keepalive: true }).catch(function(){}); } catch (e) {}
+  }
+  setInterval(ping, 120000);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) ping(); });
+  setTimeout(ping, 5000);
+})();

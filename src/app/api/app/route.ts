@@ -160,7 +160,25 @@ function device(req: NextRequest): string {
   return os + ' · ' + browser;
 }
 
+/** Sign-in sessions for the activity monitor: start at sign-in, kept alive by the page's ping every 2 minutes, ended at sign-out. */
+const SESSION_GAP_MS = 10 * 60 * 1000;
+async function presence(req: NextRequest, login: string, role: string, mode: 'start' | 'ping' | 'end', page = '') {
+  try {
+    const db = sb(), key = loginKey(login), now = nowMs();
+    const { data } = await db.from('user_sessions').select('id,last_at').eq('login_key', key).eq('ended', false).order('last_at', { ascending: false }).limit(1);
+    const open = data && data[0] && now - Number(data[0].last_at) < SESSION_GAP_MS ? data[0] : null;
+    if (mode === 'end') { if (open) await db.from('user_sessions').update({ last_at: now, ended: true }).eq('id', open.id); return; }
+    if (open && mode === 'ping') { await db.from('user_sessions').update({ last_at: now, page: page.slice(0, 60) || undefined }).eq('id', open.id); return; }
+    if (open && mode === 'start') await db.from('user_sessions').update({ ended: true }).eq('id', open.id);
+    await db.from('user_sessions').insert({ login_id: String(login).slice(0, 80), login_key: key, role, start_at: now, last_at: now, ip: clientIp(req), device: device(req), page: page.slice(0, 60) });
+  } catch {
+    // the session record must never stop the user's work
+  }
+}
+
 async function logAccess(req: NextRequest, login: string, role: string, action: string, detail = '') {
+  if (action === 'login') await presence(req, login, role, 'start');
+  if (action === 'logout') await presence(req, login, role, 'end');
   try {
     await sb()
       .from('access_log')
@@ -498,6 +516,13 @@ async function postHandler(req: NextRequest, body: any) {
     }
     await touchUser(sess.name, sess.role);
     return json({ ok: true, user: userOut(sess) });
+  }
+
+  if (action === 'ping') {
+    const sess = verifySession(req.cookies.get(APP_COOKIE)?.value);
+    if (!sess) return json({ ok: false });
+    await presence(req, sess.name, sess.role, 'ping', String(payload.page || ''));
+    return json({ ok: true });
   }
 
   if (action === 'logout') {
