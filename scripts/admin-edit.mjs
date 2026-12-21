@@ -20,9 +20,9 @@ document.addEventListener("click",async e=>{
   if(fe){ e.preventDefault(); e.stopPropagation(); if(!S.canEdit){ toast("Only the admin can edit subfolders."); return; }
     const site=S.sites.find(x=>x.id===S.siteId), fid=fe.getAttribute("data-fold-edit"), cur=site&&(site.subfolders||[]).find(f=>f.id===fid); if(!cur) return;
     const n=S.photos.filter(ph=>ph.siteId===site.id&&ph.folderId===fid).length;
-    const nn=prompt("Rename subfolder"+(n?"":" (clear the name to delete this empty subfolder)")+":",cur.name); if(nn===null) return;
+    const nn=prompt("Rename subfolder"+" (clear the name to delete this subfolder)"+":",cur.name); if(nn===null) return;
     const v=nn.trim().replace(/\\s+/g," ");
-    if(!v){ if(n){ toast("This subfolder has photos and cannot be deleted."); return; } if(!confirm("Delete the empty subfolder "+cur.name+"?")) return;
+    if(!v){ if(n){ try{ if(!(typeof foldDropPhotos==="function"&&await foldDropPhotos(site,fid,cur.name))) return; }catch(err){ toast("Could not delete photos: "+errText(err)); return; } } else if(!confirm("Delete the empty subfolder "+cur.name+"?")) return;
       try{ await API.setSubfolders(site.id,(site.subfolders||[]).filter(f=>f.id!==fid).map(f=>({id:f.id,name:f.name}))); toast("Subfolder deleted"); renderAll(); }catch(err){ toast("Could not delete: "+errText(err)); } return; }
     if(v===cur.name) return;
     if((site.subfolders||[]).some(f=>f.id!==fid&&f.name.toLowerCase()===v.toLowerCase())){ toast("A subfolder with that name already exists."); return; }
