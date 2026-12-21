@@ -14,3 +14,8 @@ public/assets/bhf141.template.json
 public/assets/folders.json
 public/projects.html
 public/assets/ui-strings.json
+
+# Material Evaluation app files, copied in at build time (scripts/mateval-import.mjs)
+/public/mateval/*
+!/public/mateval/gate.js
+!/public/mateval/ml-cable.js
