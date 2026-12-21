@@ -30,5 +30,11 @@ let s = fs.readFileSync(p, 'utf8');
 if (!s.includes('<head>')) { console.error('[mateval] index.html has no <head>. Stopping the build.'); process.exit(1); }
 s = s.replace('<head>', '<head><base href="/mateval/"><script src="/mateval/gate.js"></script>');
 s = s.replace('</body>', '<script src="/mateval/ml-cable.js?v=2"></script></body>');
+// "Browse material callout": pick several files at once, of every type the app reads (was one .docx only).
+{
+  const one = '<input id="calloutInput" type="file" accept=".docx" hidden>';
+  if (s.includes(one)) s = s.replace(one, '<input id="calloutInput" type="file" multiple accept=".docx,.doc,.xlsx,.xls,.pdf,.dxf,.dwg,.png,.jpg,.jpeg" hidden>');
+  else console.warn('[mateval] callout input not found; left as it is');
+}
 fs.writeFileSync(p, s);
 console.log('[mateval] ' + n + ' files copied into /mateval');
