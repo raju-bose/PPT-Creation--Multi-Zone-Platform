@@ -48,14 +48,15 @@ td.nm select,td.nm input{border:2px solid #f0a020;background:#fff8e1}input.badip
 <header><a href="/">← Home</a><h1>📦 Site Dispatch Material Reconciliation</h1><span id="who"></span> <span id="inv"></span></header>
 <main>
 <div class="card" id="home">
- <p>Upload a <b>site dispatch material sheet</b> (Excel). A folder is created for each RO code. Enter the actual quantity received and the mismatch is worked out for you. <b>Make and Model are picked from the Device Master</b>; serial number and IP are pre-filled from the East Region NRO Site inventory where the site is already in it.</p>
- <div class="bar"><input type="file" id="f" accept=".xlsx,.xls,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" multiple> <span id="msg"></span> <span class="st"></span></div>
- <div class="bar" style="margin-top:14px"><h3 style="margin:0">Site folders</h3><span class="sp"></span><input id="fq" placeholder="🔍 Search RO code or name" style="padding:6px 10px;border:1px solid var(--line);border-radius:16px;min-width:220px"></div>
+ <p>Pick the <b>project</b> (NRO, CBG, MDU, C-Store, CCTV Refresh, Augmentation…) and upload its <b>site dispatch material sheet</b> (Excel). For non-NRO projects any sheet with a material description and quantity column works; if it has no RO code column you are asked for the site code. A folder is created for each RO code. Enter the actual quantity received and the mismatch is worked out for you. <b>Make and Model are picked from the Device Master</b>; serial number and IP are pre-filled from the East Region NRO Site inventory where the site is already in it.</p>
+ <div class="bar"><label style="font-weight:600">Project <select id="fprj" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px"><option>NRO</option><option>CBG</option><option>MDU</option><option>C-Store</option><option>CCTV Refresh</option><option>Augmentation</option><option>Other</option></select></label> <input type="file" id="f" accept=".xlsx,.xls,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" multiple> <span id="msg"></span> <span class="st"></span></div>
+ <div class="bar" style="margin-top:14px"><h3 style="margin:0">Site folders</h3><select id="fpf" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px"><option value="">All projects</option><option>NRO</option><option>CBG</option><option>MDU</option><option>C-Store</option><option>CCTV Refresh</option><option>Augmentation</option><option>Other</option></select><span class="sp"></span><input id="fq" placeholder="🔍 Search RO code or name" style="padding:6px 10px;border:1px solid var(--line);border-radius:16px;min-width:220px"></div>
  <div class="folders" id="folders" style="margin-top:10px"></div>
 </div>
 <div class="card" id="site" hidden></div>
 </main>
 <script>
+let FALLBACK=null;const PRJ=()=>document.getElementById('fprj').value||'NRO';
 let SITES={},CUR=null,INV=null,USER='',VIEWONLY=false,EDIT=true,FILTER='all',Q='';const timers={};
 async function api(action,p={}){const r=await fetch('/api/materials',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({action,...p})});
  const j=await r.json().catch(()=>({ok:false,error:'Server error'}));if(r.status===401){showLogin();throw new Error(j.error)}if(!j.ok){setStatus('⚠ '+j.error);throw new Error(j.error)}return j}
@@ -144,21 +145,25 @@ function prefill(s,i){if(aiMake(i))return;if(!INV||!MASTER)return;const U=ensure
 
 /* ---------- Excel upload ---------- */
 function parse(wb){const out=[];for(const n of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});
- const h=a.findIndex(r=>r.some(c=>/mat\.?\s*code/i.test(clean(c))));if(h<0)continue;
+ const isCode=x=>/mat\.?\s*code|material\s*code|item\s*code|part\s*(no|code)|sap\s*code/i.test(x),isDesc=x=>/desc|particular|item\s*name|material\s*name/i.test(x),isQty=x=>/req|qty|quantity/i.test(x);
+ const h=a.findIndex(r=>{const t=r.map(clean);return t.some(isCode)||(t.some(isDesc)&&t.some(isQty))});if(h<0)continue;
  const H=a[h].map(c=>clean(c).toLowerCase());const ix=k=>H.findIndex(x=>k.test(x));
- const c={proj:ix(/^project/),reg:ix(/^region/),st:ix(/^state/),ro:ix(/ro\s*code/),nm:ix(/ro\s*name/),ty:ix(/^type/),code:ix(/mat\.?\s*code/),ds:ix(/desc/),q:ix(/req/)>=0?ix(/req/):ix(/rcd|received|qty/),u:ix(/uom/),ad:ix(/address/),ct:ix(/contact/)};
- let site=null;for(const r of a.slice(h+1)){const g=k=>c[k]<0?'':clean(r[c[k]]);
+ const c={proj:ix(/^project/),reg:ix(/^region/),st:ix(/^state/),ro:ix(/ro\s*code/),nm:ix(/ro\s*name/),ty:ix(/^type/),code:H.findIndex(isCode),ds:H.findIndex(isDesc),q:ix(/req/)>=0?ix(/req/):ix(/rcd|received|qty|quantity/),u:ix(/uom/),ad:ix(/address/),ct:ix(/contact/)};
+ let site=null;if(c.ro<0&&FALLBACK){site=out.find(x=>x.ro===FALLBACK.ro)||{ro:FALLBACK.ro,name:FALLBACK.name,project:PRJ(),region:'',state:'',type:'',address:'',contact:[],items:[]};if(!out.includes(site))out.push(site)}
+ for(const r of a.slice(h+1)){const g=k=>c[k]<0?'':clean(r[c[k]]);
   const rc=g('ro').toUpperCase().replace(/\s+/g,'');
   if(g('ro')&&!/^[A-Z0-9][A-Z0-9_-]{2,29}$/.test(rc))continue; /* "Name:", "Signature :" footer rows are not sites */
   if(rc&&out.some(x=>x.ro===rc)){site=out.find(x=>x.ro===rc)} /* RO code repeated on every item row: same site */
-  else if(g('ro')){site={ro:rc,name:g('nm'),project:g('proj'),region:g('reg'),state:g('st'),type:g('ty'),address:g('ad'),contact:[g('ct')].filter(Boolean),items:[]};out.push(site)}
+  else if(g('ro')){site={ro:rc,name:g('nm'),project:g('proj')||PRJ(),region:g('reg'),state:g('st'),type:g('ty'),address:g('ad'),contact:[g('ct')].filter(Boolean),items:[]};out.push(site)}
   else if(site&&g('ct'))site.contact.push(g('ct'));
-  if(site&&g('code'))site.items.push({code:g('code'),desc:g('ds'),req:Number(g('q'))||0,uom:g('u'),act:'',ip:'',rem:'',make:'',model:'',dev:'',serial:''})}}
+  const key=g('code')||(c.code<0?g('ds'):'');if(site&&key&&!/^(total|grand\s*total)$/i.test(key))site.items.push({code:key,desc:g('ds'),req:Number(g('q'))||0,uom:g('u'),act:'',ip:'',rem:'',make:'',model:'',dev:'',serial:''})}}
  return out}
 document.getElementById('f').onchange=async e=>{const M=document.getElementById('msg'),files=[...e.target.files];e.target.value='';if(!files.length)return;
  if(!window.XLSX){M.innerHTML='<b class="bad">Excel reader did not load – check internet and refresh the page.</b>';return}
  M.textContent='⏳ Reading '+files.length+' file(s)…';let n=0,last='',errs=[];
- for(const file of files){try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const got=parse(wb);if(!got.length){errs.push(file.name+': no "Mat.Code" column found');continue}
+ for(const file of files){try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});FALLBACK=null;let got=parse(wb);
+  if(!got.length||got.every(x=>!x.items.length)){const ro=clean(prompt('"'+file.name+'" has no RO code column.\nEnter the site / RO code for this '+PRJ()+' sheet:',''))
+   .toUpperCase().replace(/[^A-Z0-9_-]/g,'');if(!ro){errs.push(file.name+': skipped (no site code)');continue}FALLBACK={ro,name:clean(prompt('Site name (optional):',''))};got=parse(wb);FALLBACK=null}if(!got.length){errs.push(file.name+': no material code / description + quantity columns found');continue}
   for(const s of got){const old=SITES[s.ro];if(old)s.items.forEach(i=>{const o=old.items.find(x=>x.code===i.code);if(o){Object.assign(i,{act:o.act,ip:o.ip,rem:o.rem,make:o.make||'',model:o.model||'',dev:o.dev||'',serial:o.serial||'',units:o.units,_pf:o._pf,_pf2:o._pf2,_pf3:o._pf3})}});
    s.file=file.name;SITES[s.ro]=s;s.items.forEach(i=>prefill(s,i));try{save(s.ro)}catch(x){}n++;last=s.ro}}catch(x){errs.push(file.name+': '+(x&&x.message||x))}}
  renderFolders();M.innerHTML=(n?'✔ '+n+' site(s) loaded. ':'')+(errs.length?'<b class="bad">'+esc(errs.join(' · '))+'</b>':'');if(n===1)openSite(last)};
@@ -173,12 +178,12 @@ const inMaster=i=>unitsOf(i).every(uIn);
 const uFilled=u=>!!(u.make&&u.model&&masterOf(u.make,u.model));
 function stats(s){let ok=0,mm=0,pend=0,short=0,excess=0,nm=0,un=0,uf=0,us=0;s.items.forEach(i=>{const d=diff(i);if(d==='')pend++;else if(d===0)ok++;else{mm++;d>0?short++:excess++}
  unitsOf(i).forEach(u=>{un++;if(uFilled(u))uf++;if(clean(u.serial))us++;if(MASTER&&!uIn(u))nm++})});return{ok,mm,pend,short,excess,nm,un,uf,us,n:s.items.length,mk:uf}}
-function renderFolders(){const el=document.getElementById('folders'),q=clean(document.getElementById('fq').value).toUpperCase();const k=Object.keys(SITES).sort().filter(ro=>!q||(ro+' '+SITES[ro].name).toUpperCase().includes(q));
+function renderFolders(){const el=document.getElementById('folders'),q=clean(document.getElementById('fq').value).toUpperCase();const pf=document.getElementById('fpf').value;const k=Object.keys(SITES).sort().filter(ro=>(!q||(ro+' '+SITES[ro].name).toUpperCase().includes(q))&&(!pf||(SITES[ro].project||'NRO')===pf));
  el.innerHTML=k.length?k.map(ro=>{const s=SITES[ro],t=stats(s),pc=t.n?Math.round((t.n-t.pend)*100/t.n):0;
-  return`<div class="folder ${t.mm?'mm':!t.pend?'done':''}" data-open="${esc(ro)}"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small class="mut">${esc(s.state||'')}${s.type?' · '+esc(s.type):''} · ${t.n} materials</small>
+  return`<div class="folder ${t.mm?'mm':!t.pend?'done':''}" data-open="${esc(ro)}"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small class="mut"><span class="chip" style="background:#e8eefc;color:#1f3a68">${esc(s.project||'NRO')}</span> ${esc(s.state||'')}${s.type?' · '+esc(s.type):''} · ${t.n} materials</small>
   <div class="prog"><i style="width:${pc}%"></i></div><div class="bar" style="gap:4px"><span class="chip c-ok">${t.ok} OK</span>${t.mm?`<span class="chip c-short">${t.mm} mismatch</span>`:''}${t.pend?`<span class="chip c-pend">${t.pend} pending</span>`:''}</div>
-  <div class="bar" style="margin-top:8px;gap:6px"><button class="btn o" data-prev="${esc(ro)}">👁 Preview</button>${ADMIN?`<button class="btn" data-ren="${esc(ro)}">✏️ Edit</button><button class="btn ro" data-del="${esc(ro)}">🗑 Delete</button>`:''}</div></div>`}).join(''):'<i>'+(q?'No folder matches.':'No sites yet. Upload a dispatch sheet.')+'</i>'}
-document.getElementById('fq').oninput=renderFolders;
+  <div class="bar" style="margin-top:8px;gap:6px"><button class="btn o" data-prev="${esc(ro)}">👁 Preview</button>${ADMIN?`<button class="btn" data-ren="${esc(ro)}">✏️ Edit</button><button class="btn ro" data-del="${esc(ro)}">🗑 Delete</button>`:''}</div></div>`}).join(''):'<i>'+(q?'No folder matches.':'No sites yet. Pick the project and upload a dispatch sheet.')+'</i>'}
+document.getElementById('fq').oninput=renderFolders;document.getElementById('fpf').onchange=renderFolders;
 document.getElementById('folders').onclick=e=>{const b=e.target.closest('[data-prev],[data-del],[data-open]');if(!b)return;e.stopPropagation();
  if(b.dataset.prev)preview(b.dataset.prev);else if(b.dataset.ren)renFolder(b.dataset.ren);else if(b.dataset.del)delFolder(b.dataset.del);else openSite(b.dataset.open)};
 
