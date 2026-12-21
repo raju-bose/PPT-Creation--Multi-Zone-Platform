@@ -162,10 +162,12 @@ function area(doc,W,H){
   return bot-top>IN*1.2? {x,y:top,w,h:bot-top} : null;
 }
 /* k photo boxes in a grid that fills the area with the biggest photos (each between 3:4 and 4:3) */
-function grid(a,k){
+function grid(a,k,ar){
   const g=EMU*0.12; let best=null;
   for(let c=1;c<=k;c++){ const r=Math.ceil(k/c), cw=(a.w-(c-1)*g)/c, ch=(a.h-(r-1)*g)/r; if(cw<=0||ch<=0) continue;
-    let w=cw, h=ch; if(w/h>4/3) w=h*4/3; if(h/w>4/3) h=w*4/3;
+    let w=cw, h=ch;
+    if(ar>0){ if(w/h>ar) w=h*ar; else h=w/ar; }   // the photos' own shape: the grid that shows them biggest
+    else { if(w/h>4/3) w=h*4/3; if(h/w>4/3) h=w*4/3; }
     if(!best||w*h>best.w*best.h) best={c,r,w,h,cw,ch}; }
   const out=[], {c,r,w,h,cw,ch}=best, oy=(a.h-(r*ch+(r-1)*g))/2;
   for(let i=0;i<k;i++){ const row=Math.floor(i/c), inRow=Math.min(c,k-row*c), ox=(a.w-(inRow*cw+(inRow-1)*g))/2, col=i-row*c;
@@ -444,24 +446,96 @@ async function pdfImage(buf){
 /* every PPT stays under 10 MB: each photo gets a share of the budget and is made smaller until it fits */
 const PPT_MAX=9.5*1024*1024;
 const SIZE_STEPS=[[1600,0.85],[1400,0.78],[1200,0.72],[1024,0.66],[880,0.6],[760,0.55],[640,0.5],[520,0.45],[420,0.42]];
-async function photoJpeg(buf,isPdf,cx,cy,maxBytes){
+async function photoJpeg(buf,isPdf,cx,cy,maxBytes,fillBox){
   let src;
   if(isPdf) src=await pdfImage(buf);
   else src=await createImageBitmap(new Blob([buf]),{imageOrientation:"from-image"});
-  // the WHOLE photo fits inside the template box (no cropping, no stretching); the spare space is white
+  // fit to page: the WHOLE photo at its own shape (the box is fitted to it afterwards, no white bars, no stretching);
+  // the cover photo fills its box (cropped to the box shape)
   const sw=src.width, sh=src.height, r=cx/cy, ir=sw/sh;
-  let out=null;
+  let sx=0, sy=0, cw=sw, chh=sh;
+  if(fillBox){ if(ir>r){ cw=sh*r; sx=(sw-cw)/2; } else { chh=sw/r; sy=(sh-chh)/2; } }
+  const ar=cw/chh;
+  let out=null, W=1, H=1;
   for(const [mw,q] of SIZE_STEPS){
-    const W=Math.max(1,Math.min(mw,Math.round(ir>r? sw : sh*r))), H=Math.max(1,Math.round(W/r));
-    const dw=ir>r? W : H*ir, dh=ir>r? W/ir : H;
+    W=Math.max(1,Math.round(ar>=1? Math.min(mw,cw) : Math.min(mw,chh)*ar)); H=Math.max(1,Math.round(W/ar));
     const c=document.createElement("canvas"); c.width=W; c.height=H; const g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,W,H);
-    g.drawImage(src,0,0,sw,sh,(W-dw)/2,(H-dh)/2,dw,dh);
+    g.drawImage(src,sx,sy,cw,chh,0,0,W,H);
     const b=await new Promise(res=>c.toBlob(res,"image/jpeg",q)); c.width=c.height=0;
     out=new Uint8Array(await b.arrayBuffer());
     if(!maxBytes||out.length<=maxBytes) break;
   }
   if(src.close) src.close();
-  return out;
+  return {jpg:out,w:W,h:H};
+}
+/* the picture box: no rotation / flip (photos never come out sideways); the photo's own shape, as big as the box allows, centred */
+function placeBox(s,w,h,fillBox){
+  const sp=s.pic.getElementsByTagNameNS(NS_P,"spPr")[0], xf=sp&&sp.getElementsByTagNameNS(NS_A,"xfrm")[0]; if(!xf) return;
+  ["rot","flipH","flipV"].forEach(a=>xf.removeAttribute(a));
+  let bw=s.cx, bh=s.cy, x=s.x, y=s.y;
+  if(!fillBox && w>0 && h>0){ const ir=w/h; if(bw/bh>ir){ const nw=Math.round(bh*ir); x+=Math.round((bw-nw)/2); bw=nw; } else { const nh=Math.round(bw/ir); y+=Math.round((bh-nh)/2); bh=nh; } }
+  let off=xf.getElementsByTagNameNS(NS_A,"off")[0], ext=xf.getElementsByTagNameNS(NS_A,"ext")[0];
+  if(off){ off.setAttribute("x",String(Math.round(x))); off.setAttribute("y",String(Math.round(y))); }
+  if(ext){ ext.setAttribute("cx",String(Math.round(bw))); ext.setAttribute("cy",String(Math.round(bh))); }
+  const pl=s.pic.getElementsByTagNameNS(NS_A,"picLocks")[0]; if(pl) pl.setAttribute("noChangeAspect","1");
+}
+/* the free page area of a slide for photos: below the heading, above the footer, clear of the slide's texts and tables;
+   with "keep" (the template's photo box) texts beside the box are ignored and the box itself always fits */
+function freeArea(doc,W,H,keep){
+  const a=area(doc,W,H); if(!a) return null;
+  const IN=EMU, gap=IN*0.12; let top=a.y, bot=a.y+a.h;
+  const tree=doc.getElementsByTagNameNS(NS_P,"spTree")[0];
+  [...tree.children].forEach(el=>{
+    if(el.localName!=="sp"&&el.localName!=="graphicFrame"&&el.localName!=="grpSp") return;
+    if(el.localName==="sp" && !paraTextAll(el).trim()) return;
+    const xf=el.getElementsByTagNameNS(NS_A,"xfrm")[0]||el.getElementsByTagNameNS(NS_P,"xfrm")[0]; if(!xf) return;
+    const o=xf.getElementsByTagNameNS(NS_A,"off")[0], e=xf.getElementsByTagNameNS(NS_A,"ext")[0]; if(!o||!e) return;
+    const b={x:+o.getAttribute("x"),y:+o.getAttribute("y"),w:+e.getAttribute("cx"),h:+e.getAttribute("cy")};
+    if(b.w*b.h>W*H*0.4) return;
+    if(b.y+b.h<=top || b.y>=bot) return;
+    if(b.x+b.w<=a.x || b.x>=a.x+a.w) return;
+    const mid=b.y+b.h/2, ref=keep? keep.y+keep.cy/2 : (top+bot)/2;
+    if(keep && b.y<keep.y+keep.cy && b.y+b.h>keep.y) return;   // beside the template's photo box: leave it
+    if(mid<ref) top=Math.max(top,b.y+b.h+gap); else bot=Math.min(bot,b.y-gap);
+  });
+  if(keep){ top=Math.min(top,keep.y); bot=Math.max(bot,keep.y+keep.cy); }
+  return bot-top>IN*1.2? {x:a.x,y:top,w:a.w,h:bot-top} : null;
+}
+async function aspectOf(buf,isPdf){
+  if(isPdf) return 1/1.414;
+  const b=await createImageBitmap(new Blob([buf]),{imageOrientation:"from-image"}); const r=b.width/b.height; if(b.close) b.close(); return r;
+}
+const paraTextAll=el=>[...el.getElementsByTagNameNS(NS_A,"t")].map(t=>t.textContent).join("");
+/* write a heading ("13.3 EPS Clearance") into the slide's section heading, keeping its style */
+function setHeading(doc,title){
+  const ps=[...doc.getElementsByTagNameNS(NS_A,"p")];
+  const p=ps.find(x=>{ const t=paraText(x).replace(/\s+/g," ").trim(); return t.length>1 && !/^project\s*[:\-]/i.test(t) && /^\d+(\s*\.\s*\d+)*\s*[.)\-]?\s*[A-Za-z]/.test(t); });
+  if(!p) return false;
+  const ts=[...p.getElementsByTagNameNS(NS_A,"t")]; if(!ts.length) return false;
+  ts[0].textContent=title; ts.slice(1).forEach(t=>t.textContent=""); return true;
+}
+/* copy a slide (same layout, pictures and texts) and put the copy right after "after" in the deck */
+async function cloneSlide(zip,path,after){
+  const used=new Set(Object.keys(zip.files)); let k=1; while(used.has("ppt/slides/slide"+k+".xml")) k++;
+  const np="ppt/slides/slide"+k+".xml";
+  zip.file(np,await zip.file(path).async("string"));
+  const sr=relsPath(path);
+  if(zip.file(sr)){ const d=parse(await zip.file(sr).async("string"));
+    [...d.getElementsByTagNameNS(NS_PKG,"Relationship")].filter(r=>/notesSlide$/.test(r.getAttribute("Type"))).forEach(r=>r.parentNode.removeChild(r));
+    zip.file(relsPath(np),ser(d)); }
+  const ct=parse(await zip.file("[Content_Types].xml").async("string")), ov=ct.createElementNS(ct.documentElement.namespaceURI,"Override");
+  ov.setAttribute("PartName","/"+np); ov.setAttribute("ContentType","application/vnd.openxmlformats-officedocument.presentationml.slide+xml"); ct.documentElement.appendChild(ov);
+  zip.file("[Content_Types].xml",ser(ct));
+  const pp="ppt/presentation.xml", rp="ppt/_rels/presentation.xml.rels";
+  const pres=parse(await zip.file(pp).async("string")), rels=parse(await zip.file(rp).async("string"));
+  const rs=[...rels.getElementsByTagNameNS(NS_PKG,"Relationship")]; let r=1; const ids=new Set(rs.map(x=>x.getAttribute("Id"))); while(ids.has("rIdS"+r)) r++;
+  const rel=rels.createElementNS(NS_PKG,"Relationship"); rel.setAttribute("Id","rIdS"+r); rel.setAttribute("Type","http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"); rel.setAttribute("Target","slides/slide"+k+".xml"); rels.documentElement.appendChild(rel);
+  const sids=[...pres.getElementsByTagNameNS(NS_P,"sldId")], prev=rs.find(x=>resolve(pp,x.getAttribute("Target"))===after);
+  const at=sids.find(x=>prev && x.getAttributeNS(NS_R,"id")===prev.getAttribute("Id"));
+  const el=pres.createElementNS(NS_P,"p:sldId"); el.setAttribute("id",String(Math.max(256,...sids.map(x=>+x.getAttribute("id")||0))+1)); el.setAttributeNS(NS_R,"r:id","rIdS"+r);
+  if(at) at.parentNode.insertBefore(el,at.nextSibling); else sids[sids.length-1].parentNode.appendChild(el);
+  zip.file(pp,ser(pres)); zip.file(rp,ser(rels));
+  return np;
 }
 const isPdfFile=p=>/\.pdf$/i.test(p.fileName||"");
 const isImg=p=>/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(p.fileName||"")||!/\.[a-z0-9]{2,5}$/i.test(p.fileName||"");
@@ -496,9 +570,11 @@ async function exportPPT(siteId){
   const tp=await tpl(p);
   // which photos go on which slide
   const bySlide={}, jobs=[];
+  const groups={};
   (site.subfolders||[]).forEach(f=>{ const n=slideNo(f.name); if(!n) return;
     const ph=photosOf(site.id,f.id).filter(x=>isImg(x)||isPdfFile(x)).sort((a,b)=>(a.uploadedAt||0)-(b.uploadedAt||0));
-    (bySlide[n]=bySlide[n]||[]).push(...ph); });
+    (bySlide[n]=bySlide[n]||[]).push(...ph);
+    if(ph.length) (groups[n]=groups[n]||[]).push({title:String(f.name).replace(/^\d{1,3}\s+/,"").trim(),ph}); });
   const urls={}, ids=Object.values(bySlide).flat().map(x=>x.assetId);
   for(let i=0;i<ids.length;i+=1000){ try{ const r=await call("photoUrls",{fileIds:ids.slice(i,i+1000)}); Object.assign(urls,r.urls||{}); }catch(e){} }
   const raw={};
@@ -515,33 +591,53 @@ async function exportPPT(siteId){
     const d=ct.createElementNS(ct.documentElement.namespaceURI,"Default"); d.setAttribute("Extension","jpeg"); d.setAttribute("ContentType","image/jpeg"); ct.documentElement.insertBefore(d,ct.documentElement.firstChild);
     zip.file("[Content_Types].xml",ser(ct));
   }
-  // load the photos (6 at a time) while slides are prepared
-  const work=[];
-  for(let i=0;i<tp.paths.length;i++){ const ph=bySlide[i+1]; if(!ph||!ph.length) continue; work.push(i); }
-  let total=work.reduce((a,i)=>a+Math.min(bySlide[i+1].length,wantOf(p,tp,i+1)||bySlide[i+1].length),0), mediaNo=0;
-  const SZ=await slideSize(zip);
-  const docs={};
+  // slides to build: a slide whose photos come from several subfolders but which has ONE photo place in the template
+  // (e.g. 13.1 Automation + 13.3 EPS clearances) becomes one slide per subfolder, each with its own heading
+  const drop=new Set((site.np||[]).map(Number)), plan=[];
   for(let i=0;i<tp.paths.length;i++){
-    const path=tp.paths[i]; const doc=parse(await zip.file(path).async("string")); let changed=applyRules(doc,p.rules||[],site);
+    const gs=groups[i+1]||[];
+    if(gs.length>1 && !drop.has(i+1) && i>0){
+      const d0=parse(await zip.file(tp.paths[i]).async("string"));
+      if(slots(d0).length<=1){
+        let after=tp.paths[i];
+        for(let k=0;k<gs.length;k++){ const path=k===0? tp.paths[i] : await cloneSlide(zip,tp.paths[i],after); after=path;
+          plan.push({n:i+1,path,ph:gs[k].ph,title:gs[k].title,split:true}); }
+        continue;
+      }
+    }
+    plan.push({n:i+1,path:tp.paths[i],ph:bySlide[i+1]||[]});
+  }
+  let total=plan.reduce((a,e)=>a+(e.ph.length? (e.split? e.ph.length : Math.min(e.ph.length,wantOf(p,tp,e.n)||e.ph.length)) : 0),0), mediaNo=0;
+  const SZ=await slideSize(zip);
+  for(const e of plan){
+    const i=e.n-1, path=e.path; const doc=parse(await zip.file(path).async("string")); let changed=applyRules(doc,p.rules||[],site);
     if(annex) tblsOf(doc).forEach((t,k)=>{ const data=annex.tables[(i+1)+"-"+k]; if(!data) return;
       t.rows.forEach((row,r)=>row.forEach((tc,c)=>{ const v=data[r]&&data[r][c]; if(v===undefined) return; if(setCell(tc,v)){ cells++; changed=true; } })); });
     if(annex) formsOf(p.key).filter(f=>f.slide===i+1).forEach(f=>{ const k=applyForm(doc,f,annex.forms[f.sheet]); if(k){ devices+=k; changed=true; } });
-    docs[path]=doc;
-    const ph=bySlide[i+1]; if(ph&&ph.length){
+    if(e.split && e.title && setHeading(doc,e.title)) changed=true;
+    const ph=e.ph; if(ph&&ph.length){
       let sl=slots(doc); const rp=relsPath(path);
-      const want=Math.min(ph.length,wantOf(p,tp,i+1)||ph.length);
-      if(want>sl.length){   // more photos than the template's places: lay them all out in the slide's free space (no new slide)
-        sl.forEach(s=>s.pic.parentNode.removeChild(s.pic));
-        const a=area(doc,SZ.W,SZ.H); sl=a? grid(a,want).map((b,k)=>addPic(doc,b,k+1)) : sl.filter(()=>false);
-      } const rels=parse(await zip.file(rp).async("string")); const root=rels.documentElement;
+      const want=e.split? ph.length : Math.min(ph.length,wantOf(p,tp,i+1)||ph.length);
+      if(i>0 && (want>sl.length || want>1)){   // several photos (or more than the template's places): one grid over the slide's whole free area
+        const a=freeArea(doc,SZ.W,SZ.H,null);
+        if(a){ let ar=0, k=0; for(const x of ph.slice(0,want)){ try{ ar+=await aspectOf(await get(x),isPdfFile(x)); k++; }catch(err){} }
+          sl.forEach(s=>s.pic.parentNode.removeChild(s.pic)); sl=grid(a,want,k? ar/k : 0).map((b,j)=>addPic(doc,b,j+1)); }
+        else if(want>sl.length){ sl.forEach(s=>s.pic.parentNode.removeChild(s.pic)); sl=[]; }
+      } else if(i>0 && sl.length===1 && want===1){   // one photo on the slide: it may use the whole free page area
+        const s=sl[0], a=freeArea(doc,SZ.W,SZ.H,s);
+        if(a && a.w*a.h>s.cx*s.cy){ s.x=a.x; s.y=a.y; s.cx=a.w; s.cy=a.h; }
+      }
+      const rels=parse(await zip.file(rp).async("string")); const root=rels.documentElement;
       const tasks=sl.slice(0,want).map((s,k)=>({s,ph:ph[k]}));
       let q=0; const run=async()=>{ while(q<tasks.length){ const t=tasks[q++];
-        try{ const jpg=await photoJpeg(await get(t.ph),isPdfFile(t.ph),t.s.cx,t.s.cy,share); const m=++mediaNo, rid="rIdPrj"+m;
-          zip.file("ppt/media/prj"+m+".jpeg",jpg);
+        try{ const fillBox=i===0;   // the cover photo fills its whole box; every other photo is shown whole, at its own shape
+          const img=await photoJpeg(await get(t.ph),isPdfFile(t.ph),t.s.cx,t.s.cy,share,fillBox); const m=++mediaNo, rid="rIdPrj"+m;
+          zip.file("ppt/media/prj"+m+".jpeg",img.jpg);
           const rel=rels.createElementNS(NS_PKG,"Relationship"); rel.setAttribute("Id",rid); rel.setAttribute("Type",T_IMG); rel.setAttribute("Target","../media/prj"+m+".jpeg"); root.appendChild(rel);
           t.s.blip.setAttributeNS(NS_R,"r:embed",rid);
           [...t.s.pic.getElementsByTagNameNS(NS_A,"srcRect")].forEach(x=>x.parentNode.removeChild(x));
-          n++; }catch(e){ miss++; }
+          placeBox(t.s,img.w,img.h,fillBox);
+          n++; }catch(err){ miss++; }
         toast("Building PPT… "+(n+miss)+" / "+total+" photos"); } };
       await Promise.all([run(),run(),run(),run(),run(),run()]);
       zip.file(rp,ser(rels)); changed=true;
