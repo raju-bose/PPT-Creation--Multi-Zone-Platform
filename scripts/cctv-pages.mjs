@@ -1,12 +1,18 @@
 // Correction batch 2b: CCTV installation photos (4/page, CCTV 1..N), camera views (2/page, in CCTV-sheet order with
 // type + location) and the CCTV IP scheme table (Item Description, GW + n, IP, Location) built from the site's CCTV sheet.
 import fs from 'fs';
+import {rep as arep,findAll} from './anchor.mjs';
 const f='public/assets/app.js';let s=fs.readFileSync(f,'utf8');
 if(s.includes('__cctvPages')){console.log('[cctv-pages] already applied');process.exit(0)}
-const rep=(a,b)=>{if(s.split(a).length!==2){console.error('[cctv-pages] anchor missing: '+a.slice(0,70));process.exit(1)}s=s.replace(a,()=>b)};
-rep('const f=new Set((t.np||[]).map(Number));d.pages.forEach(m=>{','const f=new Set((t.np||[]).map(Number));__cctvPages(d.pages,t).forEach(m=>{');
-rep('colW:[.6,2.9,1.6,1.9].map(O=>O*x/7),rh:.3,size:10,rows:[["S.No","Device","IP Address","Port Location"]].concat(N.map((O,Y)=>[y+Y+1,O.name||"",O.ip||"",O.port||os(O.name)]))',
- 'colW:(a==="cctv"?[.6,2.1,1.1,1.6,1.6]:[.6,2.9,1.6,1.9]).map(O=>O*x/7),rh:.3,size:10,rows:a==="cctv"?__cctvIpRows(N,y,r,l):[["S.No","Device","IP Address","Port Location"]].concat(N.map((O,Y)=>[y+Y+1,O.name||"",O.ip||"",O.port||os(O.name)]))');
+const rep=(a,b)=>{s=arep(s,a,b,'cctv-pages')};
+rep('const {{f}}=new Set(({{t}}.np||[]).map(Number));{{d}}.pages.forEach({{m}}=>{','const {{f}}=new Set(({{t}}.np||[]).map(Number));__cctvPages({{d}}.pages,{{t}}).forEach({{m}}=>{');
+// a (network), r (sorted IP numbers) and l (rows) are the names in the enclosing IP-scheme function
+{const ctx=findAll(s,'const {{a}}={{e}}.n===50?"main":"cctv",{{A}}={{s}}[{{a}}]||{},{{l}}={{s}}.rows.filter(');
+ const ctx2=findAll(s,',{{r}}={{l}}.map({{C}}=>{{ip}}({{C}}.ip)).filter({{C}}=>{{C}}!==null).sort(');
+ if(ctx.length!==1||ctx2.length!==1||ctx2[0].names.l!==ctx[0].names.l){console.error('[cctv-pages] IP scheme names not found');process.exit(1)}
+ const ex={a:ctx[0].names.a,l:ctx[0].names.l,r:ctx2[0].names.r};
+ s=arep(s,'colW:[.6,2.9,1.6,1.9].map({{O}}=>{{O}}*{{x}}/7),rh:.3,size:10,rows:[["S.No","Device","IP Address","Port Location"]].concat({{N}}.map(({{O}},{{Y}})=>[{{y}}+{{Y}}+1,{{O}}.name||"",{{O}}.ip||"",{{O}}.port||{{os}}({{O}}.name)]))',
+ 'colW:({{a}}==="cctv"?[.6,2.1,1.1,1.6,1.6]:[.6,2.9,1.6,1.9]).map({{O}}=>{{O}}*{{x}}/7),rh:.3,size:10,rows:{{a}}==="cctv"?__cctvIpRows({{N}},{{y}},{{r}},{{l}}):[["S.No","Device","IP Address","Port Location"]].concat({{N}}.map(({{O}},{{Y}})=>[{{y}}+{{Y}}+1,{{O}}.name||"",{{O}}.ip||"",{{O}}.port||{{os}}({{O}}.name)]))','cctv-pages',ex)}
 const lib=String.raw`
 function __cctvCams(t){const r=(t&&t.ipScheme&&Array.isArray(t.ipScheme.rows))?t.ipScheme.rows:[];return r.filter(c=>c.net==="cctv"&&/^\s*camera\b/i.test(c.name||""))}
 function __cctvAbbr(m){const x=typeof __camType=="function"?__camType(m):"";return/VERIFOCAL/.test(x)?"VF":/DOME/.test(x)?"DOME":/FIXED/.test(x)?"FX":""}
