@@ -19,3 +19,4 @@ public/assets/ui-strings.json
 /public/mateval/*
 !/public/mateval/gate.js
 !/public/mateval/ml-cable.js
+__pycache__/
