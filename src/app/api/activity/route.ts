@@ -38,7 +38,16 @@ export async function POST(req: NextRequest) {
       for (const r of data || []) rows.push({ at: Number(r.at), name: r.login_id, role: r.role, tool: 'login', toolName: 'Sign-in / account', action: r.action, label: String(r.action || '').replace(/_/g, ' '), ro: '', site: '', detail: r.detail || '', ip: r.ip || '', device: r.device || '' });
     }
     rows.sort((x, y) => Number(y.at) - Number(x.at));
-    return json({ ok: true, rows: rows.slice(0, 3000), tools: TOOL_NAMES });
+    // sign-in sessions: start, last active, duration, online now
+    let sq = db.from('user_sessions').select('login_id,role,start_at,last_at,ended,device,ip,page').lte('start_at', to).gte('last_at', from).order('start_at', { ascending: false }).limit(1000);
+    if (who) sq = sq.ilike('login_id', '%' + who + '%');
+    const { data: ss } = await sq;
+    const now = Date.now();
+    const sessions = (ss || []).map((r: any) => {
+      const start = Number(r.start_at), lastAt = Number(r.last_at);
+      return { name: r.login_id, role: r.role, start, last: lastAt, mins: Math.max(1, Math.round((lastAt - start) / 60000)), online: !r.ended && now - lastAt < 5 * 60000, signedOut: !!r.ended, device: r.device, ip: r.ip, page: r.page };
+    });
+    return json({ ok: true, rows: rows.slice(0, 3000), tools: TOOL_NAMES, sessions });
   } catch (e: any) {
     return json({ ok: false, error: e && e.message ? e.message : String(e) }, 500);
   }
