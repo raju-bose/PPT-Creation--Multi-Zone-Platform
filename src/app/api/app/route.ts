@@ -8,6 +8,7 @@ import { channels as otpChannels, sendOtp, checkOtp, setContact } from '@/lib/ot
 import { audit, plans, samplePhoto, timeline } from '@/lib/plus5';
 import { pushTo } from '@/lib/push';
 import { withActivity } from '@/lib/activity';
+import { applySiteExcel } from '@/lib/site-excel';
 import {
   APP_COOKIE,
   SESSION_VERSION,
@@ -1258,7 +1259,16 @@ async function recordPhoto(siteId: string, folderId: string, path: string, fileN
   if (error) throw new Error(error.message);
   // a new photo in a folder with an open re-shoot request closes that request
   const { data: closed } = await sb().from('reshoots').update({ done_by: String(session.name || ''), done_at: nowMs() }).eq('scope', isProjects() ? 'prj' : 'nro').eq('site_id', siteId).eq('folder_id', folderId).is('done_at', null).select('id');
-  return { ok: true, photo: mapPhoto(data), dup, reshootDone: (closed || []).length };
+  // an Excel put in any subfolder fills serial no. / IP into the IP scheme and Material Reconciliation (empty boxes only)
+  let excel: any = null;
+  if (/\.xlsx?$/i.test(fileName)) {
+    try {
+      const { data: st } = await sb().from(T('sites')).select('code').eq('id', siteId).maybeSingle();
+      if (st && (st as any).code) excel = await applySiteExcel(String((st as any).code), String(session.name || 'Admin'));
+      console.log('[excel-fetch] upload', (st as any)?.code, JSON.stringify(excel && { ip: excel.ip, mat: excel.mat }));
+    } catch (e) { console.error('[excel-fetch] upload failed', e); }
+  }
+  return { ok: true, photo: mapPhoto(data), dup, reshootDone: (closed || []).length, excel };
 }
 
 async function deletePhoto(payload: any) {

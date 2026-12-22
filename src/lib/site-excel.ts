@@ -136,3 +136,26 @@ export async function applySiteExcel(code: string, by: string) {
   }
   return res;
 }
+
+/** Every site (North and East, NRO and projects) that has a serial no. / IP Excel in a subfolder: fill empty boxes. */
+export async function fetchAllSites(by: string) {
+  const db = sb(), codes = new Set<string>();
+  for (const [S, P] of [['sites', 'photos'], ['prj_sites', 'prj_photos']]) {
+    const { data: ph } = await db.from(P).select('site_id').or('file_name.ilike.%.xlsx,file_name.ilike.%.xls');
+    const ids = [...new Set((ph || []).map((p: any) => p.site_id))];
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data: st } = await db.from(S).select('code').in('id', ids.slice(i, i + 200));
+      for (const s of st || []) if ((s as any).code) codes.add(String((s as any).code).toUpperCase());
+    }
+  }
+  const sites: any[] = [], totals = { sites: 0, ipFilled: 0, ipAdded: 0, matFilled: 0 };
+  for (const code of codes) {
+    try {
+      const r = await applySiteExcel(code, by);
+      if (!r.excelRows) continue;
+      totals.sites++; totals.ipFilled += r.ip.filled; totals.ipAdded += r.ip.added; totals.matFilled += r.mat.filled;
+      sites.push({ code, ip: r.ip.filled + r.ip.added, mat: r.mat.filled });
+    } catch (e: any) { sites.push({ code, error: e?.message || String(e) }); }
+  }
+  return { totals, sites };
+}
