@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { APP_COOKIE, sb, verifySession } from '@/lib/core';
+import { siteExcel } from '@/lib/site-excel';
 
 /**
  * The IP scheme saved on the platform (🌐 IP Scheme) for one RO code, so Clearance, Material Reconciliation
@@ -28,6 +29,11 @@ export async function GET(req: NextRequest) {
     mask: ok(r.mask) ? String(r.mask).trim() : ok(sc[r.net === 'cctv' ? 'cctv' : 'main']?.mask) ? String(sc[r.net === 'cctv' ? 'cctv' : 'main'].mask).trim() : '', port: String(r.port || ''),
     make: String(r.make || ''), model: String(r.model || ''), sn: String(r.sn || ''),
   })) : [];
-  return NextResponse.json({ ok: true, ro, rows, by: sc?.by || '', at: Number(sc?.at) || 0, main: sc?.main || null, cctv: sc?.cctv || null },
+  // serial numbers / IPs from Excel files uploaded in the site's subfolders: used when nothing was entered from the start
+  let xl: any = { rows: [], files: [], gw: '', cctvGw: '' };
+  try { xl = await siteExcel(ro); } catch { /* ignore */ }
+  const fromExcel = !rows.length && xl.rows.some((r: any) => r.ip);
+  const outRows = fromExcel ? xl.rows.filter((r: any) => r.ip).map((r: any) => ({ name: r.name, net: r.net, ip: r.ip, gw: r.gw || (r.net === 'cctv' ? xl.cctvGw : xl.gw) || '', mask: r.mask || '', port: '', make: r.make, model: r.model, sn: r.sn })) : rows;
+  return NextResponse.json({ ok: true, ro, rows: outRows, source: fromExcel ? 'excel' : sc ? 'scheme' : '', excel: { files: xl.files, rows: xl.rows }, by: fromExcel ? 'Excel: ' + xl.files.join(', ') : sc?.by || '', at: Number(sc?.at) || 0, main: sc?.main || null, cctv: sc?.cctv || null },
     { headers: { 'cache-control': 'no-store' } });
 }
