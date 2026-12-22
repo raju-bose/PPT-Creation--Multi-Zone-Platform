@@ -16,6 +16,7 @@ export async function POST(req: NextRequest) {
   try { b = JSON.parse((await req.text()) || '{}'); } catch {}
   const db = sb();
   try {
+    const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim(), dev = (req.headers.get('user-agent') || '').slice(0, 120);
     if (b.action === 'reset') {
       const login = String(b.login || '');
       const pw = b.password ? String(b.password) : newPassword();
@@ -24,14 +25,41 @@ export async function POST(req: NextRequest) {
       if (!u) return json({ ok: false, error: 'User not found.' }, 404);
       const { error } = await db.from('app_users').update({ pass_hash: hashPassword(pw), active: true }).eq('login_id', login);
       if (error) throw new Error(error.message);
-      const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim();
-      await db.from('activity_log').insert({ at: Date.now(), name: s.name, role: s.role, tool: 'login', action: 'resetPassword', label: 'Reset the password of ' + login, ro: '', site: '', detail: '', ip, device: (req.headers.get('user-agent') || '').slice(0, 120) });
+      await db.from('activity_log').insert({ at: Date.now(), name: s.name, role: s.role, tool: 'login', action: 'resetPassword', label: 'Reset the password of ' + login, ro: '', site: '', detail: '', ip, device: dev });
       return json({ ok: true, login, password: pw });
+    }
+    if (b.action === 'role' || b.action === 'active') {
+      const login = String(b.login || '');
+      const { data: u } = await db.from('app_users').select('login_id,role,is_owner').eq('login_id', login).maybeSingle();
+      if (!u) return json({ ok: false, error: 'User not found.' }, 404);
+      if ((u as any).is_owner) return json({ ok: false, error: 'An owner account cannot be changed here.' }, 400);
+      let upd: any, label: string;
+      if (b.action === 'role') {
+        const role = String(b.role || '');
+        if (!ROLE[role]) return json({ ok: false, error: 'Unknown role.' }, 400);
+        upd = { role }; label = 'Changed the access of ' + login + ' to ' + ROLE[role];
+      } else { upd = { active: !!b.active }; label = (b.active ? 'Enabled' : 'Disabled') + ' the login of ' + login; }
+      const { error } = await db.from('app_users').update(upd).eq('login_id', login);
+      if (error) throw new Error(error.message);
+      await db.from('activity_log').insert({ at: Date.now(), name: s.name, role: s.role, tool: 'login', action: b.action === 'role' ? 'changeRole' : 'setActive', label, ro: '', site: '', detail: '', ip, device: dev });
+      return json({ ok: true });
+    }
+    if (b.action === 'history') {
+      const login = String(b.login || '').replace(/[,()%*]/g, ''), from = Date.now() - 90 * 864e5;
+      let q = db.from('access_log').select('at,login_id,role,action,detail,ip,device').in('action', ['login', 'login_failed', 'logout', 'password', 'user']).gte('at', from).order('at', { ascending: false }).limit(500);
+      if (login) q = q.ilike('login_id', login);
+      const { data: acc } = await q;
+      let a = db.from('activity_log').select('at,name,action,label,ip,device').eq('tool', 'login').gte('at', from).order('at', { ascending: false }).limit(300);
+      if (login) a = a.or(`name.ilike.${login},label.ilike.%${login}%`);
+      const { data: adm } = await a;
+      const rows = [...(acc || []).map((r: any) => ({ at: +r.at, who: r.login_id, what: String(r.action || '').replace(/_/g, ' '), detail: r.detail || '', ip: r.ip || '', device: r.device || '' })),
+        ...(adm || []).map((r: any) => ({ at: +r.at, who: r.name, what: r.label || r.action, detail: '', ip: r.ip || '', device: r.device || '' }))].sort((x, y) => y.at - x.at).slice(0, 500);
+      return json({ ok: true, rows });
     }
     const { data, error } = await db.from('app_users').select('login_id,display_name,role,is_owner,active,last_seen,created_at,aliases,email,phone,pass_hash').order('login_id');
     if (error) throw new Error(error.message);
     return json({ ok: true, me: s.name, users: (data || []).map((u: any) => ({
-      login: u.login_id, name: u.display_name || u.login_id, role: ROLE[u.role] || u.role, owner: !!u.is_owner, active: u.active !== false,
+      login: u.login_id, name: u.display_name || u.login_id, role: ROLE[u.role] || u.role, roleId: u.role, owner: !!u.is_owner, active: u.active !== false,
       lastSeen: Number(u.last_seen) || 0, aliases: u.aliases || [], email: u.email || '', phone: u.phone || '', hasPassword: !!u.pass_hash,
     })) });
   } catch (e: any) { return json({ ok: false, error: e?.message || 'Something went wrong' }, 500); }
