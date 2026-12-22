@@ -25,10 +25,9 @@ const BUILTIN=[
   {key:"CSTORE",name:"C-Store",url:"/templates/cstore.pptx",builtin:true,rules:[
     ["JHT001_BARWADDA","{code}_{name}"],["JHT001","{code}"],
     ["ADDRESS : VILL KOTALDIH,MOUZA NO.178,ANCHAL TOPCHANCHI,DIST DHANBAD-- 828402.","ADDRESS : {address}"]]},
-  // CCTV Refresh uses the CBG layout for now; replace public/templates/cctv.pptx (or add "CCTV Refresh" as a project type) when its own PPT is ready
-  {key:"CCTV",name:"CCTV Refresh",url:"/templates/cctv.pptx",builtin:true,rules:[
-    ["HRF078_MEERUT ROAD","{code}_{name}"],
-    ["ADDRESS:MDR-17, KHASRA NO.40//5 NEAR ARYA SWATANTRA SENANI FUEL STATION,KARNAL-MEERUT ROAD, VILLAGE & POST NAGLA MEGHA, TEHSIL & DISTT KARNAL - 132001 HARYANA","ADDRESS: {address}"]]},
+  {key:"CCTV",name:"CCTV Refresh",url:"/templates/cctv.pptx?v=2",builtin:true,rules:[
+    ["UWT008 AGRA-2","{code} {name}"],["RO Code-UWT008","RO Code-{code}"],
+    ["M/S. SHYAMA FUELS PROP.ROHIT YADAV. NH-2,AGRA KANPUR ROAD,NEAR MILESTONE 287,VILL BACHELA BACHELI,KATHPORI,DISTT: FIROZABAD, UTTAR PRADESH","{address}"]]},
   {key:"AUG",name:"Augmentation / IT & Automation",url:"/templates/augmentation.pptx",builtin:true,rules:[
     ["ORF031_JHARSUGUDA","{code}_{name}"],["ORF031","{code}"],
     ["KHATA NO. 117/79, PLOT NO. 215/943, 216/944, KHATA NO.117/13 PLOT NO. 212/826, (P), 214(P), 215(P), 216 (P) CORRESPONDING TO PLAO NO. 212/1133, 214/1130, 215/1131, 216/1132, UNDER KHATA NO. 117/141 SITUATED AT VILLAGE/MOUZA : BEHERAPAT, P.S JHARSUGUDA, TEHSIL: JHARSUGUDA, ORISSA-768202  768202","{address}"]]}
