@@ -100,7 +100,7 @@ export function devPair<T>(X: XRow[], R: T[], nameOf: (r: T) => string): [XRow, 
 export async function applySiteExcel(code: string, by: string) {
   const db = sb(), now = Date.now();
   const xl = await siteExcel(code);
-  const res = { files: xl.files, excelRows: xl.rows.length, ip: { filled: 0, added: 0, saved: false }, mat: { filled: 0, saved: false, found: false } };
+  const res = { files: xl.files, excelRows: xl.rows.length, ip: { filled: 0, added: 0, saved: false }, mat: { filled: 0, saved: false, found: false }, errors: [] as string[] };
   if (!xl.rows.length) return res;
   // IP scheme (NRO sites first, then other projects)
   for (const S of ['sites', 'prj_sites']) {
@@ -112,12 +112,13 @@ export async function applySiteExcel(code: string, by: string) {
         if (r) { for (const [f, v] of [['ip', x.ip], ['sn', x.sn], ['make', x.make], ['model', x.model], ['gw', x.gw], ['mask', x.mask]] as const) if (!String((r as any)[f] || '').trim() && v) { (r as any)[f] = v; res.ip.filled++; ch = true; } }
         else if (x.ip || x.sn) { sc.rows.push({ name: x.name, net: x.net, ip: x.ip, gw: x.gw, mask: x.mask, port: '', make: x.make, model: x.model, sn: x.sn }); res.ip.added++; ch = true; }
       }
-      if (ch) { const { error } = await db.from(S).update({ ip_scheme: { ...sc, by: by + ' (Excel fetch)', at: now }, updated_at: now }).eq('id', (s as any).id); if (!error) res.ip.saved = true; }
+      if (ch) { const { error } = await db.from(S).update({ ip_scheme: { ...sc, by: by + ' (Excel fetch)', at: now }, updated_at: now }).eq('id', (s as any).id); if (!error) res.ip.saved = true; else res.errors.push('IP scheme: ' + error.message); }
     }
   }
   // Material Reconciliation (units of countable lines, as per the material list)
-  const { data: m } = await db.from('mat_sites').select('ro,data').ilike('ro', code).maybeSingle();
-  if (m) {
+  const { data: ms, error: me } = await db.from('mat_sites').select('ro,data').ilike('ro', code);
+  if (me) res.errors.push('Material list: ' + me.message);
+  for (const m of ms || []) {
     res.mat.found = true;
     const d: any = (m as any).data || {}; const R: { name: string; i: any; u: any }[] = [];
     for (const i of d.items || []) {
@@ -132,9 +133,24 @@ export async function applySiteExcel(code: string, by: string) {
       if (!String(r.u.ip || '').trim() && x.ip) { r.u.ip = x.ip; res.mat.filled++; touched.add(r.i); }
     }
     for (const i of touched) { const U = i.units; i.serial = U.map((u: any) => String(u.serial || '').trim()).filter(Boolean).join(', '); i.ip = U.map((u: any) => String(u.ip || '').trim()).filter(Boolean).join(', '); }
-    if (touched.size) { const { error } = await db.from('mat_sites').update({ data: d, updated_by: by + ' (Excel fetch)', updated_at: now }).eq('ro', (m as any).ro); if (!error) res.mat.saved = true; }
+    if (touched.size) { const { error } = await db.from('mat_sites').update({ data: d, updated_by: by + ' (Excel fetch)', updated_at: now }).eq('ro', (m as any).ro); if (!error) res.mat.saved = true; else res.errors.push('Material Reconciliation: ' + error.message); }
   }
+  try { await db.from('activity_log').insert({ at: now, name: by, role: '', tool: 'materials', action: 'excelFetch', label: 'Fetched serial no. / IP from subfolder Excel', ro: code, site: '', detail: JSON.stringify({ files: res.files, rows: res.excelRows, ip: res.ip, mat: res.mat, errors: res.errors }).slice(0, 1900), ip: '', device: '' }); } catch { /* ignore */ }
   return res;
+}
+
+/** RO codes of every site with an Excel in a subfolder. */
+export async function excelSiteCodes() {
+  const db = sb(), codes = new Set<string>();
+  for (const [S, P] of [['sites', 'photos'], ['prj_sites', 'prj_photos']]) {
+    const { data: ph } = await db.from(P).select('site_id').or('file_name.ilike.%.xlsx,file_name.ilike.%.xls,file_name.ilike.%.xlsm');
+    const ids = [...new Set((ph || []).map((p: any) => p.site_id))];
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data: st } = await db.from(S).select('code').in('id', ids.slice(i, i + 200));
+      for (const x of st || []) if ((x as any).code) codes.add(String((x as any).code).toUpperCase());
+    }
+  }
+  return [...codes].sort();
 }
 
 /** Every site (North and East, NRO and projects) that has a serial no. / IP Excel in a subfolder: fill empty boxes. */
