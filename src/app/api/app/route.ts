@@ -852,7 +852,7 @@ Reply ONLY with JSON: {"device": "<what it is, e.g. ATG Probe, Tank Sump Sensor,
         if (!st) throw new Error('Site not found');
         const code = String(st.code || '').toUpperCase();
         const [ph, clr, mat] = await Promise.all([
-          sb().from(T('photos')).select('folder_id,file_name,caption,serial,uploaded_by,uploaded_at').eq('site_id', siteId).limit(2000),
+          allRows(() => sb().from(T('photos')).select('folder_id,file_name,caption,serial,uploaded_by,uploaded_at').eq('site_id', siteId).order('uploaded_at', { ascending: true }).order('id', { ascending: true })),
           sb().from('clr_sites').select('data').eq('ro', code).maybeSingle(),
           sb().from('mat_sites').select('data').eq('ro', code).maybeSingle(),
         ]);
@@ -1499,7 +1499,7 @@ async function openReshoots(ids: Set<string>) {
 
 /** Same (or nearly the same) picture already uploaded? 64-bit difference hash, up to 4 bits apart. */
 async function findDuplicate(phash: string, siteId: string, folderId: string) {
-  const { data } = await sb().from(T('photos')).select('site_id,folder_id,file_name,phash,uploaded_by,uploaded_at').not('phash', 'is', null).limit(20000);
+  const { data } = await allRows(() => sb().from(T('photos')).select('site_id,folder_id,file_name,phash,uploaded_by,uploaded_at').not('phash', 'is', null).order('uploaded_at', { ascending: true }).order('id', { ascending: true }));
   const a = BigInt('0x' + phash);
   let best: any = null, bestD = 99;
   for (const r of data || []) {
