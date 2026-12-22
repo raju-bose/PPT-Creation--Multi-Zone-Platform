@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { APP_COOKIE, sb, verifySession } from '@/lib/core';
-import { siteExcel, applySiteExcel } from '@/lib/site-excel';
+import { siteExcel, applySiteExcel, fetchAllSites } from '@/lib/site-excel';
 
 /**
  * The IP scheme saved on the platform (🌐 IP Scheme) for one RO code, so Clearance, Material Reconciliation
@@ -8,6 +8,7 @@ import { siteExcel, applySiteExcel } from '@/lib/site-excel';
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
 
 export async function GET(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
@@ -44,6 +45,12 @@ export async function POST(req: NextRequest) {
   if (!s) return NextResponse.json({ ok: false, error: 'Please sign in again.' }, { status: 401 });
   if (s.role === 'viewer') return NextResponse.json({ ok: false, error: 'This login is view only.' }, { status: 403 });
   let b: any = {}; try { b = await req.json(); } catch { /* empty */ }
+  if (b.all) {
+    if (s.role !== 'ppt') return NextResponse.json({ ok: false, error: 'Only admins can fetch for all sites.' }, { status: 403 });
+    const out = await fetchAllSites(s.name);
+    console.log('[excel-fetch] all', s.name, JSON.stringify(out.totals));
+    return NextResponse.json({ ok: true, ...out });
+  }
   const ro = String(b.ro || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   if (!ro) return NextResponse.json({ ok: false, error: 'RO code is required' }, { status: 400 });
   try { const r = await applySiteExcel(ro, s.name); console.log('[excel-fetch]', ro, s.name, JSON.stringify({ files: r.files, rows: r.excelRows, ip: r.ip, mat: r.mat })); return NextResponse.json({ ok: true, ro, ...r }); }
