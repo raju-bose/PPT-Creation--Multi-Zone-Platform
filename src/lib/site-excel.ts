@@ -72,3 +72,67 @@ export async function siteExcel(code: string) {
   }
   return { rows: res, files, gw, cctvGw };
 }
+
+/* ---------- device matching (same rules as the pages): type first, then number, then order ---------- */
+const TYPES: [string, RegExp][] = [['poe', /poe/], ['l2', /\bl2\b|managed switch|lan switch|ms120-24(?!p)/], ['router', /router|c11\d\d/], ['wifi', /wi-?fi|access point|\bap\b/],
+  ['nvr', /\bnvr\b|video recorder/], ['hdd', /\bhdd\b|hard dis/], ['camera', /camera|\bcam\b|dome|bullet|varifocal|ptz/], ['atg', /\batg\b|tank gaug|in-tank/],
+  ['fcc', /\bfcc\b|fore ?court controller/], ['opt', /\bopt\b|payment terminal/], ['ipc', /\bipc\b|industrial pc/], ['ams', /\bams\b|activity monitoring/],
+  ['eps', /\beps\b|price sign/], ['mms', /\bmms\b|head ?count|man ?power/], ['monitor', /monitor(?!ing)/], ['desktop', /desktop|bos ?pc|back ?office|\bpc\b|hp 280/],
+  ['hooter', /hooter/], ['ack', /\back\b|acknowledg/], ['sensor', /sensor/]];
+export const devKey = (n: string) => { const s = String(n || '').toLowerCase(); for (const [k, re] of TYPES) if (re.test(s)) return k; return ''; };
+const devNo = (n: string) => { const m = String(n || '').match(/(\d+)\s*$/); return m ? +m[1] : 0; };
+const nk = (v: any) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+export function devPair<T>(X: XRow[], R: T[], nameOf: (r: T) => string): [XRow, T | null][] {
+  const used = new Set<number>(), by: Record<string, number[]> = {}, out: [XRow, T | null][] = [];
+  R.forEach((r, i) => { const k = devKey(nameOf(r)); if (k) (by[k] = by[k] || []).push(i); });
+  for (const x of X) {
+    let j = R.findIndex((r, i) => !used.has(i) && nk(nameOf(r)) === nk(x.name));
+    if (j < 0) { const k = devKey(x.name), all = by[k] || [], L = all.filter((i) => !used.has(i)); if (L.length) { const no = devNo(x.name); j = no && all[no - 1] !== undefined && !used.has(all[no - 1]) ? all[no - 1] : L[0]; } }
+    if (j >= 0) { used.add(j); out.push([x, R[j]]); } else out.push([x, null]);
+  }
+  return out;
+}
+
+/**
+ * Fetch from subfolders: fills EMPTY serial no. / IP (and make / model) in the saved IP scheme and in Material
+ * Reconciliation from the site's Excel. Nothing typed is overwritten. Devices of the Excel missing from the IP scheme are added.
+ */
+export async function applySiteExcel(code: string, by: string) {
+  const db = sb(), now = Date.now();
+  const xl = await siteExcel(code);
+  const res = { files: xl.files, excelRows: xl.rows.length, ip: { filled: 0, added: 0, saved: false }, mat: { filled: 0, saved: false, found: false } };
+  if (!xl.rows.length) return res;
+  // IP scheme (NRO sites first, then other projects)
+  for (const S of ['sites', 'prj_sites']) {
+    const { data: st } = await db.from(S).select('id,ip_scheme').ilike('code', code);
+    for (const s of st || []) {
+      const sc: any = (s as any).ip_scheme && Array.isArray((s as any).ip_scheme.rows) ? (s as any).ip_scheme : { main: { gw: xl.gw, mask: '255.255.255.0' }, cctv: { gw: xl.cctvGw, mask: '255.255.255.0' }, rows: [] };
+      let ch = false;
+      for (const [x, r] of devPair(xl.rows, sc.rows as any[], (r: any) => r.name)) {
+        if (r) { for (const [f, v] of [['ip', x.ip], ['sn', x.sn], ['make', x.make], ['model', x.model], ['gw', x.gw], ['mask', x.mask]] as const) if (!String((r as any)[f] || '').trim() && v) { (r as any)[f] = v; res.ip.filled++; ch = true; } }
+        else if (x.ip || x.sn) { sc.rows.push({ name: x.name, net: x.net, ip: x.ip, gw: x.gw, mask: x.mask, port: '', make: x.make, model: x.model, sn: x.sn }); res.ip.added++; ch = true; }
+      }
+      if (ch) { const { error } = await db.from(S).update({ ip_scheme: { ...sc, by: by + ' (Excel fetch)', at: now }, updated_at: now }).eq('id', (s as any).id); if (!error) res.ip.saved = true; }
+    }
+  }
+  // Material Reconciliation (units of countable lines, as per the material list)
+  const { data: m } = await db.from('mat_sites').select('ro,data').ilike('ro', code).maybeSingle();
+  if (m) {
+    res.mat.found = true;
+    const d: any = (m as any).data || {}; const R: { name: string; i: any; u: any }[] = [];
+    for (const i of d.items || []) {
+      if (!devKey(i.desc)) continue;
+      if (!Array.isArray(i.units) || !i.units.length) { const n = Math.min(200, Math.max(1, Math.round(+i.req) || 1)); i.units = Array.from({ length: n }, () => ({ make: i.make || '', model: i.model || '', dev: i.dev || '', serial: '', ip: '' })); }
+      i.units.forEach((u: any, k: number) => R.push({ name: i.desc + (i.units.length > 1 ? ' ' + (k + 1) : ''), i, u }));
+    }
+    const touched = new Set<any>();
+    for (const [x, r] of devPair(xl.rows, R, (r) => r.name)) {
+      if (!r) continue;
+      if (!String(r.u.serial || '').trim() && x.sn) { r.u.serial = x.sn; res.mat.filled++; touched.add(r.i); }
+      if (!String(r.u.ip || '').trim() && x.ip) { r.u.ip = x.ip; res.mat.filled++; touched.add(r.i); }
+    }
+    for (const i of touched) { const U = i.units; i.serial = U.map((u: any) => String(u.serial || '').trim()).filter(Boolean).join(', '); i.ip = U.map((u: any) => String(u.ip || '').trim()).filter(Boolean).join(', '); }
+    if (touched.size) { const { error } = await db.from('mat_sites').update({ data: d, updated_by: by + ' (Excel fetch)', updated_at: now }).eq('ro', (m as any).ro); if (!error) res.mat.saved = true; }
+  }
+  return res;
+}

@@ -80,7 +80,7 @@ function ipScheme(){
       (old.by? '<p style="color:#666;margin:4px 0">Last saved by '+esc(old.by)+(old.at?' · '+new Date(old.at).toLocaleString():'')+'</p>':'')+
       '<div style="display:flex;gap:16px;flex-wrap:wrap;margin:10px 0"><fieldset style="border:1px solid #ccc;border-radius:8px;padding:8px"><legend><b>Main network</b></legend>Start IP '+inp("main","start","192.168.1.10")+' Gateway '+inp("main","gw","192.168.1.1")+' Subnet mask '+inp("main","mask","255.255.255.0")+'</fieldset>'+
       '<fieldset style="border:1px solid #ccc;border-radius:8px;padding:8px"><legend><b>CCTV network</b></legend>Start IP '+inp("cctv","start","192.168.2.10")+' Gateway '+inp("cctv","gw","192.168.2.1")+' Subnet mask '+inp("cctv","mask","255.255.255.0")+'</fieldset></div>'+
-      '<div class="btns" style="margin:0 0 10px">'+(ro?'':'<button class="btn" data-ipx="xl">📊 Load serial no. &amp; IP from site Excel</button><button class="btn" data-ipx="mat">📦 Load devices from Material Evaluation</button><button class="btn" data-ipx="sheet">📄 Load devices from material callout sheet</button><button class="btn" data-ipx="add">+ Add device</button><button class="btn pri" data-ipx="gen">⚙ Generate IPs</button><button class="btn pri" data-ipx="save">💾 Save</button>')+
+      '<div class="btns" style="margin:0 0 10px">'+(ro?'':'<button class="btn" data-ipx="xl">📥 Fetch serial no. &amp; IP from subfolders</button><button class="btn" data-ipx="mat">📦 Load devices from Material Evaluation</button><button class="btn" data-ipx="sheet">📄 Load devices from material callout sheet</button><button class="btn" data-ipx="add">+ Add device</button><button class="btn pri" data-ipx="gen">⚙ Generate IPs</button><button class="btn pri" data-ipx="save">💾 Save</button>')+
       '<button class="btn" data-ipx="xlsx">⬇ Export Excel</button><button class="btn" data-ipx="pdf">⬇ Export PDF</button></div>'+
       '<h3 style="margin:8px 0 0">Main network devices</h3>'+tbl("main")+'<h3 style="margin:8px 0 0">CCTV devices</h3>'+tbl("cctv");
   };
@@ -101,7 +101,7 @@ function ipScheme(){
     const d=e.target.closest("[data-ipdel]"); if(d){ sync(); st.rows.splice(+d.dataset.ipdel,1); draw(); return; }
     const b=e.target.closest("[data-ipx]"); if(!b) return; e.stopPropagation(); const a=b.dataset.ipx;
     if(a==="close"){ ov.remove(); return; }
-    if(a==="xl"){ sync(); await ipFromExcel(false); return; }
+    if(a==="xl"){ sync(); await ipFromExcel(false); try{ const r=await (await fetch("/api/ipscheme",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({ro:site.code})})).json(); if(r.ok&&r.mat&&r.mat.filled) toast("Material Reconciliation: "+r.mat.filled+" serial no./IP filled too"); }catch(e){} return; }
     sync();
     if(a==="add"){ const nm=prompt("Device name (e.g. CCTV Camera 5, BOS PC)"); if(nm){ st.rows.push({name:nm.trim(),net:IP_CCTV.test(nm)?"cctv":"main",ip:"",gw:"",mask:"",port:""}); draw(); } return; }
     if(a==="gen"){ try{ ["main","cctv"].forEach(n=>{ if(st.rows.some(r=>r.net===n)) ipGen(st.rows,n,st[n]); }); draw(); toast("IPs generated – check and Save"); }catch(err){ alert(err.message); } return; }
