@@ -932,3 +932,6 @@ button.af-pick-go:hover {
   .zonebar .zb-count { margin-left: 0; padding: 3px 9px; font-size: 10.5px; }
   .zb-prj { margin-left: 0 !important; padding: 3px 9px; font-size: 11.5px; }
 }
+
+/* admin subfolder controls: bigger, easy to tap on phones */
+.fold-edit, .fold-del { font-size: 17px !important; padding: 5px 9px !important; }
