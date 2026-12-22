@@ -1,6 +1,6 @@
 /**
  * Runs after back-nav.mjs. After a camera photo is saved, the camera shows it with three choices:
- *   ↺ Retake      – deletes the photo just saved and opens the camera again
+ *   ↺ Retake      – opens the camera again; the new photo replaces the one just saved (deleted only after the new one is saved)
  *   📷 Next photo  – keeps it and opens the camera again
  *   ← Folders     – keeps it, closes the camera and goes back to the site's subfolders to pick another one
  * A "← Back" button at the top-left of the camera does the same at any time.
@@ -36,19 +36,22 @@ for (const [from, to] of PATCHES) {
 const helpers = String.raw`
 /* ---------- after a camera photo is saved: Retake / Next photo / Back to folders ---------- */
 function camSavedView(name){
-  const c=camEl(); CAM.lastName=name; CAM.shot=null;
+  const c=camEl(); CAM.shot=null;
+  // Retake = replace: the old photo is removed only now, after the new one has been saved.
+  const old=CAM.replaceId; CAM.replaceId=null;
+  if(old){ const op=(S.photos||[]).find(x=>x.id===old); if(op && op.folderId===(CAM.folder&&CAM.folder.id) && op.fileName!==name){ API.deletePhoto(op).then(()=>{ CAM.saved=Math.max(0,CAM.saved-1); const n=c.querySelector("#pc-n"); if(n) n.textContent=CAM.saved+" saved"; toast("✓ New photo saved – it replaced the earlier one"); if(typeof renderAll==="function") renderAll(); }).catch(e=>toast("New photo saved. The earlier one was kept: "+(e&&e.message||e))); } }
+  CAM.lastName=name;
   c.querySelector("#pc-rev").hidden=true; c.querySelector("#pc-live").hidden=true; c.querySelector("#pc-ok").hidden=false;
 }
 async function camRetakeSaved(){
   const c=camEl(), b=c.querySelector("#pc-again");
   const p=(S.photos||[]).filter(x=>x.fileName===CAM.lastName && x.folderId===(CAM.folder&&CAM.folder.id)).sort((a,b)=>b.uploadedAt-a.uploadedAt)[0];
-  if(!p){ toast("Photo not found yet – delete it from the folder if needed."); camLive(); return; }
-  b.disabled=true; b.textContent="Deleting…";
-  try{ await API.deletePhoto(p); CAM.saved=Math.max(0,CAM.saved-1); c.querySelector("#pc-n").textContent=CAM.saved+" saved"; toast("Photo removed – take it again"); camLive(); }
-  catch(e){ toast("Could not delete the photo: "+(e&&e.message||e)); }
-  finally{ b.disabled=false; b.textContent="↺ Retake"; }
+  // Nothing is deleted here: the photo stays until a new one has been saved in its place.
+  CAM.replaceId=p?p.id:null;
+  toast(p?"Take the new photo – the earlier one is kept until the new one is saved":"Take the new photo");
+  camLive();
 }
-function camToFolders(){ camClose(); if(S.folderId){ S.folderId=null; renderAll(); window.scrollTo({top:0}); } }
+function camToFolders(){ CAM.replaceId=null; camClose(); if(S.folderId){ S.folderId=null; renderAll(); window.scrollTo({top:0}); } }
 `;
 const end = app.lastIndexOf('})();');
 app = app.slice(0, end) + helpers + app.slice(end);
