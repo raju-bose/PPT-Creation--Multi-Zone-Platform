@@ -125,6 +125,32 @@ async function handlePOST(req: NextRequest) {
       if (error) throw new Error(error.message);
       return json({ ok: true });
     }
+    if (a === 'importDpr') {
+      if (!admin) throw new Error('Only the admin (PPT team) can import a DPR Excel.');
+      const st = await site(b.siteId);
+      const out = { daily: 0, activity: 0, issues: 0, skipped: 0 };
+      const dIn = (Array.isArray(b.daily) ? b.daily : []).slice(0, 2000).map((r: any) => ({ site_id: st.id, day: day(r.day), visit_no: Math.max(1, Number(r.visitNo) || 1), coordinator: txt(r.coordinator, 80), employees: txt(r.employees, 400), work: txt(r.work), in_time: txt(r.inTime, 10), out_time: txt(r.outTime, 10), created_by: s.name, created_at: nowMs() })).filter((r: any) => r.day && (r.work || r.employees));
+      if (dIn.length) {
+        const { data: have } = await db.from('dpr_daily').select('day,work').eq('site_id', st.id);
+        const k = (r: any) => r.day + '|' + String(r.work || '').trim().toLowerCase();
+        const seen = new Set((have || []).map(k));
+        const add = dIn.filter((r: any) => { const x = k(r); if (seen.has(x)) { out.skipped++; return false; } seen.add(x); return true; });
+        if (add.length) { const { error } = await db.from('dpr_daily').insert(add); if (error) throw new Error(error.message); out.daily = add.length; }
+        const first = dIn.map((r: any) => r.day).sort()[0];
+        if (first && (!st.dpr_start || first < st.dpr_start)) await db.from('sites').update({ dpr_start: first }).eq('id', st.id);
+      }
+      const aIn = (Array.isArray(b.activity) ? b.activity : []).slice(0, 80).map((r: any) => ({ site_id: st.id, item: txt(r.item, 200), na: !!r.na, pct: r.na || r.pct === '' || r.pct == null ? null : Math.max(0, Math.min(100, Number(r.pct) || 0)), remarks: txt(r.remarks, 500), done_dates: txt(r.doneDates, 200), updated_by: s.name, updated_at: nowMs() })).filter((r: any) => r.item);
+      if (aIn.length) { const { error } = await db.from('dpr_activity').upsert(aIn); if (error) throw new Error(error.message); out.activity = aIn.length; }
+      const iIn = (Array.isArray(b.issues) ? b.issues : []).slice(0, 500).map((r: any) => { const done = !!r.cleared; return { site_id: st.id, kind: r.kind === 'material' ? 'material' : 'site', reported: day(r.reported) || new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10), device: txt(r.device, 120), query: txt(r.query, 800), remarks: txt(r.remarks, 500), cleared: done, cleared_date: done ? day(r.clearedDate) || null : null, cleared_by: done ? s.name : null, created_by: s.name, created_at: nowMs() }; }).filter((r: any) => r.query);
+      if (iIn.length) {
+        const { data: have } = await db.from('dpr_issues').select('reported,query').eq('site_id', st.id);
+        const k = (r: any) => r.reported + '|' + String(r.query || '').trim().toLowerCase();
+        const seen = new Set((have || []).map(k));
+        const add = iIn.filter((r: any) => { const x = k(r); if (seen.has(x)) { out.skipped++; return false; } seen.add(x); return true; });
+        if (add.length) { const { error } = await db.from('dpr_issues').insert(add); if (error) throw new Error(error.message); out.issues = add.length; }
+      }
+      return json({ ok: true, ...out });
+    }
     if (a === 'delIssue') {
       if (!admin) throw new Error('Only the admin can delete an issue.');
       await db.from('dpr_issues').delete().eq('id', uuid(b.id));
