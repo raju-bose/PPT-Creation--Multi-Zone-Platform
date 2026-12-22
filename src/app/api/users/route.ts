@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
   if (s.role !== 'ppt' || !s.owner) return json({ ok: false, error: 'Only the owners (Raju Bose, Vinay Limaye, Avinash) can open Users & passwords.' }, 403);
   let b: any = {};
   try { b = JSON.parse((await req.text()) || '{}'); } catch {}
+  if (b.ping) return json({ ok: true });
   const db = sb();
   try {
     const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim(), dev = (req.headers.get('user-agent') || '').slice(0, 120);
