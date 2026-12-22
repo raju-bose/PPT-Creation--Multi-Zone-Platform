@@ -74,20 +74,20 @@ export async function siteExcel(code: string) {
 }
 
 /* ---------- device matching (same rules as the pages): type first, then number, then order ---------- */
-const TYPES: [string, RegExp][] = [['poe', /poe/], ['l2', /\bl2\b|managed switch|lan switch|ms120-24(?!p)/], ['router', /router|c11\d\d/], ['wifi', /wi-?fi|access point|\bap\b/],
-  ['nvr', /\bnvr\b|video recorder/], ['hdd', /\bhdd\b|hard dis/], ['camera', /camera|\bcam\b|dome|bullet|varifocal|ptz/], ['atg', /\batg\b|tank gaug|in-tank/],
+const TYPES: [string, RegExp][] = [['fpl',/fill pipe/],['rpl',/riser/],['lock',/\block\b|padlock/],['poe', /poe/], ['l2', /\bl2\b|managed switch|lan switch|ms120-24(?!p)/], ['router', /router|c11\d\d/], ['wifi', /wi-?fi|access point|\bap\b/],
+  ['nvr', /\bnvr\b|video recorder/], ['hdd', /\bhdd\s*-?\s*\d*\b|hard dis/], ['acc',/junction box|mounting|bracket/],['camera', /camera|\bcam\b|cctv|dome|bullet|varifocal|ptz/], ['atg', /\batg\b|tank gaug|in-tank/],
   ['fcc', /\bfcc\b|fore ?court controller/], ['opt', /\bopt\b|payment terminal/], ['ipc', /\bipc\b|industrial pc/], ['ams', /\bams\b|activity monitoring/],
   ['eps', /\beps\b|price sign/], ['mms', /\bmms\b|head ?count|man ?power/], ['monitor', /monitor(?!ing)/], ['desktop', /desktop|bos ?pc|back ?office|\bpc\b|hp 280/],
   ['hooter', /hooter/], ['ack', /\back\b|acknowledg/], ['sensor', /sensor/]];
 export const devKey = (n: string) => { const s = String(n || '').toLowerCase(); for (const [k, re] of TYPES) if (re.test(s)) return k; return ''; };
-const devNo = (n: string) => { const m = String(n || '').match(/(\d+)\s*$/); return m ? +m[1] : 0; };
+const devNo = (n: string) => { const t = String(n || ''); const m = t.match(/(\d+)\s*$/) || t.match(/(?:cctv|camera|cam|l2|hdd|opt|du)\s*[-#]?\s*(\d+)/i); return m ? +m[1] : 0; };
 const nk = (v: any) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export function devPair<T>(X: XRow[], R: T[], nameOf: (r: T) => string): [XRow, T | null][] {
   const used = new Set<number>(), by: Record<string, number[]> = {}, out: [XRow, T | null][] = [];
   R.forEach((r, i) => { const k = devKey(nameOf(r)); if (k) (by[k] = by[k] || []).push(i); });
   for (const x of X) {
     let j = R.findIndex((r, i) => !used.has(i) && nk(nameOf(r)) === nk(x.name));
-    if (j < 0) { const k = devKey(x.name), all = by[k] || [], L = all.filter((i) => !used.has(i)); if (L.length) { const no = devNo(x.name); j = no && all[no - 1] !== undefined && !used.has(all[no - 1]) ? all[no - 1] : L[0]; } }
+    if (j < 0) { const k = devKey(x.name) || ((x as any).net === 'cctv' ? 'camera' : ''), all = by[k] || [], L = all.filter((i) => !used.has(i)); if (L.length) { const no = devNo(x.name); j = no && all[no - 1] !== undefined && !used.has(all[no - 1]) ? all[no - 1] : L[0]; } }
     if (j >= 0) { used.add(j); out.push([x, R[j]]); } else out.push([x, null]);
   }
   return out;

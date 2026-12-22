@@ -46,6 +46,6 @@ export async function POST(req: NextRequest) {
   let b: any = {}; try { b = await req.json(); } catch { /* empty */ }
   const ro = String(b.ro || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   if (!ro) return NextResponse.json({ ok: false, error: 'RO code is required' }, { status: 400 });
-  try { const r = await applySiteExcel(ro, s.name); return NextResponse.json({ ok: true, ro, ...r }); }
-  catch (e: any) { return NextResponse.json({ ok: false, error: e?.message || String(e) }, { status: 500 }); }
+  try { const r = await applySiteExcel(ro, s.name); console.log('[excel-fetch]', ro, s.name, JSON.stringify({ files: r.files, rows: r.excelRows, ip: r.ip, mat: r.mat })); return NextResponse.json({ ok: true, ro, ...r }); }
+  catch (e: any) { console.error('[excel-fetch] failed', ro, e); return NextResponse.json({ ok: false, error: e?.message || String(e) }, { status: 500 }); }
 }
