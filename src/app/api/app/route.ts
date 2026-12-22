@@ -1082,12 +1082,26 @@ TEXTS: ${JSON.stringify(miss)}` }]);
   return { ok: true, map, more: want.some((t) => !(t in map)), ai: allowAI };
 }
 
+/** Every row of a query: the database returns at most 1000 rows per request, so read page by page.
+ *  (Reading only the first 1000 made the newest photos vanish from the folders after a refresh.) */
+async function allRows(make: () => any, page = 1000): Promise<{ data: any[]; error: any }> {
+  const out: any[] = [];
+  for (let from = 0; from < 200000; from += page) {
+    const { data, error } = await make().range(from, from + page - 1);
+    if (error) return { data: out, error };
+    out.push(...(data || []));
+    if (!data || data.length < page) break;
+  }
+  return { data: out, error: null };
+}
+
 async function list(payload: any, session: any) {
   const s = sb();
   const [siteRes, photoRes] = await Promise.all([
-    s.from(T('sites')).select('*').order('created_at', { ascending: true }),
-    s.from(T('photos')).select('*').order('uploaded_at', { ascending: true }),
+    allRows(() => s.from(T('sites')).select('*').order('created_at', { ascending: true }).order('id', { ascending: true })),
+    allRows(() => s.from(T('photos')).select('*').order('uploaded_at', { ascending: true }).order('id', { ascending: true })),
   ]);
+  if (photoRes.error) throw new Error(photoRes.error.message);
   if (siteRes.error) throw new Error(siteRes.error.message);
   // engineers only see the sites assigned to them (and sites with nobody assigned yet)
   const sites = (siteRes.data || []).filter((r: any) => siteOpenTo(r.engineers, session)).map(mapSite);
