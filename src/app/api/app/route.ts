@@ -964,8 +964,8 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
       case 'deletePhoto': {
         await assertPhotoAccess(String(payload.id), session);
         const { data: was } = await sb().from(T('photos')).select('site_id,file_name,uploaded_by,uploaded_at').eq('id', String(payload.id)).maybeSingle();
-        // only admins delete; an engineer may only take back a photo they took in the last 10 minutes (camera "retake")
-        if (!isPpt && !(was && String(was.uploaded_by || '').toLowerCase() === String(session.name || '').toLowerCase() && nowMs() - Number(was.uploaded_at || 0) < 10 * 60 * 1000)) return pptOnly('delete photos');
+        // deleting is always a manual choice: admins delete any photo, an engineer deletes only photos they uploaded themselves
+        if (!isPpt && !(was && String(was.uploaded_by || '').toLowerCase() === String(session.name || '').toLowerCase())) return pptOnly('delete photos taken by someone else');
         const out = await deletePhoto(payload);
         if (was) await audit(isProjects() ? 'prj' : 'nro', was.site_id, 'deletePhoto', `Deleted photo ${was.file_name}`, session.name);
         return json(out, 200, freshCookie);
