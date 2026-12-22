@@ -920,3 +920,15 @@ button.af-pick-go:hover {
 
 /* fields marked hidden stay hidden (DU / Tank set-up on project sites, Tank 3 on 2-tank set-ups) */
 .fld[hidden], .row2[hidden], [hidden].fld, #overlay [hidden] { display: none !important; }
+
+/* phones: the top bar no longer covers the screen – compact, scrolls away with the page, every project and link stays visible */
+@media (max-width: 760px) {
+  .zonebar { position: relative; z-index: 50; }
+  .zonebar .zb-inner { gap: 6px; padding: 6px 8px; }
+  .zonebar .zb-title { width: 100%; font-size: 10px; }
+  .zonebar .zb-pills, .zonebar .prj-pills { gap: 5px; flex-wrap: wrap; }
+  .zonebar .prj-pills { margin-left: 0; padding-left: 0; border-left: 0; width: 100%; }
+  .zonebar .zb-pill { padding: 4px 10px; font-size: 12px; }
+  .zonebar .zb-count { margin-left: 0; padding: 3px 9px; font-size: 10.5px; }
+  .zb-prj { margin-left: 0 !important; padding: 3px 9px; font-size: 11.5px; }
+}

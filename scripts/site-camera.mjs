@@ -39,20 +39,22 @@ function camEl(){
    "#pcam .msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;max-width:90%;font-size:15px}";
   document.head.appendChild(st);
   c=document.createElement("div"); c.id="pcam"; c.hidden=true;
-  c.innerHTML='<div class="tp"><div><b id="pc-where"></b><br><span id="pc-gps">Waiting for GPS…</span></div><button class="cb" id="pc-grid" style="min-width:auto">▦</button><button class="cb" id="pc-x" style="min-width:auto">✕</button></div>'+
+  c.innerHTML='<div class="tp"><div><b id="pc-where"></b><br><span id="pc-gps">Waiting for GPS…</span></div><button class="cb" id="pc-flip" style="min-width:auto" title="Switch front / back camera">🔄</button><button class="cb" id="pc-grid" style="min-width:auto">▦</button><button class="cb" id="pc-x" style="min-width:auto">✕</button></div>'+
    '<div class="w"><video id="pc-v" playsinline autoplay muted></video><img id="pc-i" hidden alt=""><div class="gr" id="pc-g"></div><div class="msg" id="pc-m" hidden></div></div>'+
    '<div class="bar" id="pc-live"><span class="cb" id="pc-n" style="text-align:center">0 saved</span><button class="sh" id="pc-sh" disabled aria-label="Take photo"></button><button class="cb" id="pc-done">Done</button></div>'+
-   '<div class="bar" id="pc-rev" hidden><button class="cb" id="pc-re">↺ Retake</button><button class="ok" id="pc-save">✓ Save</button><span style="min-width:80px"></span></div>'+
+   '<div class="bar" id="pc-rev" hidden><button class="cb" id="pc-re">↺ Retake</button><button class="ok" id="pc-save">✓ Save</button><button class="cb" id="pc-rot" title="Rotate photo">⟳ Rotate</button></div>'+
    '<input type="file" id="pc-f" accept="image/*" capture="environment" hidden>';
   document.body.appendChild(c);
   c.querySelector("#pc-x").onclick=camClose; c.querySelector("#pc-done").onclick=camClose;
   c.querySelector("#pc-grid").onclick=()=>{ const g=c.querySelector("#pc-g"); g.hidden=!g.hidden; try{localStorage.setItem("pc_grid",g.hidden?"0":"1");}catch(e){} };
-  c.querySelector("#pc-sh").onclick=()=>{ const v=c.querySelector("#pc-v"); if(!v.videoWidth) return toast("Camera not ready yet."); if(!CAM.gps) return toast("Waiting for GPS location…"); camProcess(v,v.videoWidth,v.videoHeight); };
+  c.querySelector("#pc-sh").onclick=()=>{ const v=c.querySelector("#pc-v"); if(!v.videoWidth) return toast("Camera not ready yet."); if(!CAM.gps) return toast("Waiting for GPS location…"); camRaw(v,v.videoWidth,v.videoHeight); };
+  c.querySelector("#pc-flip").onclick=()=>{ CAM.face=CAM.face==="user"?"environment":"user"; camStart(); };
+  c.querySelector("#pc-rot").onclick=()=>{ if(!CAM.raw) return; CAM.rot=((CAM.rot||0)+90)%360; camProcess(CAM.raw,CAM.raw.width,CAM.raw.height); };
   c.querySelector("#pc-re").onclick=camLive; c.querySelector("#pc-save").onclick=camSave;
   c.querySelector("#pc-f").onchange=async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return;
     if(Date.now()-f.lastModified>3*60e3) return toast("Only a photo taken just now is allowed. Please take a new photo.");
     if(!CAM.gps) return toast("Waiting for GPS location…");
-    try{ const b=await createImageBitmap(f,{imageOrientation:"from-image"}); camProcess(b,b.width,b.height); }catch(err){ toast("Could not read the photo."); } };
+    try{ const b=await createImageBitmap(f,{imageOrientation:"from-image"}); camRaw(b,b.width,b.height); }catch(err){ toast("Could not read the photo."); } };
   return c;
 }
 function camGps(){
@@ -71,15 +73,28 @@ async function camOpen(){
   const m=c.querySelector("#pc-m");
   const fb=why=>{ m.innerHTML=esc(why)+'<br><br><button class="ok" id="pc-fb">📷 Open phone camera</button><br><br><span style="font-size:12px;opacity:.8">Only a photo taken now is accepted.</span>'; m.hidden=false; m.querySelector("#pc-fb").onclick=()=>c.querySelector("#pc-f").click(); };
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) return fb("This browser cannot open the camera inside the page.");
-  try{ CAM.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1440}}});
-    const v=c.querySelector("#pc-v"); v.srcObject=CAM.stream; await v.play().catch(()=>{}); m.hidden=true;
-  }catch(e){ fb(e&&e.name==="NotAllowedError"?"Camera permission was blocked.":"Could not open the camera."); }
+  CAM.fb=fb; await camStart();
+}
+async function camStart(){
+  const c=camEl(), m=c.querySelector("#pc-m"), v=c.querySelector("#pc-v");
+  if(CAM.stream){ CAM.stream.getTracks().forEach(t=>t.stop()); CAM.stream=null; }
+  const face=CAM.face||"environment"; v.style.transform=face==="user"?"scaleX(-1)":"";
+  try{ CAM.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:face},width:{ideal:1920},height:{ideal:1440}}});
+    v.srcObject=CAM.stream; await v.play().catch(()=>{}); m.hidden=true;
+  }catch(e){ CAM.fb&&CAM.fb(e&&e.name==="NotAllowedError"?"Camera permission was blocked.":"Could not open the camera."); }
   camGps();
+}
+function camRaw(src,w,h){
+  const k=Math.min(1,1600/Math.max(w,h)), cv=document.createElement("canvas"); cv.width=Math.round(w*k); cv.height=Math.round(h*k);
+  const x=cv.getContext("2d"); if(src.tagName==="VIDEO"&&CAM.face==="user"){ x.translate(cv.width,0); x.scale(-1,1); } x.drawImage(src,0,0,cv.width,cv.height);
+  CAM.raw=cv; CAM.rot=0; camProcess(cv,cv.width,cv.height);
 }
 function camLive(){ const c=camEl(); CAM.shot=null; c.querySelector("#pc-v").hidden=false; c.querySelector("#pc-i").hidden=true; c.querySelector("#pc-live").hidden=false; c.querySelector("#pc-rev").hidden=true; c.querySelector("#pc-g").style.display=""; if(!CAM.stream&&c.querySelector("#pc-m").innerHTML) c.querySelector("#pc-m").hidden=false; }
 function camClose(){ const c=camEl(); if(CAM.stream) CAM.stream.getTracks().forEach(t=>t.stop()); CAM.stream=null; CAM.shot=null; c.querySelector("#pc-v").srcObject=null; c.hidden=true; document.body.style.overflow=""; }
 function camFit(x,t,px,py,mw){ while(x.measureText(t).width>mw&&t.length>10) t=t.slice(0,-2); x.fillText(t,px,py); }
 function camProcess(src,w,h){
+  if(CAM.rot){ const r=CAM.rot, t=document.createElement("canvas"), sw=r%180?h:w, sh=r%180?w:h; t.width=sw; t.height=sh;
+    const tx=t.getContext("2d"); tx.translate(sw/2,sh/2); tx.rotate(r*Math.PI/180); tx.drawImage(src,-w/2,-h/2); src=t; w=sw; h=sh; }
   const k=Math.min(1,1600/Math.max(w,h)), W=Math.round(w*k), H=Math.round(h*k);
   const cv=document.createElement("canvas"); cv.width=W; cv.height=H; const x=cv.getContext("2d");
   x.imageSmoothingEnabled=true; x.imageSmoothingQuality="high"; x.filter="contrast(1.04) saturate(1.05)"; x.drawImage(src,0,0,W,H); x.filter="none";
