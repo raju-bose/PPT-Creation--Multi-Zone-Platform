@@ -118,13 +118,27 @@ function ensureUnits(i){const bulk=isBulk(i),sn=clean(i.serial).split(/\s*,\s*/)
  while(U.length>want&&!clean(U[U.length-1].serial)&&!clean(U[U.length-1].ip))U.pop();return U}
 /* keep the line-level fields (used by other pages, PPT Support and older exports) in step with the units */
 /* IP scheme saved on the platform (🌐 IP Scheme) fills the IP of every matching unit, so all pages show the same IPs */
-const SCH={};const schN=x=>String(x||'').toLowerCase().replace(/\s+\d+$/,'').replace(/[^a-z0-9]/g,'');
+const SCH={};
+/* device type from a name: "C1121X-8PLTEP ROUTER" and "Router" both → router; cameras of every kind → camera */
+function devKey(n){const s=String(n||"").toLowerCase();
+ const T=[["poe",/poe/],["l2",/\bl2\b|managed switch|lan switch|ms120-24(?!p)/],["router",/router|c11\d\d/],["wifi",/wi-?fi|access point|\bap\b/],["nvr",/\bnvr\b|video recorder/],["hdd",/\bhdd\b|hard dis/],
+  ["camera",/camera|\bcam\b|dome|bullet|varifocal|ptz/],["atg",/\batg\b|tank gaug|in-tank/],["fcc",/\bfcc\b|fore ?court controller/],["opt",/\bopt\b|payment terminal/],["ipc",/\bipc\b|industrial pc/],
+  ["ams",/\bams\b|activity monitoring/],["eps",/\beps\b|price sign/],["mms",/\bmms\b|head ?count|man ?power/],["monitor",/monitor(?!ing)/],["desktop",/desktop|bos ?pc|back ?office|\bpc\b|hp 280/],
+  ["hooter",/hooter/],["ack",/\back\b|acknowledg/],["sensor",/sensor/]];
+ for(const [k,re] of T) if(re.test(s)) return k; return "";}
+function devNo(n){const m=String(n||"").match(/(\d+)\s*$/);return m?+m[1]:0}
+/* pairs Excel rows X with target rows R (same type; numbered ones by number, then in order). Returns [[x,r],...] */
+function devPair(X,R,nameOf){const used=new Set(),out=[];const by={};R.forEach((r,i)=>{const k=devKey(nameOf(r));if(k)(by[k]=by[k]||[]).push(i)});
+ const nk=v=>String(v||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+ X.forEach(x=>{let j=R.findIndex((r,i)=>!used.has(i)&&nk(nameOf(r))===nk(x.name));
+  if(j<0){const k=devKey(x.name),L=(by[k]||[]).filter(i=>!used.has(i));if(L.length){const no=devNo(x.name),all=by[k];j=no&&all[no-1]!==undefined&&!used.has(all[no-1])?all[no-1]:L[0]}}
+  if(j>=0){used.add(j);out.push([x,R[j]])}else out.push([x,null])});return out}
+const schN=x=>String(x||'').toLowerCase().replace(/\s+\d+$/,'').replace(/[^a-z0-9]/g,'');
 function ipFill(s){const ro=s.ro;if(SCH[ro]===undefined){SCH[ro]=null;fetch('/api/ipscheme?ro='+encodeURIComponent(ro),{credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(j=>{SCH[ro]=j&&j.ok?j:{rows:[]};if(CUR===ro&&((j.rows||[]).length||((j.excel||{}).rows||[]).length))render()}).catch(()=>{SCH[ro]={rows:[]}});return}
  const sc=SCH[ro];if(!sc)return;let changed=false;
  /* serial / IP from Excel in the site's subfolders fills only empty boxes (typed values are never overwritten) */
- const xl=((sc.excel||{}).rows||[]).filter(r=>r.sn||r.ip);if(xl.length){const L=xl.slice();s.items.forEach(i=>{const n=schN(i.desc);if(!n)return;const U=ensureUnits(i),mine=[];
-  for(let k=0;k<L.length&&mine.length<U.length;){const m=schN(L[k].name);if(m===n||(m.length>2&&n.length>2&&(m.includes(n)||n.includes(m))))mine.push(L.splice(k,1)[0]);else k++}
-  mine.forEach((h,k)=>{const u=U[k];if(!u)return;if(!clean(u.serial)&&h.sn){u.serial=h.sn;changed=true}if(!clean(u.ip)&&h.ip){u.ip=h.ip;changed=true}});if(mine.length)syncItem(i)})}
+ const xl=((sc.excel||{}).rows||[]).filter(r=>r.sn||r.ip);if(xl.length){const R=[];s.items.forEach(i=>{if(!devKey(i.desc))return;const U=ensureUnits(i);U.forEach((u,k)=>R.push({name:i.desc+(U.length>1?' '+(k+1):''),i,u}))});
+  devPair(xl,R,r=>r.name).forEach(([h,r])=>{if(!r)return;const u=r.u;if(!clean(u.serial)&&h.sn){u.serial=h.sn;changed=true}if(!clean(u.ip)&&h.ip){u.ip=h.ip;changed=true}syncItem(r.i)})}
  if(!sc.rows||!sc.rows.length){if(changed&&!VIEWONLY){try{save(ro)}catch(e){}}return}const left=sc.rows.slice();
  s.items.forEach(i=>{const n=schN(i.desc);if(!n)return;const mine=[];for(let k=0;k<left.length;)if(schN(left[k].name)===n)mine.push(left.splice(k,1)[0]);else k++;
   if(!mine.length){const want=Math.max(1,ensureUnits(i).length);for(let k=0;k<left.length&&mine.length<want;){const m=schN(left[k].name);if(m&&m.length>2&&n.length>2&&(m.includes(n)||n.includes(m)))mine.push(left.splice(k,1)[0]);else k++}}
