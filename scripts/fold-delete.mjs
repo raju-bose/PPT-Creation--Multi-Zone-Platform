@@ -26,7 +26,7 @@ async function foldRemove(site,fid){
   else if(!confirm("Delete the subfolder “"+f.name+"”? (not required for this site)")) return;
   const t=(typeof tplName==="function"&&tplName(f.name))||f.name;
   site.nr=Array.from(new Set((site.nr||[]).concat([t])));
-  try{ await API.setSubfolders(site.id,(site.subfolders||[]).filter(x=>x.id!==fid).map(x=>({id:x.id,name:x.name}))); toast("Subfolder deleted"); renderAll(); }
+  try{ await API.setSubfolders(site.id,(site.subfolders||[]).filter(x=>x.id!==fid).map(x=>({id:x.id,name:x.name}))); toast("Subfolder deleted"); if(S.folderId===fid) S.folderId=null; renderAll(); }
   catch(err){ toast("Could not delete: "+errText(err)); }
 }
 document.addEventListener("click",e=>{
