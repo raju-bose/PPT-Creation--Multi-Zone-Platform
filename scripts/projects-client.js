@@ -25,10 +25,9 @@ const BUILTIN=[
   {key:"CSTORE",name:"C-Store",url:"/templates/cstore.pptx",builtin:true,rules:[
     ["JHT001_BARWADDA","{code}_{name}"],["JHT001","{code}"],
     ["ADDRESS : VILL KOTALDIH,MOUZA NO.178,ANCHAL TOPCHANCHI,DIST DHANBAD-- 828402.","ADDRESS : {address}"]]},
-  // CCTV Refresh uses the CBG layout for now; replace public/templates/cctv.pptx (or add "CCTV Refresh" as a project type) when its own PPT is ready
-  {key:"CCTV",name:"CCTV Refresh",url:"/templates/cctv.pptx",builtin:true,rules:[
-    ["HRF078_MEERUT ROAD","{code}_{name}"],
-    ["ADDRESS:MDR-17, KHASRA NO.40//5 NEAR ARYA SWATANTRA SENANI FUEL STATION,KARNAL-MEERUT ROAD, VILLAGE & POST NAGLA MEGHA, TEHSIL & DISTT KARNAL - 132001 HARYANA","ADDRESS: {address}"]]},
+  {key:"CCTV",name:"CCTV Refresh",url:"/templates/cctv.pptx?v=2",builtin:true,rules:[
+    ["UWT008 AGRA-2","{code} {name}"],["RO Code-UWT008","RO Code-{code}"],
+    ["M/S. SHYAMA FUELS PROP.ROHIT YADAV. NH-2,AGRA KANPUR ROAD,NEAR MILESTONE 287,VILL BACHELA BACHELI,KATHPORI,DISTT: FIROZABAD, UTTAR PRADESH","{address}"]]},
   {key:"AUG",name:"Augmentation / IT & Automation",url:"/templates/augmentation.pptx",builtin:true,rules:[
     ["ORF031_JHARSUGUDA","{code}_{name}"],["ORF031","{code}"],
     ["KHATA NO. 117/79, PLOT NO. 215/943, 216/944, KHATA NO.117/13 PLOT NO. 212/826, (P), 214(P), 215(P), 216 (P) CORRESPONDING TO PLAO NO. 212/1133, 214/1130, 215/1131, 216/1132, UNDER KHATA NO. 117/141 SITUATED AT VILLAGE/MOUZA : BEHERAPAT, P.S JHARSUGUDA, TEHSIL: JHARSUGUDA, ORISSA-768202  768202","{address}"]]}
@@ -51,7 +50,13 @@ const REQ={
   CSTORE:[R(1,"Cover Photo",1),R(5,"2 IT Network Rack",1),R(6,"3 NVR with HDD",1),R(7,"4 CCTV Installation Pic",2),R(8,"4 CCTV Installation Pic",3),
     R(9,"CCTV Views 1-2",2),R(10,"CCTV Views 3-4",2),R(11,"CCTV Views 5",1),R(13,"6 Desktop POS",1),R(14,"7 RPOS",1),R(15,"8 Digital Display-1",2),
     R(16,"9 Digital Display-2",2),R(17,"10 M POS",1),R(18,"11 Wireless Access Points",1),R(21,"14 R POS and M POS Bill",2),R(23,"16 CCTV Clearance",1),
-    R(25,"18 Field Visit Report",4)]
+    R(25,"18 Field Visit Report",4)],
+  CCTV:[R(1,"Cover Photo",2),R(5,"2 CCTV Installation CCTV-1 to 4",4),R(6,"2 CCTV Installation CCTV-5 to 9",4),R(7,"2 CCTV Installation CCTV-10 to 14",4),
+    R(8,"2 CCTV Installation CCTV-15 to 18",3),R(9,"2 CCTV View CCTV-1 & 2",2),R(10,"2 CCTV View CCTV-3 & 4",2),R(11,"2 CCTV View CCTV-5 & 6",2),
+    R(12,"2 CCTV View CCTV-7 & 8",2),R(13,"2 CCTV View CCTV-9 & 10",2),R(14,"2 CCTV View CCTV-11 & 12",2),R(15,"2 CCTV View CCTV-13 & 14",2),
+    R(16,"2 CCTV View CCTV-15 & 16",2),R(17,"2 CCTV View CCTV-17 & 18",2),R(18,"3.1 BOS PC View",2),R(19,"3.2 BOS PC View",2),R(20,"3.3 BOS PC View",1),
+    R(21,"4 NVR with HDD",2),R(22,"5 IT Rack",1),R(23,"5.1 Jack Panel and POE Switch",1),R(24,"6 RO User ID",2),
+    R(25,"6.1 CCTV Camera Configuration",2),R(26,"6.2 CCTV Camera Configuration",2),R(29,"9 Report",1),R(30,"9.1 Checklist",1)]
 };
 const reqFolder=r=>String(r.slide).padStart(2,"0")+" "+r.name;
 async function papi(action,payload){
