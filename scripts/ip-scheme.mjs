@@ -66,18 +66,28 @@ function ipScheme(){
       (old.by? '<p style="color:#666;margin:4px 0">Last saved by '+esc(old.by)+(old.at?' · '+new Date(old.at).toLocaleString():'')+'</p>':'')+
       '<div style="display:flex;gap:16px;flex-wrap:wrap;margin:10px 0"><fieldset style="border:1px solid #ccc;border-radius:8px;padding:8px"><legend><b>Main network</b></legend>Start IP '+inp("main","start","192.168.1.10")+' Gateway '+inp("main","gw","192.168.1.1")+' Subnet mask '+inp("main","mask","255.255.255.0")+'</fieldset>'+
       '<fieldset style="border:1px solid #ccc;border-radius:8px;padding:8px"><legend><b>CCTV network</b></legend>Start IP '+inp("cctv","start","192.168.2.10")+' Gateway '+inp("cctv","gw","192.168.2.1")+' Subnet mask '+inp("cctv","mask","255.255.255.0")+'</fieldset></div>'+
-      '<div class="btns" style="margin:0 0 10px">'+(ro?'':'<button class="btn" data-ipx="mat">📦 Load devices from Material Evaluation</button><button class="btn" data-ipx="sheet">📄 Load devices from material callout sheet</button><button class="btn" data-ipx="add">+ Add device</button><button class="btn pri" data-ipx="gen">⚙ Generate IPs</button><button class="btn pri" data-ipx="save">💾 Save</button>')+
+      '<div class="btns" style="margin:0 0 10px">'+(ro?'':'<button class="btn" data-ipx="xl">📊 Load serial no. &amp; IP from site Excel</button><button class="btn" data-ipx="mat">📦 Load devices from Material Evaluation</button><button class="btn" data-ipx="sheet">📄 Load devices from material callout sheet</button><button class="btn" data-ipx="add">+ Add device</button><button class="btn pri" data-ipx="gen">⚙ Generate IPs</button><button class="btn pri" data-ipx="save">💾 Save</button>')+
       '<button class="btn" data-ipx="xlsx">⬇ Export Excel</button><button class="btn" data-ipx="pdf">⬇ Export PDF</button></div>'+
       '<h3 style="margin:8px 0 0">Main network devices</h3>'+tbl("main")+'<h3 style="margin:8px 0 0">CCTV devices</h3>'+tbl("cctv");
   };
   const sync=()=>{ ov.querySelectorAll("[data-ipc]").forEach(e=>{ const [k,f]=e.dataset.ipc.split("."); st[k][f]=e.value.trim(); });
     ov.querySelectorAll("[data-ipr]").forEach(e=>{ const [i,f]=e.dataset.ipr.split("."); if(st.rows[+i]) st.rows[+i][f]=f==="name"?e.value:e.value.trim(); }); };
   const out=()=>{ sync(); const R=net=>st.rows.filter(r=>r.net===net).map((r,i)=>({"S.No":i+1,"Device":r.name,"IP Address":r.ip||"","Subnet Mask":r.mask||st[net].mask||"","Gateway":r.gw||st[net].gw||"","Port Location":r.port||""})); return {main:R("main"),cctv:R("cctv")}; };
+  /* serial numbers / IPs from Excel files in the site's subfolders: fills empty boxes, adds devices not in the list */
+  const ipFromExcel=async auto=>{ try{ const j=await (await fetch("/api/ipscheme?ro="+encodeURIComponent(site.code),{credentials:"same-origin",cache:"no-store"})).json();
+      const X=((j&&j.excel)||{}).rows||[]; if(!X.length){ if(!auto) toast("No serial no. / IP Excel found in this site's subfolders"); return; }
+      const nk=v=>String(v||"").toLowerCase().replace(/[^a-z0-9]/g,""); let add=0,fill=0;
+      X.forEach(x=>{ const r=st.rows.find(r=>r.net===x.net&&nk(r.name)===nk(x.name));
+        if(r){ ["ip","sn","make","model","gw","mask"].forEach(f=>{ if(!r[f]&&x[f]){ r[f]=x[f]; fill++; } }); }
+        else { st.rows.push({name:x.name,net:x.net,ip:x.ip||"",gw:x.gw||"",mask:x.mask||"",port:"",make:x.make||"",model:x.model||"",sn:x.sn||""}); add++; } });
+      draw(); toast((auto?"Filled from site Excel: ":"")+add+" devices added, "+fill+" values filled – check and Save"); }catch(err){ if(!auto) toast("Could not read the Excel: "+errText(err)); } };
   ov.addEventListener("change",e=>{ if(e.target.matches('[data-ipr$=".net"]')){ sync(); draw(); } });
+  if(!st.rows.length && !ro) ipFromExcel(true);
   ov.addEventListener("click",async e=>{
     const d=e.target.closest("[data-ipdel]"); if(d){ sync(); st.rows.splice(+d.dataset.ipdel,1); draw(); return; }
     const b=e.target.closest("[data-ipx]"); if(!b) return; e.stopPropagation(); const a=b.dataset.ipx;
     if(a==="close"){ ov.remove(); return; }
+    if(a==="xl"){ sync(); await ipFromExcel(false); return; }
     sync();
     if(a==="add"){ const nm=prompt("Device name (e.g. CCTV Camera 5, BOS PC)"); if(nm){ st.rows.push({name:nm.trim(),net:IP_CCTV.test(nm)?"cctv":"main",ip:"",gw:"",mask:"",port:""}); draw(); } return; }
     if(a==="gen"){ try{ ["main","cctv"].forEach(n=>{ if(st.rows.some(r=>r.net===n)) ipGen(st.rows,n,st[n]); }); draw(); toast("IPs generated – check and Save"); }catch(err){ alert(err.message); } return; }
