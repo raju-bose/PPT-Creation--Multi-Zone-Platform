@@ -95,7 +95,7 @@ function site(){const c=S.cur,st=stats(),open=c.issues.filter(i=>!i.cleared).len
  const subs=[['daily','📅 Daily Progress'],['summary','✅ Activity Summary'],['issues','⚠ Site & Material Issues ('+open+' open)'],['visits','👷 Visits & Mandays']];
  $('#v').innerHTML='<div class="card"><div class="bar"><b style="font-size:16px">'+esc(c.site.code)+' – '+esc(c.site.name)+' NRO</b><span class="muted">'+esc(c.site.state||'')+'</span><span style="flex:1"></span>'+
  '<label class="muted">DPR start <input type="date" id="start" value="'+esc(c.site.start)+'" '+(c.admin?'':'disabled')+'></label>'+
- '<button class="btn gr" data-act="xlsx">⬇ Excel</button><button class="btn rd" data-act="pdf">⬇ PDF</button></div>'+
+ (c.admin?'<button class="btn g" data-act="imp">⬆ Import Excel</button><input type="file" id="imp-f" accept=".xlsx" hidden>':'')+'<button class="btn gr" data-act="xlsx">⬇ Excel</button><button class="btn rd" data-act="pdf">⬇ PDF</button></div>'+
  '<div class="kpi" style="margin:0"><div>Completion<b>'+st.pct+'%</b></div><div>Days<b>'+st.days+'</b></div><div>Man days<b>'+st.md+'</b></div><div style="border-left:4px solid '+(open?'var(--r)':'var(--g)')+'">Open issues<b style="color:'+(open?'var(--r)':'var(--g)')+'">'+open+'</b></div></div></div>'+
  '<div class="bar">'+subs.map(([k,l])=>'<button class="btn '+(S.sub===k?'':'g')+'" data-sub="'+k+'">'+l+'</button>').join('')+'</div><div id="sub"></div>';
  const si=$('#start');if(c.admin)si.onchange=async()=>{try{await api('setStart',{siteId:c.site.id,start:si.value});toast('Start date saved');await reload()}catch(x){toast(x.message)}};
@@ -167,6 +167,7 @@ async function act(a,id,el){const c=S.cur;try{
  else if(a==='addIssue'){await api('addIssue',{siteId:c.site.id,kind:$('#i-k').value,reported:$('#i-d').value,device:$('#i-dev').value,query:$('#i-q').value.trim(),remarks:$('#i-rem').value});toast('Issue added – shown in red until the admin clears it');await reload()}
  else if(a==='clear'){await api('clearIssue',{id,cleared:el.checked,date:el.checked?today():''});toast(el.checked?'Issue cleared':'Issue reopened');await reload()}
  else if(a==='delIssue'){if(confirm('Delete this issue?')){await api('delIssue',{id});await reload()}}
+ else if(a==='imp'){const f=$('#imp-f');f.value='';f.onchange=()=>f.files[0]&&importXlsx(f.files[0]);f.click()}
  else if(a==='xlsx')await xlsx();
  else if(a==='pdf')await pdf();
 }catch(x){toast(x.message);if(a==='clear')el.checked=!el.checked}}
@@ -175,6 +176,26 @@ function title(){const c=S.cur;return c.site.code+'-'+c.site.name+' NRO'}
 function fname(ext){const c=S.cur;return 'DPR - '+c.site.code+' - '+c.site.name+' NRO - '+dmy(today())+'.'+ext}
 function summaryRows(){const am=stats().am;return ACT.flatMap(([g,items])=>items.map((it,i)=>{const a=am[it]||{};return [i?'':g,it,statusOf(am[it]),a.na?'NA':a.pct==null?'0%':a.pct+'%','',a.remarks||'',a.done_dates||'']}))}
 function issueRows(k){return S.cur.issues.filter(i=>i.kind===k).map(i=>[dmy(i.reported),i.device,i.query,i.cleared?'Completed':'Pending',i.cleared?dmy(i.cleared_date):'',i.remarks])}
+
+// Import a DPR Excel (same layout as ⬇ Excel) for a site already midway: daily rows, activity summary, issues
+function cv(x){const v=x&&x.value;if(v==null)return '';if(v instanceof Date)return v;if(typeof v==='object'){if(v.richText)return v.richText.map(t=>t.text).join('');if(v.result!=null)return v.result;if(v.text)return v.text;return ''}return v}
+function isoD(v){if(v instanceof Date)return v.toISOString().slice(0,10);if(typeof v==='number'&&v>20000&&v<80000)return new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10);const t=String(v||'').trim();let m=t.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/);if(m){const y=m[3].length===2?'20'+m[3]:m[3];return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')}m=t.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:''}
+function hm(v){if(v instanceof Date)return v.toISOString().slice(11,16);if(typeof v==='number'&&v<1){const n=Math.round(v*1440);return String(n/60|0).padStart(2,'0')+':'+String(n%60).padStart(2,'0')}return String(v||'').trim().slice(0,10)}
+function sheetRows(ws){const head=[];let hr=0;ws.eachRow((r,i)=>{if(!hr){const vals=r.values.slice(1).map(x=>String(x&&x.richText?x.richText.map(t=>t.text).join(''):x||'').trim().toLowerCase());if(new Set(vals.filter(Boolean)).size>=3&&vals.some(v=>/date|activity|work|query/.test(v))){hr=i;vals.forEach((v,j)=>head[j+1]=v)}}});if(!hr)return [];const out=[];ws.eachRow((r,i)=>{if(i<=hr)return;const o={};let any=false;head.forEach((h,j)=>{if(!h)return;const v=cv(r.getCell(j));o[h]=v;if(v!==''&&v!=null)any=true});if(any)out.push(o)});return out}
+const col=(o,...re)=>{for(const k in o)if(re.some(r=>r.test(k)))return o[k];return ''};
+async function importXlsx(file){try{toast('Reading Excel…');await loadJs('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+ const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());const c=S.cur,find=re=>wb.worksheets.find(w=>re.test(w.name));
+ const items=ACT.flatMap(([,l])=>l),norm=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ const daily=[],activity=[],issues=[];
+ const dws=find(/daily/i);if(dws)for(const o of sheetRows(dws)){const d=isoD(col(o,/^date/));if(!d)continue;daily.push({day:d,visitNo:col(o,/visit/),coordinator:String(col(o,/coord/)),employees:String(col(o,/employee|engineer/)).trim(),work:String(col(o,/work|description/)).trim(),inTime:hm(col(o,/^in/)),outTime:hm(col(o,/^out/))})}
+ const sws=find(/summary/i);if(sws)for(const o of sheetRows(sws)){const nm=norm(col(o,/^activity/));const it=items.find(x=>norm(x)===nm)||items.find(x=>nm&&(norm(x).startsWith(nm)||nm.startsWith(norm(x))));if(!it)continue;
+  const stt=String(col(o,/^status/)).toLowerCase(),pr=col(o,/percent/);let pct=typeof pr==='number'?(pr<=1?pr*100:pr):parseFloat(String(pr));const na=/not\s*applicable|^na$/.test(stt)||/^na$/i.test(String(pr).trim());
+  if(isNaN(pct))pct=/complet/.test(stt)?100:/wip|progress/.test(stt)?50:'';if(/complet/.test(stt))pct=100;
+  const dd=col(o,/installation|completed/);activity.push({item:it,na,pct:na?'':pct,remarks:String(col(o,/remark/)||''),doneDates:dd instanceof Date||typeof dd==='number'?dmy(isoD(dd)):String(dd||'')})}
+ for(const [re,kind] of [[/site\s*dep/i,'site'],[/material\s*dep/i,'material']]){const w=find(re);if(w)for(const o of sheetRows(w)){const q=String(col(o,/query|issue/)).trim();if(!q)continue;const done=/complet|clear|done/i.test(String(col(o,/^status/)));issues.push({kind,reported:isoD(col(o,/report/)),device:String(col(o,/device/)),query:q,remarks:String(col(o,/remark/)||''),cleared:done,clearedDate:isoD(col(o,/completion|cleared/))})}}
+ if(!daily.length&&!activity.length&&!issues.length){toast('No DPR data found. Use the same layout as ⬇ Excel (sheets: Summary, Site Dependencies, Material Dependencies, Daily Progress Report).');return}
+ if(!confirm('Import into '+c.site.code+' – '+c.site.name+':\n• '+daily.length+' daily entries\n• '+activity.length+' activity rows\n• '+issues.length+' issues\n\nEntries already in the DPR (same date + work, or same date + query) are skipped. Activity rows replace the current summary values for those activities.'))return;
+ const r=await api('importDpr',{siteId:c.site.id,daily,activity,issues});toast('Imported: '+r.daily+' daily, '+r.activity+' activity, '+r.issues+' issues'+(r.skipped?' ('+r.skipped+' duplicates skipped)':''));await reload()}catch(x){toast(x.message)}}
 
 async function xlsx(){toast('Building Excel…');await loadJs('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
  const c=S.cur,st=stats(),wb=new ExcelJS.Workbook(),hdr='FFC9DAF8',RED='FFFFCDD2',GRN='FFC8E6C9';
