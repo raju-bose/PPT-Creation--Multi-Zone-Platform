@@ -118,6 +118,10 @@ function ensureUnits(i){const bulk=isBulk(i),sn=clean(i.serial).split(/\s*,\s*/)
  while(U.length>want&&!clean(U[U.length-1].serial)&&!clean(U[U.length-1].ip))U.pop();return U}
 /* keep the line-level fields (used by other pages, PPT Support and older exports) in step with the units */
 /* IP scheme saved on the platform (🌐 IP Scheme) fills the IP of every matching unit, so all pages show the same IPs */
+async function fetchSub(){const ro=CUR;if(!ro)return;try{const r=await (await fetch('/api/ipscheme',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({ro})})).json();
+ if(!r.ok)throw new Error(r.error||'Error');if(!r.excelRows){alert('No serial no. / IP Excel found in the PPT subfolders of '+ro+'.');return}
+ alert('Fetched from: '+r.files.join(', ')+'\n\nMaterial Reconciliation: '+r.mat.filled+' serial no./IP filled'+(r.mat.found?'':' (no material folder for '+ro+' yet)')+'\nIP Scheme: '+r.ip.filled+' values filled, '+r.ip.added+' devices added');
+ delete SCH[ro];await load();if(SITES[ro]){CUR=ro;render()}}catch(e){alert('Could not fetch: '+e.message)}}
 const SCH={};
 /* device type from a name: "C1121X-8PLTEP ROUTER" and "Router" both → router; cameras of every kind → camera */
 function devKey(n){const s=String(n||"").toLowerCase();
@@ -255,7 +259,7 @@ function render(){const s=SITES[CUR];if(!s)return back();document.getElementById
  s.items.forEach(i=>prefill(s,i));ipFill(s);
  siteInfo(s);let sr=1;const rows=s.items.map((i,n)=>{const h=rowMatch(i)?itemRows(s,i,n,sr):'';sr+=unitsOf(i).length;return h}).join('')||`<tr><td colspan="26" style="padding:14px" class="mut">No materials match this filter.</td></tr>`;
  const F=(k,l)=>`<button data-f="${k}" class="${FILTER===k?'on':''}">${l}</button>`;
- el.innerHTML=`<div class="bar noprint"><button class="btn g" data-act="back">← Folders</button>${VIEWONLY?'':EDIT?'<button class="btn b" data-act="prev">👁 Preview</button>':'<button class="btn" data-act="edit">✏ Edit</button>'}
+ el.innerHTML=`<div class="bar noprint"><button class="btn g" data-act="back">← Folders</button>${VIEWONLY?'':'<button class="btn" type="button" onclick="fetchSub()" title="Serial no. and IP from the Excel uploaded in this site\'s PPT subfolders, matched to the material list; only empty boxes are filled">📥 Fetch serial no. &amp; IP from subfolders</button>'}${VIEWONLY?'':EDIT?'<button class="btn b" data-act="prev">👁 Preview</button>':'<button class="btn" data-act="edit">✏ Edit</button>'}
  ${EDIT?'<button class="btn b" type="button" onclick="impDel()" title="Fill Actual Qty from a delivery challan / dispatch sheet (Excel or PDF)">📥 Import delivered qty (Excel / PDF)</button>':''}<button class="btn" data-act="xls">⬇ Download Excel</button><button class="btn g" data-act="print">🖨 Print</button>${!ADMIN?'':'<button class="btn ro" data-act="del">🗑 Delete folder</button>'}<span class="sp"></span><span class="st mut"></span></div>
  <h2 style="margin:12px 0 6px">${EDIT?'✏':'👁'} ${esc(s.ro)} – ${esc(s.name)}</h2>
  <div class="meta"><div><b>Project:</b> ${esc(s.project)||'–'}</div><div><b>Region / State:</b> ${esc(s.region)||'–'} / ${esc(s.state)||'–'}</div><div><b>Type:</b> ${esc(s.type)||'–'}</div>${EDIT?`<div><b>OTP Status:</b> <select data-site="otpStatus" style="width:90px">${['','Yes','No'].map(v=>`<option value="${v}"${otpYN(s.otpStatus)===v?' selected':''}>${v||'— select —'}</option>`).join('')}</select></div><div><b>OTP Date:</b> <input type="date" data-site="otpDate" value="${toISO(s.otpDate)}" title="${esc(s.otpDate)}" style="width:140px"></div><div><b>RO Type:</b> <input data-site="roType" value="${esc(s.roType)}" style="width:90px"></div>`:`<div><b>OTP:</b> ${otpYN(s.otpStatus)||'–'} ${esc(s.otpDate)}</div><div><b>RO Type:</b> ${esc(s.roType)||'–'}</div>`}<div><b>Contact:</b> ${esc((s.contact||[]).join(' · '))||'–'}</div>
