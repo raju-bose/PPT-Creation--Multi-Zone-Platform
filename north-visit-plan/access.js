@@ -57,11 +57,39 @@ body[data-t=neon] .filters input:focus,body[data-t=neon] .filters select:focus,b
     if (w) w.textContent = '👤 ' + (get('vpName') || 'Guest'); }
   const hb = document.querySelector('.hbtn');
   if (hb) { const b = document.createElement('button'); b.textContent = '👁 Access History'; b.onclick = openHist; hb.appendChild(b); }
+  if (hb) { const b = document.createElement('button'); b.textContent = '⚙ Settings'; b.onclick = openSet; hb.appendChild(b); }
+  function openSet() {
+    const ts = document.getElementById('theme');
+    const opts = ts ? ts.innerHTML : '';
+    const inst = matchMedia('(display-mode: standalone)').matches;
+    const m = modal(`<h3 style="font-size:15px;color:var(--p);text-transform:none;margin:0 0 10px">⚙ Settings</h3>
+      <label style="font-size:12px">🎨 Theme colour</label><select id="sT" style="width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px;margin:4px 0 12px;background:var(--card);color:var(--txt)">${opts}</select>
+      <label style="font-size:12px">👤 Your name (shown in Access History)</label><input id="sN" maxlength="60" value="${e(get('vpName') || '')}">
+      <div style="display:grid;gap:8px;margin-top:4px">
+        <button class="btn" id="sI">📱 ${inst ? 'App already installed on this device' : 'Install as mobile / desktop app'}</button>
+        <button class="btn ghost" id="sH">👁 Access History (admin)</button>
+        <button class="btn ghost" id="sP">🔑 Change upload password</button>
+      </div>
+      <p id="sTip" style="font-size:12px;color:var(--mut);margin:10px 0 0"></p>
+      <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="sS">Save</button><button class="btn ghost" id="sX">Close</button></div>`);
+    const sT = m.querySelector('#sT'); sT.value = document.body.dataset.t || 'ocean';
+    sT.onchange = () => { document.body.dataset.t = sT.value; if (ts) ts.value = sT.value; set('vpTheme', sT.value); };
+    m.querySelector('#sI').onclick = async () => {
+      if (inst) return;
+      if (typeof installApp === 'function' && typeof DEFER !== 'undefined' && DEFER) { await installApp(); return; }
+      m.querySelector('#sTip').innerHTML = /iphone|ipad/i.test(navigator.userAgent) ? 'iPhone: tap <b>Share</b> → <b>Add to Home Screen</b>.' : 'Android / PC: open the browser menu (⋮) → <b>Install app</b> or <b>Add to Home screen</b>.';
+    };
+    m.querySelector('#sH').onclick = () => { m.remove(); openHist(); };
+    m.querySelector('#sP').onclick = () => { m.remove(); changePw(); };
+    m.querySelector('#sX').onclick = () => m.remove();
+    m.querySelector('#sS').onclick = () => { const v = m.querySelector('#sN').value.trim(); if (v.length >= 2 && v !== get('vpName')) { set('vpName', v); who(); log(); } m.remove(); };
+    m.onclick = ev => ev.target === m && m.remove();
+  }
   let CRED = null, DATA = null, TAB = 'people';
   function openHist() {
     if (!CRED) {
       const m = modal(`<h3 style="font-size:15px;color:var(--p);text-transform:none">👁 Access History – admin login</h3>
-        <input id="axU" placeholder="Login (rajubose or email)"><input id="axP" type="password" placeholder="Password">
+        <input id="axU" placeholder="Login (mahesh or avinash)"><input id="axP" type="password" placeholder="Password">
         <div id="axE" style="color:var(--bad);font-size:12px"></div>
         <div style="display:flex;gap:8px"><button class="btn" id="axL">Open</button><button class="btn ghost" id="axC">Cancel</button><button class="btn ghost" id="axPw">🔑 Change password</button></div>`);
       m.querySelector('#axPw').onclick = () => { m.remove(); changePw(); };
@@ -75,7 +103,7 @@ body[data-t=neon] .filters input:focus,body[data-t=neon] .filters select:focus,b
   }
   function changePw() {
     const m = modal(`<h3 style="font-size:15px;color:var(--p);text-transform:none">🔑 Change password</h3>
-      <input id="cU" placeholder="Login (rajubose or email)"><input id="cO" type="password" placeholder="Current password">
+      <input id="cU" placeholder="Login (mahesh or avinash)"><input id="cO" type="password" placeholder="Current password">
       <input id="cN" type="password" placeholder="New password (min 6 characters)"><input id="cN2" type="password" placeholder="Confirm new password">
       <div id="cE" style="font-size:12px;margin-bottom:8px"></div>
       <div style="display:flex;gap:8px"><button class="btn" id="cGo">Change</button><button class="btn ghost" id="cX">Close</button></div>`);
