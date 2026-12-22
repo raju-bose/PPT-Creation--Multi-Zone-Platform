@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Visit Plan – North</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#08457e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Visit Plan">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" href="/icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+<script>
+/* Excel libraries (~2 MB) load only when Upload/Export is used, not on page open. */
+const LIBS = { XLSX: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', ExcelJS: 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js' };
+const LIBP = {};
+function needLib(n) { if (window[n]) return Promise.resolve(true);
+  return LIBP[n] = LIBP[n] || new Promise(ok => { const sc = document.createElement('script'); sc.src = LIBS[n]; sc.onload = () => ok(true); sc.onerror = () => { delete LIBP[n]; ok(false); }; document.head.appendChild(sc); }); }
+</script>
+<style>
+:root{--p:#0b5ea8;--p2:#1aa3c7;--a:#f39c12;--bg:#eef5fb;--card:#fff;--txt:#14263a;--mut:#5d7186;--bd:#d5e3ef;--hd1:#08457e;--hd2:#1590b8;--ok:#1e9e5a;--warn:#e6a100;--bad:#d64541}
+body[data-t=sunset]{--p:#c2410c;--p2:#f59e0b;--a:#7c3aed;--bg:#fff6ee;--bd:#f3dcc8;--hd1:#9a3412;--hd2:#ea580c}
+body[data-t=forest]{--p:#15803d;--p2:#65a30d;--a:#0e7490;--bg:#f0f7f1;--bd:#cfe5d5;--hd1:#14532d;--hd2:#16a34a}
+body[data-t=royal]{--p:#5b21b6;--p2:#db2777;--a:#0891b2;--bg:#f5f3fb;--bd:#ddd5f0;--hd1:#3b0764;--hd2:#7c3aed}
+body[data-t=teal]{--p:#0f766e;--p2:#14b8a6;--a:#f97316;--bg:#effaf8;--bd:#cdeae5;--hd1:#134e4a;--hd2:#0d9488}
+body[data-t=crimson]{--p:#b91c1c;--p2:#f43f5e;--a:#0369a1;--bg:#fdf2f2;--bd:#f5d0d0;--hd1:#7f1d1d;--hd2:#dc2626}
+body[data-t=indigo]{--p:#4338ca;--p2:#06b6d4;--a:#f59e0b;--bg:#f1f2fd;--bd:#d6d8f5;--hd1:#1e1b4b;--hd2:#4f46e5}
+body[data-t=gold]{--p:#a16207;--p2:#ca8a04;--a:#0f766e;--bg:#fefbea;--bd:#efe3b8;--hd1:#713f12;--hd2:#b45309}
+body[data-t=rose]{--p:#be185d;--p2:#ec4899;--a:#7c3aed;--bg:#fdf2f8;--bd:#f6d3e6;--hd1:#831843;--hd2:#db2777}
+body[data-t=slate]{--p:#334155;--p2:#64748b;--a:#ea580c;--bg:#f1f5f9;--bd:#d7dee7;--hd1:#0f172a;--hd2:#475569}
+body[data-t=aqua]{--p:#0284c7;--p2:#22d3ee;--a:#e11d48;--bg:#ecfeff;--bd:#c6eef5;--hd1:#075985;--hd2:#06b6d4}
+body[data-t=midnight]{--p:#f472b6;--p2:#60a5fa;--a:#facc15;--bg:#0b0b1a;--card:#161629;--txt:#ececf7;--mut:#a0a0c0;--bd:#2b2b48;--hd1:#1e1b4b;--hd2:#581c87}
+body[data-t=dark]{--p:#38bdf8;--p2:#a78bfa;--a:#fbbf24;--bg:#0f1722;--card:#18222f;--txt:#e5edf5;--mut:#93a4b6;--bd:#2a3746;--hd1:#0b1220;--hd2:#1e3a5f}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--txt);font-size:14px;transition:background .3s}
+header{background:linear-gradient(110deg,var(--hd1),var(--hd2));color:#fff;padding:16px 20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:20px;letter-spacing:.3px}
+header small{opacity:.85;display:block;margin-top:2px}
+.hbtn{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hbtn select,.hbtn button{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:8px;padding:7px 10px;font-size:13px;cursor:pointer}
+.hbtn option{color:#000}
+main{max-width:1400px;margin:0 auto;padding:16px}
+.filters{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+.filters label{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:3px}
+.filters select,.filters input{width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--txt);font-size:13px}
+.btn{background:var(--p);color:#fff;border:0;border-radius:8px;padding:9px 12px;font-weight:600;cursor:pointer;font-size:13px}
+.btn.ghost{background:transparent;color:var(--p);border:1px solid var(--p)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:14px 0}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;position:relative;overflow:hidden;cursor:pointer;transition:transform .15s}
+.kpi:hover{transform:translateY(-2px)}
+.kpi:before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c,var(--p))}
+.kpi span{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px}
+.kpi b{display:block;font-size:28px;margin-top:4px;color:var(--c,var(--p))}
+.kpi i{font-style:normal;font-size:11px;color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px}
+.card h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut)}
+.card.wide{grid-column:1/-1}
+.ch{position:relative;height:260px}
+.tblwrap{overflow:auto;max-height:520px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{position:sticky;top:0;background:var(--p);color:#fff;text-align:left;padding:8px;cursor:pointer;white-space:nowrap}
+td{padding:7px 8px;border-bottom:1px solid var(--bd);vertical-align:middle}
+tr:hover td{background:rgba(127,160,200,.09)}
+.bar{background:var(--bd);border-radius:6px;height:8px;width:90px;display:inline-block;vertical-align:middle;margin-right:6px;overflow:hidden}
+.bar>div{height:100%;border-radius:6px}
+.pill{padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap}
+.tl{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:var(--p);color:#fff;border-radius:14px;padding:3px 10px;font-size:12px;cursor:pointer}
+.empty{text-align:center;padding:50px 10px;color:var(--mut)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.modal .card{max-width:460px;width:100%}
+.modal input{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;margin:4px 0 10px;background:var(--card);color:var(--txt)}
+.hidden{display:none!important}
+.note{font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px;background:rgba(11,94,168,.08)}
+.note.err{background:rgba(214,69,65,.12);color:var(--bad)}
+#busy{position:fixed;inset:0;background:rgba(255,255,255,.6);display:none;align-items:center;justify-content:center;z-index:30;font-weight:700;color:var(--p)}
+.toc{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--bd);box-shadow:0 2px 8px rgba(0,0,0,.06);display:flex;gap:6px;overflow-x:auto;padding:8px 16px;white-space:nowrap}
+.toc b{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.6px;align-self:center;margin-right:4px}
+.toc a{color:var(--p);text-decoration:none;font-size:13px;font-weight:600;padding:5px 10px;border-radius:14px;border:1px solid var(--bd)}
+.toc a:hover,.toc a.hl{background:var(--p);color:#fff}
+section,.card,.kpis,.filters{scroll-margin-top:60px}
+.card{transition:box-shadow .2s,transform .2s}
+.grid>.card:hover{box-shadow:0 8px 24px rgba(11,94,168,.15);transform:translateY(-2px)}
+.card h3{display:flex;align-items:center;gap:6px}
+.card h3 .tools{margin-left:auto;display:flex;gap:4px}
+.ib{border:1px solid var(--bd);background:var(--card);color:var(--p);border-radius:50%;width:24px;height:24px;font-size:12px;cursor:pointer;position:relative;display:inline-flex;align-items:center;justify-content:center;text-transform:none;letter-spacing:0}
+.ib:hover{background:var(--p);color:#fff}
+.ib[data-tip]:hover:after{content:attr(data-tip);position:absolute;right:0;top:28px;width:240px;background:#14263a;color:#fff;padding:8px 10px;border-radius:8px;font-size:12px;font-weight:400;line-height:1.4;z-index:15;text-align:left;white-space:normal;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.hint{font-size:11px;color:var(--mut);margin-top:6px;text-align:center}
+.insight{background:linear-gradient(110deg,var(--p),var(--p2));color:#fff;border-radius:14px;padding:12px 16px;margin:14px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:13px}
+.insight b{font-size:14px}
+.insight .ins{background:rgba(255,255,255,.16);padding:5px 10px;border-radius:10px;cursor:pointer}
+.insight .ins:hover{background:rgba(255,255,255,.3)}
+.kpi{user-select:none}
+.kpi:hover:after{content:"🔍 details";position:absolute;right:8px;bottom:6px;font-size:10px;color:var(--mut)}
+#tbl tbody tr{cursor:pointer}
+#dModal .card{max-width:980px}
+#dModal .tblwrap{max-height:55vh}
+.dhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.dstats{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.dstats span{background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:6px 10px;font-size:12px}
+.dstats b{color:var(--p);font-size:15px}
+.det{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:13px}
+.det div:nth-child(odd){color:var(--mut)}
+@keyframes pop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
+.modal .card{animation:pop .2s ease}
+#instBtn{background:#fff!important;color:var(--hd1)!important;font-weight:700}
+.foot{color:var(--mut);font-size:12px;text-align:center;margin:18px 0}
+@media(max-width:600px){header h1{font-size:16px}.kpi b{font-size:22px}}
+</style>
+</head>
+<body data-t="ocean">
+<header>
+  <div><h1>NORTH REGION – DAILY VISIT PLAN</h1><small id="sub">Management Dashboard</small></div>
+  <div class="hbtn">
+    <select id="theme" title="Theme" onchange="setTheme(this.value)">
+      <option value="ocean">🌊 Ocean</option><option value="sunset">🌅 Sunset</option><option value="forest">🌿 Forest</option><option value="royal">👑 Royal</option><option value="teal">🐬 Teal</option><option value="crimson">❤️ Crimson</option><option value="indigo">💎 Indigo</option><option value="gold">🏅 Gold</option><option value="rose">🌸 Rose</option><option value="slate">🪨 Slate</option><option value="aqua">💧 Aqua</option><option value="dark">🌙 Dark</option><option value="midnight">🌌 Midnight</option>
+    </select>
+    <button onclick="load()">⟳ Refresh</button>
+    <button onclick="exportXlsx()">⬇ Excel</button>
+    <button onclick="openUpload()">⬆ Upload Excel</button>
+    <button id="phBtn" onclick="openPh()">🔒 Photos login</button>
+    <button id="instBtn" onclick="installApp()">📲 Install App</button>
+    <button onclick="location.href='data'">📄 Excel Data</button>
+  </div>
+</header>
+<nav class="toc"><b>Contents</b>
+  <a href="#secFilters">1. Filters</a><a href="#secKpi">2. Summary</a><a href="#secStatus">3. Status</a><a href="#secType">4. Type of Visit</a>
+  <a href="#secCoord">5. Coordinator</a><a href="#secPie">6. Pie Charts</a><a href="#secTrend">7. Day-wise Trend</a><a href="#secComp">8. Completion by RO</a><a href="#secArea">9. Area Chart</a><a href="#secTable">10. Details Table</a>
+  <a href="data" class="hl">📄 Excel Data Page ↗</a>
+</nav>
+
+<main>
+  <div class="filters" id="secFilters">
+    <div><label>From</label><input type="date" id="fFrom"></div>
+    <div><label>To</label><input type="date" id="fTo"></div>
+    <div><label>Coordinator</label><select id="fCoord"></select></div>
+    <div><label>Status</label><select id="fStatus"></select></div>
+    <div><label>Type of Visit</label><select id="fType"></select></div>
+    <div><label>Engineer</label><select id="fEng"></select></div>
+    <div><label>Search</label><input id="fQ" placeholder="RO code / name…"></div>
+    <div style="display:flex;gap:6px"><button class="btn ghost" onclick="quick('today')">Latest day</button><button class="btn ghost" onclick="quick('all')">All</button></div>
+  </div>
+  <div class="chips" id="chips"></div>
+
+  <div class="kpis" id="secKpi">
+    <div class="kpi" style="--c:var(--p)" onclick="drill('All visits', VIEW)"><span>Total Visits</span><b id="kTot">0</b><i id="kTotS"></i></div>
+    <div class="kpi" style="--c:var(--p2)" onclick="drill('Visits by completion (lowest first)', [...VIEW].sort((a,b)=>(a.comp??-1)-(b.comp??-1)))"><span>Avg. Completion</span><b id="kAvg">0%</b><i>work completion</i></div>
+    <div class="kpi" style="--c:var(--ok)" onclick="drill('At Site', VIEW.filter(x=>/site/i.test(x.status)), ['fStatus','At Site'])"><span>At Site</span><b id="kSite">0</b><i>click for details</i></div>
+    <div class="kpi" style="--c:var(--a)" onclick="drill('Travelling', VIEW.filter(x=>/travel/i.test(x.status)), ['fStatus','Travelling'])"><span>Travelling</span><b id="kTrav">0</b><i>click for details</i></div>
+    <div class="kpi" style="--c:var(--ok)" onclick="drill('DPR Submitted', VIEW.filter(x=>dprOk(x.dpr)))"><span>DPR Submitted</span><b id="kDpr">0</b><i id="kDprS"></i></div>
+    <div class="kpi" style="--c:var(--bad)" onclick="drill('No safety check-in', VIEW.filter(x=>!x.safety.length))"><span>Safety Check-in</span><b id="kSafe">0</b><i id="kSafeS"></i></div>
+    <div class="kpi" style="--c:#6d5bd0" onclick="drill('All ROs', VIEW)"><span>Unique ROs</span><b id="kRo">0</b><i id="kDays"></i></div>
+  </div>
+
+  <div class="insight" id="insight"></div>
+  <div class="hint">💡 Tip: hover any chart for values • click a bar / slice / point to see the visits behind it • click legend items to show/hide • ⤢ enlarges a chart • click a table row for full details</div>
+
+  <div id="emptyMsg" class="card empty hidden">No data yet. Click <b>⬆ Upload Excel</b> to load the Daily Visit Plan workbook.</div>
+
+  <div class="grid" id="charts">
+    <div id="secStatus" class="card"><h3>Status of Visit<span class="tools"><button class="ib" data-tip="Share of visits by current status (At Site, Travelling). Click a slice to list those visits.">i</button><button class="ib" title="Enlarge" onclick="enlarge(this)">⤢</button></span></h3><div class="ch"><canvas id="cStatus"></canvas></div></div>
+    <div id="secType" class="card"><h3>Type of Visit<span class="tools"><button class="ib" data-tip="How many visits are 1st, 2nd, 3rd or extra visits. Click a bar to list them.">i</button><button class="ib" title="Enlarge" onclick="enlarge(this)">⤢</button></span></h3><div class="ch"><canvas id="cType"></canvas></div></div>
+    <div id="secCoord" class="card"><h3>Coordinator wise Visits<span class="tools"><button class="ib" data-tip="Number of visits handled by each coordinator. Click a bar to see the visits.">i</button><button class="ib" title="Enlarge" onclick="enlarge(this)">⤢</button></span></h3><div class="ch"><canvas id="cCoord"></canvas></div></div>
+    <div id="secPie" class="card"><h3>Engineer wise Visits (Pie)<span class="tools"><button class="ib" data-tip="Share of visits per engineer or team. Click a slice to see the visits.">i</button><button class="ib" title="Enlarge" onclick="enlarge(this)">⤢</button></span></h3><div class="ch"><canvas id="cPie"></canvas></div></div>
+    <div id="secPie2" class="card"><h3>Coordinator Share (Pie)<span class="tools"><button class="ib" data-tip="Each coordinator share of total visits in %.">i</button><button class="ib" title="Enlarge" onclick="enlarge(this)">⤢</button></span></h3><div class="ch"><canvas id="cPie2"></canvas></div></div>
+    <div id="secPie3" class="card"><h3>DPR Submitted vs Pending (Pie)<span class="tools"><button class="ib" data-tip="Daily Progress Reports submitted vs not yet submitted. Click a slice to list them.">i</button><button class="ib" title="Enlarge" onclick="enlarge(this)">⤢</button></span></h3><div class="ch"><canvas id="cPie3"></canvas></div></div>
+    <div id="secTrend" class="card wide"><h3>Day wise Visit Trend<span class="tools"><button class="ib" data-tip="Bars = visits per day; orange line = average work completion %. Pick From/To dates or All to compare days. Click a day for its visits.">i</button><button class="ib" title="Enlarge" onclick="enlarge(this)">⤢</button></span></h3><div class="ch"><canvas id="cTrend"></canvas></div></div>
+    <div id="secComp" class="card wide"><h3>Work Completion % by RO<span class="tools"><button class="ib" data-tip="Completion of each RO. Green 80% and above, Amber 40-79%, Red below 40%. Click a bar for RO details.">i</button><button class="ib" title="Enlarge" onclick="enlarge(this)">⤢</button></span></h3><div class="ch" style="height:300px"><canvas id="cComp"></canvas></div></div>
+    <div id="secArea" class="card wide"><h3>Work Completion vs Pending – RO wise (Area)<span class="tools"><button class="ib" data-tip="Green area = work completed, red area = work pending, per RO. Click a point for details.">i</button><button class="ib" title="Enlarge" onclick="enlarge(this)">⤢</button></span></h3><div class="ch" style="height:300px"><canvas id="cArea"></canvas></div></div>
+    <div id="secTable" class="card wide">
+      <h3>Status of Visit – Details (<span id="tCount">0</span>)</h3>
+      <div class="tblwrap"><table id="tbl"></table></div>
+    </div>
+  </div>
+  <div class="foot" id="foot"></div>
+</main>
+
+<div class="modal hidden" id="upModal">
+  <div class="card">
+    <h3 style="font-size:15px;color:var(--p)">Upload Daily Visit Plan Excel</h3>
+    <div id="upLogin">
+      <label class="small">Login</label><input id="uId" placeholder="rajubose or email" autocomplete="username">
+      <label class="small">Password</label><input id="uPw" type="password" autocomplete="current-password">
+    </div>
+    <label class="small">Excel file (.xlsm / .xlsx)</label>
+    <input type="file" id="uFile" accept=".xlsx,.xlsm,.xls">
+    <p class="small" style="color:var(--mut);margin:0">Every dated sheet (e.g. <b>08-12-2026</b>) is read. Re-uploading a date replaces that day's data.</p>
+    <div id="upMsg" class="note hidden"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="doUpload()">Upload</button><button class="btn ghost" onclick="closeUpload()">Close</button></div>
+    <div id="upHist" class="small" style="margin-top:10px;color:var(--mut)"></div>
+  </div>
+</div>
+<div class="modal hidden" id="phModal" onclick="if(event.target===this)closePh()">
+  <div class="card">
+    <h3 style="font-size:15px;color:var(--p)">🔒 Login to view safety photos</h3>
+    <p class="small" style="color:var(--mut);margin:0 0 8px">Use your Visit Plan upload login, or your North Zone Site Safety admin ID and PIN.</p>
+    <label class="small" for="phId">Login</label><input id="phId" autocomplete="username">
+    <label class="small" for="phPw">Password / PIN</label><input id="phPw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doPh()">
+    <div id="phMsg" class="note hidden"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="doPh()">Login</button><button class="btn ghost" onclick="closePh()">Close</button></div>
+  </div>
+</div>
+<div class="modal hidden" id="dModal" onclick="if(event.target===this)closeD()">
+  <div class="card">
+    <div class="dhead"><h3 id="dTitle" style="font-size:15px;color:var(--p);margin:0"></h3>
+      <div style="display:flex;gap:6px"><button class="btn" id="dApply">Filter dashboard</button><button class="btn ghost" onclick="closeD()">✕ Close</button></div></div>
+    <div class="dstats" id="dStats"></div>
+    <div id="dBody"></div>
+  </div>
+</div>
+<div class="modal hidden" id="bigModal" onclick="if(event.target===this)closeBig()"><div class="card" style="max-width:1150px;width:100%"><div class="dhead"><h3 id="bigTitle" style="margin:0;color:var(--p)"></h3><button class="btn ghost" onclick="closeBig()">✕ Close</button></div><div class="ch" style="height:70vh"><canvas id="cBig"></canvas></div></div></div>
+<div class="modal hidden" id="iModal" onclick="if(event.target===this)this.classList.add('hidden')"><div class="card"><h3 style="font-size:15px;color:var(--p)">📲 Install on your phone</h3>
+<p><b>Android (Chrome):</b> tap the ⋮ menu → <b>Install app</b> / <b>Add to Home screen</b>.</p>
+<p><b>iPhone (Safari):</b> tap the Share button <b>⬆</b> → <b>Add to Home Screen</b> → Add.</p>
+<p><b>Laptop (Chrome / Edge):</b> click the install icon ⊕ at the right of the address bar.</p>
+<p style="color:var(--mut);font-size:12px">The app opens full-screen with its own icon and always shows the latest data.</p>
+<button class="btn" onclick="$('iModal').classList.add('hidden')">OK</button></div></div>
+<div id="busy">Loading…</div>
+
+<script>
+const API = 'https://vqbghwxzjxhdwgeykpua.supabase.co/functions/v1/visit-plan-north';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let CFG = {}, INS = []; let ALL = [], VIEW = [], CH = {}, SORT = { k: 'd', dir: -1 };
+const fmtD = d => d ? d.split('-').reverse().join('-') : '';
+const css = v => getComputedStyle(document.body).getPropertyValue(v).trim();
+
+async function call(fn, ...args) {
+  $('busy').style.display = 'flex';
+  try { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ fn, args }) }); return await r.json(); }
+  catch (e) { return { ok: false, error: 'Cannot reach server.' }; }
+  finally { $('busy').style.display = 'none'; }
+}
+
+/* ---------- normalise ---------- */
+const title = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+function norm(r) {
+  let t = title(r.visit_type).replace(/(\d)(St|Nd|Rd|Th)\b/, (m, a, b) => a + b.toLowerCase());
+  return { d: r.d, sr: r.sr_no, roCode: (r.ro_code || '').toUpperCase(), roName: title(r.ro_name), job: r.pending_job || '', type: t || '—',
+    coord: title(r.coordinator) || '—', status: title(r.status) || '—', eng: r.engineer || '—', comp: r.completion == null ? null : +r.completion,
+    dpr: r.dpr || '', remarks: r.remarks || '', safety: r.safety || [], safe: (r.safety || []).length ? 'Yes' : 'No' };
+}
+const dprOk = v => /✓|✔|yes|done|sent|submit/i.test(v || '');
+
+/* ---------- load ---------- */
+let PH = null; // photo login, kept in memory only (cleared on reload)
+function openPh() { if (PH) { PH = null; $('phBtn').textContent = '🔒 Photos login'; load(); return; } $('phMsg').className = 'note hidden'; closeD(); $('phModal').classList.remove('hidden'); $('phId').focus(); }
+function closePh() { $('phModal').classList.add('hidden'); }
+async function doPh() {
+  const id = $('phId').value.trim(), pw = $('phPw').value;
+  if (!id || !pw) { $('phMsg').className = 'note err'; $('phMsg').textContent = 'Enter login and password.'; return; }
+  const r = await call('dataPhotos', id, pw);
+  if (!r.ok) { $('phMsg').className = 'note err'; $('phMsg').textContent = r.error; return; }
+  PH = [id, pw]; $('phPw').value = ''; closePh();
+  $('phBtn').textContent = '🔓 ' + r.viewer + ' – Logout photos';
+  apply(r);
+}
+async function load() {
+  const r = PH ? await call('dataPhotos', ...PH) : await call('data');
+  if (!r.ok && PH) { PH = null; $('phBtn').textContent = '🔒 Photos login'; return load(); }
+  apply(r);
+}
+function apply(r) {
+  if (!r.ok) { $('emptyMsg').textContent = r.error; $('emptyMsg').classList.remove('hidden'); return; }
+  ALL = r.rows.map(norm);
+  $('sub').textContent = r.last ? `Last upload: ${new Date(r.last.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} by ${r.last.name}` : 'Management Dashboard';
+  fillFilters();
+  if (!$('fFrom').value && ALL.length) quick('today', true);
+  render();
+}
+function opts(id, vals) {
+  const cur = $(id).value;
+  $(id).innerHTML = '<option value="">All</option>' + [...new Set(vals)].filter(Boolean).sort().map(v => `<option>${esc(v)}</option>`).join('');
+  $(id).value = [...$(id).options].some(o => o.value === cur) ? cur : '';
+}
+function fillFilters() { opts('fCoord', ALL.map(x => x.coord)); opts('fStatus', ALL.map(x => x.status)); opts('fType', ALL.map(x => x.type)); opts('fEng', ALL.map(x => x.eng)); }
+function quick(w, silent) {
+  const ds = ALL.map(x => x.d).sort();
+  if (w === 'today' && ds.length) { $('fFrom').value = $('fTo').value = ds[ds.length - 1]; }
+  else { $('fFrom').value = ds[0] || ''; $('fTo').value = ds[ds.length - 1] || ''; }
+  if (!silent) render();
+}
+function setF(id, v) { $(id).value = v; render(); }
+['fFrom', 'fTo', 'fCoord', 'fStatus', 'fType', 'fEng'].forEach(id => $(id).addEventListener('change', render));
+$('fQ').addEventListener('input', render);
+
+/* ---------- render ---------- */
+function render() {
+  const f = { from: $('fFrom').value, to: $('fTo').value, c: $('fCoord').value, s: $('fStatus').value, t: $('fType').value, e: $('fEng').value, q: $('fQ').value.trim().toLowerCase() };
+  VIEW = ALL.filter(x => (!f.from || x.d >= f.from) && (!f.to || x.d <= f.to) && (!f.c || x.coord === f.c) && (!f.s || x.status === f.s)
+    && (!f.t || x.type === f.t) && (!f.e || x.eng === f.e) && (!f.q || (x.roCode + ' ' + x.roName + ' ' + x.eng).toLowerCase().includes(f.q)));
+  const chips = [];
+  [['fCoord', 'Coordinator'], ['fStatus', 'Status'], ['fType', 'Type'], ['fEng', 'Engineer']].forEach(([id, l]) => { if ($(id).value) chips.push(`<span class="chip" onclick="setF('${id}','')">${l}: ${esc($(id).value)} ✕</span>`); });
+  $('chips').innerHTML = chips.join('');
+  $('emptyMsg').classList.toggle('hidden', ALL.length > 0);
+  $('charts').classList.toggle('hidden', !ALL.length);
+
+  const n = VIEW.length, cs = VIEW.filter(x => x.comp != null);
+  $('kTot').textContent = n;
+  $('kTotS').textContent = f.from === f.to ? fmtD(f.from) : `${fmtD(f.from)} → ${fmtD(f.to)}`;
+  $('kAvg').textContent = (cs.length ? Math.round(cs.reduce((a, x) => a + x.comp, 0) / cs.length) : 0) + '%';
+  $('kSite').textContent = VIEW.filter(x => /site/i.test(x.status)).length;
+  $('kTrav').textContent = VIEW.filter(x => /travel/i.test(x.status)).length;
+  const dp = VIEW.filter(x => dprOk(x.dpr)).length;
+  $('kDpr').textContent = dp; $('kDprS').textContent = n ? Math.round(dp * 100 / n) + '% of visits' : '';
+  const sy = VIEW.filter(x => x.safety.length).length; $('kSafe').textContent = sy; $('kSafeS').textContent = (VIEW.length - sy) + ' without check-in';
+  $('kRo').textContent = new Set(VIEW.map(x => x.roCode)).size;
+  $('kDays').textContent = new Set(VIEW.map(x => x.d)).size + ' day(s)';
+  animKpis(); insights(); charts(); table();
+  $('foot').textContent = `${ALL.length} visit records in database • Dashboard link can be shared in Outlook – no login needed to view.`;
+}
+function count(k) { const m = {}; VIEW.forEach(x => m[x[k]] = (m[x[k]] || 0) + 1); return m; }
+function palette(n) { const b = [css('--p'), css('--p2'), css('--a'), css('--ok'), css('--bad'), '#8e44ad', '#16a085', '#7f8c8d', '#d35400', '#2c3e50']; return Array.from({ length: n }, (_, i) => b[i % b.length]); }
+function mk(id, cfg) {
+  if (CH[id]) CH[id].destroy();
+  Chart.defaults.color = css('--mut'); Chart.defaults.borderColor = css('--bd'); Chart.defaults.font.family = 'Segoe UI, system-ui, sans-serif';
+  cfg.plugins = window.ChartDataLabels ? [ChartDataLabels] : [];
+  cfg.options.layout = { padding: { top: 22, right: 30 } };
+  cfg.options.animation = { duration: 900, easing: 'easeOutQuart' };
+  cfg.options.onHover = (e, el) => { e.native.target.style.cursor = el.length ? 'pointer' : 'default'; };
+  const pl = cfg.options.plugins = cfg.options.plugins || {};
+  pl.tooltip = { backgroundColor: '#14263a', padding: 10, titleFont: { size: 13, weight: 'bold' }, footerFont: { size: 11, style: 'italic' },
+    callbacks: { footer: () => '🔍 Click to see visits', label: ctx => { const isPie = /pie|doughnut/.test(ctx.chart.config.type);
+      if (isPie) { const v = ctx.parsed, t = ctx.dataset.data.reduce((a, b) => a + b, 0); return ` ${ctx.label}: ${v} visit(s) (${Math.round(v * 100 / t)}%)`; }
+      const v = ctx.chart.options.indexAxis === 'y' ? ctx.parsed.x : ctx.parsed.y; return ` ${ctx.dataset.label}: ${v}${/%/.test(ctx.dataset.label) ? '%' : ''}`; } } };
+  if (cfg.drill) { const d = cfg.drill; cfg.options.onClick = (e, el) => { if (!el.length) return; d(e.chart.data.labels[el[0].index]); }; }
+  CFG[id] = cfg;
+  CH[id] = new Chart($(id), cfg);
+}
+const DL_BAR = { anchor: 'end', align: 'end', offset: 2, color: () => css('--txt'), font: { weight: 'bold', size: 12 }, formatter: v => v };
+const DL_PIE = { color: '#fff', font: { weight: 'bold', size: 12 }, formatter: (v, ctx) => { const t = ctx.dataset.data.reduce((a, b) => a + b, 0); return v ? `${v}\n(${Math.round(v * 100 / t)}%)` : ''; }, textAlign: 'center' };
+function charts() {
+  const st = count('status'), ty = count('type'), co = count('coord');
+  mk('cStatus', { type: 'doughnut', data: { labels: Object.keys(st), datasets: [{ data: Object.values(st), backgroundColor: palette(Object.keys(st).length), borderWidth: 2 }] },
+    options: { maintainAspectRatio: false, cutout: '55%', plugins: { legend: { position: 'bottom' }, datalabels: DL_PIE } }, drill: l => drill('Status: ' + l, VIEW.filter(x => x.status === l), ['fStatus', l]) });
+  mk('cType', { type: 'bar', data: { labels: Object.keys(ty), datasets: [{ label: 'Visits', data: Object.values(ty), backgroundColor: palette(Object.keys(ty).length), borderRadius: 6 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: DL_BAR }, scales: { y: { beginAtZero: true, grace: '15%', ticks: { precision: 0 } } } }, drill: l => drill('Type of visit: ' + l, VIEW.filter(x => x.type === l), ['fType', l]) });
+  mk('cCoord', { type: 'bar', data: { labels: Object.keys(co), datasets: [{ label: 'Visits', data: Object.values(co), backgroundColor: css('--p2'), borderRadius: 6 }] },
+    options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: DL_BAR }, scales: { x: { beginAtZero: true, grace: '15%', ticks: { precision: 0 } } } }, drill: l => drill('Coordinator: ' + l, VIEW.filter(x => x.coord === l), ['fCoord', l]) });
+  // trend uses date range ignoring nothing else
+  const tr = {}; VIEW.forEach(x => { tr[x.d] = tr[x.d] || { n: 0, s: 0, c: 0 }; tr[x.d].n++; if (x.comp != null) { tr[x.d].s += x.comp; tr[x.d].c++; } });
+  const days = Object.keys(tr).sort();
+  mk('cTrend', { type: 'line', data: { labels: days.map(fmtD), datasets: [
+      { type: 'line', label: 'Avg completion %', data: days.map(d => tr[d].c ? Math.round(tr[d].s / tr[d].c) : null), borderColor: css('--a'), backgroundColor: css('--a'), borderWidth: 3, pointRadius: 6, tension: .35, yAxisID: 'y1', order: 0,
+        datalabels: { align: 'top', anchor: 'end', color: css('--a'), font: { weight: 'bold', size: 12 }, formatter: v => v == null ? '' : v + '%' } },
+      { type: 'bar', label: 'Visits', data: days.map(d => tr[d].n), backgroundColor: css('--p'), borderRadius: 6, maxBarThickness: 70, yAxisID: 'y', order: 1,
+        datalabels: { anchor: 'start', align: 'end', offset: 6, color: '#fff', font: { weight: 'bold', size: 13 }, formatter: v => v + ' visits' } }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true, grace: '20%', ticks: { precision: 0 }, title: { display: true, text: 'Visits' } }, y1: { position: 'right', min: 0, max: 110, grid: { display: false }, ticks: { callback: v => v <= 100 ? v + '%' : '' }, title: { display: true, text: 'Avg completion %' } } } }, drill: l => drill('Visits on ' + l, VIEW.filter(x => fmtD(x.d) === l)) });
+  const pie = (id, m, cols, dr) => mk(id, { drill: dr, type: 'pie', data: { labels: Object.keys(m), datasets: [{ data: Object.values(m), backgroundColor: cols || palette(Object.keys(m).length), borderColor: css('--card'), borderWidth: 2 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, datalabels: DL_PIE } } });
+  pie('cPie', count('eng'), null, l => drill('Engineer: ' + l, VIEW.filter(x => x.eng === l), ['fEng', l]));
+  pie('cPie2', co, null, l => drill('Coordinator: ' + l, VIEW.filter(x => x.coord === l), ['fCoord', l]));
+  const dp = VIEW.filter(x => dprOk(x.dpr)).length; pie('cPie3', { 'DPR Submitted': dp, 'DPR Pending': VIEW.length - dp }, [css('--ok'), css('--bad')], l => drill(l, VIEW.filter(x => /Sub/.test(l) === dprOk(x.dpr))));
+  const ro = {}; VIEW.forEach(x => { if (x.comp == null) return; const k = x.roName || x.roCode; ro[k] = ro[k] || { s: 0, c: 0 }; ro[k].s += x.comp; ro[k].c++; });
+  const rk = Object.keys(ro).map(k => [k, Math.round(ro[k].s / ro[k].c)]).sort((a, b) => b[1] - a[1]).slice(0, 30);
+  mk('cComp', { type: 'bar', data: { labels: rk.map(x => x[0]), datasets: [{ label: 'Completion %', data: rk.map(x => x[1]), backgroundColor: rk.map(x => x[1] >= 80 ? css('--ok') : x[1] >= 40 ? css('--warn') : css('--bad')), borderRadius: 6 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { ...DL_BAR, formatter: v => v + '%' } }, scales: { y: { min: 0, max: 110, ticks: { callback: v => v <= 100 ? v : '' } } } }, drill: roDrill });
+  mk('cArea', { type: 'line', data: { labels: rk.map(x => x[0]), datasets: [
+      { label: 'Completed %', data: rk.map(x => x[1]), borderColor: css('--ok'), backgroundColor: css('--ok') + '66', fill: 'origin', tension: .35, pointRadius: 5, stack: 's',
+        datalabels: { align: 'center', anchor: 'center', color: '#fff', backgroundColor: css('--ok'), borderRadius: 4, font: { weight: 'bold' }, formatter: v => v + '%' } },
+      { label: 'Pending %', data: rk.map(x => 100 - x[1]), borderColor: css('--bad'), backgroundColor: css('--bad') + '44', fill: '-1', tension: .35, pointRadius: 5, stack: 's',
+        datalabels: { align: 'top', anchor: 'end', color: css('--bad'), font: { weight: 'bold' }, formatter: v => v + '%' } }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { stacked: true, min: 0, max: 110, ticks: { callback: v => v <= 100 ? v + '%' : '' } } }, interaction: { mode: 'index', intersect: false } }, drill: roDrill });
+}
+const roDrill = l => drill('RO: ' + l, VIEW.filter(x => (x.roName || x.roCode) === l));
+const COLS = [['d', 'Date'], ['roCode', 'RO Code'], ['roName', 'RO Name'], ['job', 'Pending Job'], ['type', 'Type of Visit'], ['coord', 'Coordinator'], ['status', 'Status'], ['eng', 'Engineer'], ['comp', 'Work %'], ['dpr', 'DPR'], ['remarks', 'Remarks'], ['safe', 'Safety Check-in'], ['safeBy', 'Check-in Time / By'], ['photo', 'Photo']];
+const thumbs = (x, w) => x.safety.some(c => c.hasPhoto && !c.photo) ? `<button class="btn ghost" style="padding:3px 8px;font-size:12px" onclick="event.stopPropagation();openPh()" title="Login to view photo">🔒 Login to view</button>` : x.safety.filter(c => c.photo).map(c => `<a href="${esc(c.photo)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="${esc(c.t + ' – ' + c.emp)}"><img src="${esc(c.photo)}" alt="Safety check-in photo, ${esc(c.emp)}" loading="lazy" style="width:${w}px;height:${w}px;object-fit:cover;border-radius:6px;margin:1px"></a>`).join('');
+const safePill = x => `<span class="pill" style="background:${x.safety.length ? css('--ok') : css('--bad')}22;color:${x.safety.length ? css('--ok') : css('--bad')}">${x.safe}</span>`;
+const safeBy = x => x.safety.map(c => esc(c.t + ' – ' + c.emp)).join('<br>');
+function sortBy(k) { SORT = { k, dir: SORT.k === k ? -SORT.dir : 1 }; table(); }
+function table() {
+  const rows = [...VIEW].sort((a, b) => { const x = a[SORT.k] ?? '', y = b[SORT.k] ?? ''; return (x > y ? 1 : x < y ? -1 : 0) * SORT.dir; });
+  $('tCount').textContent = rows.length;
+  const sc = s => /site/i.test(s) ? css('--ok') : /travel/i.test(s) ? css('--a') : /complet/i.test(s) ? css('--p') : css('--mut');
+  $('tbl').innerHTML = '<thead><tr>' + COLS.map(([k, l]) => `<th onclick="sortBy('${k}')">${l}${SORT.k === k ? (SORT.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr></thead><tbody>' +
+    rows.map(x => { const c = x.comp, col = c == null ? css('--mut') : c >= 80 ? css('--ok') : c >= 40 ? css('--warn') : css('--bad');
+      return `<tr onclick="showVisit(${VIEW.indexOf(x)})" title="Click for full details"><td>${fmtD(x.d)}</td><td><b>${esc(x.roCode)}</b></td><td>${esc(x.roName)}</td><td>${esc(x.job)}</td><td>${esc(x.type)}</td><td>${esc(x.coord)}</td>
+      <td><span class="pill" style="background:${sc(x.status)}22;color:${sc(x.status)}">${esc(x.status)}</span></td><td>${esc(x.eng)}</td>
+      <td style="white-space:nowrap"><span class="tl" style="background:${col}"></span><span class="bar"><div style="width:${c || 0}%;background:${col}"></div></span>${c == null ? '–' : Math.round(c) + '%'}</td>
+      <td>${dprOk(x.dpr) ? '<span style="color:' + css('--ok') + ';font-weight:700">✓</span>' : esc(x.dpr || '✗')}</td><td>${esc(x.remarks)}</td><td>${safePill(x)}</td><td style="white-space:nowrap">${safeBy(x)}</td><td style="white-space:nowrap">${thumbs(x, 44)}</td></tr>`; }).join('') + '</tbody>';
+}
+function animKpis() {
+  document.querySelectorAll('.kpi b').forEach(b => { const m = b.textContent.match(/^(\d+)(%?)$/); if (!m) return; const end = +m[1], suf = m[2], t0 = performance.now();
+    const step = t => { const k = Math.min(1, (t - t0) / 700); b.textContent = Math.round(end * (1 - Math.pow(1 - k, 3))) + suf; if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); });
+}
+function insights() {
+  const el = $('insight'); if (!VIEW.length) { el.innerHTML = '<b>No visits for this selection.</b>'; return; }
+  const cs = VIEW.filter(x => x.comp != null).sort((a, b) => a.comp - b.comp), lo = cs[0], hi = cs[cs.length - 1];
+  const nd = VIEW.filter(x => !dprOk(x.dpr)).length, crit = cs.filter(x => x.comp < 40);
+  const topC = Object.entries(count('coord')).sort((a, b) => b[1] - a[1])[0];
+  INS = [
+    ['📌', `<b>${VIEW.length}</b> visits`, () => drill('All visits', VIEW)],
+    hi && ['🏆', `Best: <b>${esc(hi.roName)}</b> ${Math.round(hi.comp)}%`, () => showVisit(VIEW.indexOf(hi))],
+    lo && ['⚠️', `Lowest: <b>${esc(lo.roName)}</b> ${Math.round(lo.comp)}%`, () => showVisit(VIEW.indexOf(lo))],
+    ['🔴', `<b>${crit.length}</b> RO(s) below 40%`, () => drill('ROs below 40% completion', crit)],
+    ['🦺', `Safety check-in: <b>${VIEW.filter(x => x.safety.length).length}</b> Yes, <b>${VIEW.filter(x => !x.safety.length).length}</b> No`, () => drill('No safety check-in', VIEW.filter(x => !x.safety.length))],
+    ['📝', nd ? `<b>${nd}</b> DPR pending` : 'All DPRs submitted ✓', () => drill('DPR pending', VIEW.filter(x => !dprOk(x.dpr)))],
+    topC && ['👤', `Top coordinator: <b>${esc(topC[0])}</b> (${topC[1]})`, () => drill('Coordinator: ' + topC[0], VIEW.filter(x => x.coord === topC[0]), ['fCoord', topC[0]])]
+  ].filter(Boolean);
+  el.innerHTML = '<b>Key insights</b>' + INS.map((x, i) => `<span class="ins" onclick="INS[${i}][2]()" title="Click for details">${x[0]} ${x[1]}</span>`).join('');
+}
+function bar(c) { const col = c == null ? css('--mut') : c >= 80 ? css('--ok') : c >= 40 ? css('--warn') : css('--bad');
+  return `<span style="white-space:nowrap"><span class="bar"><div style="width:${c || 0}%;background:${col}"></div></span>${c == null ? '–' : Math.round(c) + '%'}</span>`; }
+function drill(title, rows, filt) {
+  $('dTitle').textContent = `${title} — ${rows.length} visit(s)`;
+  const cs = rows.filter(x => x.comp != null), avg = cs.length ? Math.round(cs.reduce((a, x) => a + x.comp, 0) / cs.length) : 0;
+  $('dStats').innerHTML = `<span>Visits <b>${rows.length}</b></span><span>Avg completion <b>${avg}%</b></span><span>At Site <b>${rows.filter(x => /site/i.test(x.status)).length}</b></span><span>Travelling <b>${rows.filter(x => /travel/i.test(x.status)).length}</b></span><span>DPR done <b>${rows.filter(x => dprOk(x.dpr)).length}</b></span>`;
+  $('dBody').innerHTML = '<div class="tblwrap"><table><thead><tr><th>Date</th><th>RO Code</th><th>RO Name</th><th>Type</th><th>Coordinator</th><th>Status</th><th>Engineer</th><th>Work %</th><th>DPR</th><th>Safety</th></tr></thead><tbody>' +
+    rows.map(x => `<tr style="cursor:pointer" onclick="showVisit(${VIEW.indexOf(x)})"><td>${fmtD(x.d)}</td><td><b>${esc(x.roCode)}</b></td><td>${esc(x.roName)}</td><td>${esc(x.type)}</td><td>${esc(x.coord)}</td><td>${esc(x.status)}</td><td>${esc(x.eng)}</td><td>${bar(x.comp)}</td><td>${dprOk(x.dpr) ? '✓' : '✗'}</td><td>${safePill(x)}</td></tr>`).join('') + '</tbody></table></div>';
+  $('dApply').classList.toggle('hidden', !filt);
+  $('dApply').onclick = () => { closeD(); setF(filt[0], filt[1]); $('secKpi').scrollIntoView({ behavior: 'smooth' }); };
+  $('dModal').classList.remove('hidden');
+}
+function showVisit(i) {
+  const x = VIEW[i]; if (!x) return;
+  $('dTitle').textContent = `${x.roCode} – ${x.roName}`; $('dStats').innerHTML = ''; $('dApply').classList.add('hidden');
+  const f = [['Date', fmtD(x.d)], ['RO Code', x.roCode], ['RO Name', x.roName], ['Pending Job', x.job], ['Type of Visit', x.type], ['Coordinator', x.coord], ['Status', x.status], ['Engineer', x.eng], ['Work Completion', null], ['DPR', dprOk(x.dpr) ? '✓ Submitted' : '✗ Pending'], ['Remarks', x.remarks || '–'], ['Safety Check-in', x.safety.length ? 'Yes – ' + x.safety.map(c => c.t + ' ' + c.emp + ' (' + c.id + ')').join(', ') : 'No']];
+  const hist = ALL.filter(y => y.roCode === x.roCode).sort((a, b) => a.d < b.d ? 1 : -1);
+  $('dBody').innerHTML = '<div class="det">' + f.map(([k, v]) => `<div>${k}</div><div>${v == null ? bar(x.comp) : '<b>' + esc(v) + '</b>'}</div>`).join('') + '</div>' +
+    (x.safety.some(c => c.photo || c.hasPhoto) ? '<h3 style="margin:14px 0 6px;font-size:12px;color:var(--mut)">SAFETY CHECK-IN PHOTO</h3>' + thumbs(x, 150) : '') +
+    (hist.length > 1 ? '<h3 style="margin:14px 0 6px;font-size:12px;color:var(--mut)">VISIT HISTORY OF THIS RO</h3><table><tr><th>Date</th><th>Type</th><th>Status</th><th>Work %</th></tr>' + hist.map(h => `<tr><td>${fmtD(h.d)}</td><td>${esc(h.type)}</td><td>${esc(h.status)}</td><td>${bar(h.comp)}</td></tr>`).join('') + '</table>' : '');
+  $('dModal').classList.remove('hidden');
+}
+function closeD() { $('dModal').classList.add('hidden'); }
+function enlarge(btn) {
+  const card = btn.closest('.card'), id = card.querySelector('canvas').id, src = CFG[id];
+  $('bigTitle').textContent = card.querySelector('h3').firstChild.textContent;
+  $('bigModal').classList.remove('hidden');
+  if (CH.cBig) CH.cBig.destroy();
+  CH.cBig = new Chart($('cBig'), { type: src.type, data: CH[id].data, options: src.options, plugins: src.plugins });
+}
+function closeBig() { $('bigModal').classList.add('hidden'); if (CH.cBig) { CH.cBig.destroy(); delete CH.cBig; } }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeD(); closeBig(); } });
+let DEFER = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); DEFER = e; });
+window.addEventListener('appinstalled', () => { $('instBtn').classList.add('hidden'); });
+if (matchMedia('(display-mode: standalone)').matches) $('instBtn').classList.add('hidden');
+async function installApp() { if (DEFER) { DEFER.prompt(); await DEFER.userChoice; DEFER = null; } else $('iModal').classList.remove('hidden'); }
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js');
+function setTheme(t) { document.body.dataset.t = t; try { localStorage.setItem('vpTheme', t); } catch (e) {} if (ALL.length) render(); }
+async function exportXlsx() {
+  if (!(await needLib('ExcelJS'))) return alert('Excel library not loaded – check internet.');
+  if (!VIEW.length) return alert('No data.');
+  $('busy').textContent = 'Preparing Excel…'; $('busy').style.display = 'flex';
+  try {
+    const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Visit Plan'), pc = COLS.findIndex(c => c[0] === 'photo'), cache = {};
+    const img = async u => { if (u in cache) return cache[u]; try { const r = await fetch(u); if (!r.ok) throw 0; const ct = r.headers.get('content-type') || '';
+        const b = new Uint8Array(await r.arrayBuffer()); let bin = ''; for (let i = 0; i < b.length; i += 32768) bin += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+        let w = 95, h = 95; try { const bm = await createImageBitmap(new Blob([b])); const k = 100 / Math.max(bm.width, bm.height); w = Math.round(bm.width * k); h = Math.round(bm.height * k); } catch (e) {}
+        return cache[u] = { id: wb.addImage({ base64: btoa(bin), extension: /png/.test(ct) ? 'png' : /gif/.test(ct) ? 'gif' : 'jpeg' }), w, h }; } catch (e) { return cache[u] = null; } };
+    ws.columns = COLS.map(([k, l], i) => ({ header: l, key: k, width: [12, 10, 20, 14, 12, 14, 12, 22, 8, 6, 24, 14, 36, 14][i] }));
+    ws.getRow(1).eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B5EA8' } }; c.alignment = { vertical: 'middle', wrapText: true }; });
+    const ci = k => COLS.findIndex(c => c[0] === k) + 1;
+    for (const [i, x] of VIEW.entries()) {
+      const ph = x.safety.filter(c => c.photo);
+      const row = ws.addRow(COLS.map(([k]) => k === 'd' ? fmtD(x.d) : k === 'safeBy' ? x.safety.map(c => c.t + ' ' + c.emp + ' (' + c.id + ')').join(', ') : k === 'photo' ? (ph.length ? '' : x.safety.some(c => c.hasPhoto) ? 'Login to view' : '') : k === 'comp' && x.comp != null ? x.comp / 100 : x[k] ?? ''));
+      row.alignment = { vertical: 'middle', wrapText: true };
+      row.getCell(ci('comp')).numFmt = '0%';
+      row.getCell(ci('safe')).font = { bold: true, color: { argb: x.safety.length ? 'FF1E9E5A' : 'FFD64541' } };
+      if (ph.length) { row.height = 80; ws.getColumn(pc + 1).width = Math.max(ws.getColumn(pc + 1).width, ph.length * 15);
+        let off = 0; for (const v of ph) { const im = await img(v.photo);
+          if (im) { ws.addImage(im.id, { tl: { col: pc + off / 100, row: i + 1.05 }, ext: { width: im.w, height: im.h }, hyperlinks: { hyperlink: v.photo, tooltip: v.t + ' – ' + v.emp } }); off += im.w + 4; }
+          else row.getCell(pc + 1).value = { text: 'View photo', hyperlink: v.photo }; } }
+    }
+    ws.views = [{ state: 'frozen', ySplit: 1 }];
+    const blob = new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Daily_Visit_Plan_${$('fFrom').value}_to_${$('fTo').value}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { alert('Excel export failed: ' + e.message); }
+  finally { $('busy').style.display = 'none'; $('busy').textContent = 'Loading…'; }
+}
+
+/* ---------- upload ---------- */
+async function openUpload() {
+  $('upModal').classList.remove('hidden');
+  const r = await call('uploads');
+  if (r.ok) $('upHist').innerHTML = r.rows.length ? '<b>Recent uploads</b><br>' + r.rows.slice(0, 5).map(u => `${esc(u.at)} – ${esc(u.name)} – ${u.rows} rows (${esc(u.dates)})`).join('<br>') : '';
+}
+function closeUpload() { $('upModal').classList.add('hidden'); }
+function upMsg(t, err) { $('upMsg').className = 'note' + (err ? ' err' : ''); $('upMsg').textContent = t; }
+function sheetDate(name) {
+  const m = String(name).match(/(\d{1,2})[-_.\/ ](\d{1,2})[-_.\/ ](\d{2,4})/);
+  if (!m) return null;
+  let [_, d, mo, y] = m; if (y.length === 2) y = '20' + y;
+  if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+function isoOf(v) {
+  if (v instanceof Date) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+  if (typeof v === 'number') { const p = XLSX.SSF.parse_date_code(v); return p ? `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}` : null; }
+  return sheetDate(v);
+}
+function readSheet(ws, date, sheet) {
+  const a = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+  const h = a.findIndex(r => r && r.some(c => /ro\s*code/i.test(String(c || ''))));
+  if (h < 0) return [];
+  const H = a[h].map(c => String(c || '').trim().toLowerCase());
+  const ix = re => H.findIndex(c => re.test(c));
+  const I = { date: ix(/^date$/), sr: ix(/^sr/), roCode: ix(/ro\s*code/), roName: ix(/ro\s*name/), job: ix(/pending/), type: ix(/type of visit|visit type/), coord: ix(/coordinator/),
+    status: ix(/^status/), eng: ix(/engineer/), comp: ix(/completion/), dpr: ix(/dpr/), remarks: ix(/remark/) };
+  const out = [];
+  for (let i = h + 1; i < a.length; i++) {
+    const r = a[i]; if (!r) continue;
+    const code = I.roCode >= 0 ? r[I.roCode] : null, nm = I.roName >= 0 ? r[I.roName] : null;
+    if (!code && !nm) continue;
+    const d = I.date >= 0 && r[I.date] != null ? isoOf(r[I.date]) : date;
+    if (!d) continue;
+    let c = I.comp >= 0 ? r[I.comp] : null;
+    if (typeof c === 'string') c = parseFloat(c.replace('%', ''));
+    if (typeof c === 'number' && isFinite(c)) { if (c <= 1) c = c * 100; c = Math.round(c * 10) / 10; } else c = null;
+    const g = k => I[k] >= 0 && r[I[k]] != null ? String(r[I[k]]) : '';
+    out.push({ d, sr: g('sr'), roCode: g('roCode'), roName: g('roName'), job: g('job'), type: g('type'), coord: g('coord'), status: g('status'), eng: g('eng'), completion: c, dpr: g('dpr'), remarks: g('remarks'), sheet });
+  }
+  return out;
+}
+async function doUpload() {
+  const f = $('uFile').files[0];
+  if (!$('uId').value.trim() || !$('uPw').value) return upMsg('Enter login and password.', true);
+  if (!f) return upMsg('Choose the Excel file.', true);
+  upMsg('Loading Excel reader…');
+  if (!(await needLib('XLSX'))) return upMsg('Excel library not loaded – check internet.', true);
+  upMsg('Reading file…');
+  let wb; try { wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true }); } catch (e) { return upMsg('Could not read this file.', true); }
+  let rows = [];
+  wb.SheetNames.forEach(n => { const d = sheetDate(n); if (d) rows = rows.concat(readSheet(wb.Sheets[n], d, n)); });
+  if (!rows.length && wb.Sheets['Temporary Data']) rows = readSheet(wb.Sheets['Temporary Data'], null, 'Temporary Data');
+  if (!rows.length) return upMsg('No dated sheets with an "RO Code" header were found.', true);
+  const r = await call('upload', $('uId').value.trim(), $('uPw').value, f.name, rows);
+  if (!r.ok) return upMsg(r.error, true);
+  upMsg(`✅ Uploaded ${r.rows} visits for ${r.dates.map(fmtD).join(', ')}.`);
+  $('uFile').value = ''; $('fFrom').value = '';
+  await load(); openUpload();
+}
+try { const t = localStorage.getItem('vpTheme'); if (t) { $('theme').value = t; document.body.dataset.t = t; } } catch (e) {}
+load();
+</script>
+<script>/* Access History "Excel" button: load the Excel library first, then run its normal click. */
+document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('#axX'); if (!b || window.XLSX) return;
+  ev.stopPropagation(); ev.preventDefault(); needLib('XLSX').then(ok => ok ? b.click() : alert('Excel library not loaded – check internet.')); }, true);</script>
+<script src="/access.js"></script>
+</body>
+</html>
