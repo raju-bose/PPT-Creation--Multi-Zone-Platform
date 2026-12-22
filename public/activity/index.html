@@ -7,7 +7,7 @@ tr.del td{background:#fdecea}.w{overflow:auto;max-height:calc(100vh - 190px);mar
 <header><h1>📜 Activity monitor</h1><span>Every change: photos, folders, clearance mail, material evaluation, deletions, sign-ins</span><a href="/users">🔑 Users &amp; passwords</a><a href="/platform.html">← Platform</a></header>
 <div class="f"><label>From<input type="date" id="from"></label><label>To<input type="date" id="to"></label>
 <label>Tool<select id="tool"><option value="">All</option><option value="nro">NRO platform</option><option value="projects">PPT Projects</option><option value="prjsetup">PPT Projects setup</option><option value="clearance">Clearance mail</option><option value="materials">Material evaluation</option><option value="dpr">DPR</option><option value="signoff">Client sign-off</option><option value="portal">Client portal</option><option value="pending">Pending-photo mails</option><option value="plus7">Stock / backup</option><option value="login">Sign-in / account</option></select></label>
-<label>Person<input id="name" placeholder="name"></label><label>RO code<input id="ro" placeholder="e.g. HRC035" size="9"></label><label>Search<input id="q" placeholder="photo, mail…"></label>
+<label>Person<input id="name" placeholder="name" autocomplete="off" name="act-person"></label><label>RO code<input id="ro" placeholder="e.g. HRC035" size="9" autocomplete="off" name="act-ro"></label><label>Search<input id="q" placeholder="photo, mail…" autocomplete="off" name="act-q"></label>
 <label style="flex-direction:row;align-items:center;gap:5px"><input type="checkbox" id="dels">Only deletions</label>
 <label style="flex-direction:row;align-items:center;gap:5px"><input type="checkbox" id="live" checked>Live (refresh every 30 s)</label><button onclick="load()">Show</button><button class="g" onclick="xls()">⬇ Excel (CSV)</button></div>
 <div id="sum"></div><div id="ppl" style="display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 8px"></div><div id="err"></div>
@@ -16,7 +16,7 @@ tr.del td{background:#fdecea}.w{overflow:auto;max-height:calc(100vh - 190px);mar
 <script>
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const d0=new Date(Date.now()-6*864e5),iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
-$('from').value=iso(d0);$('to').value=iso(new Date());let ROWS=[];
+$('from').value=iso(d0);$('to').value=iso(new Date());['name','ro','q'].forEach(k=>$(k).value='');$('dels').checked=false;setTimeout(()=>{['name','ro','q'].forEach(k=>$(k).value='');$('dels').checked=false},300);let ROWS=[];
 const fmt=t=>new Date(+t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 async function load(){$('err').textContent='';$('sum').textContent='Loading…';
  const body={from:new Date($('from').value+'T00:00:00+05:30').getTime(),to:new Date($('to').value+'T23:59:59+05:30').getTime(),tool:$('tool').value,name:$('name').value,ro:$('ro').value,q:$('q').value,deletes:$('dels').checked};
@@ -30,10 +30,10 @@ async function load(){$('err').textContent='';$('sum').textContent='Loading…';
  $('stb').innerHTML=SS.map(x=>`<tr><td>${esc(x.name)}<br><small>${esc(x.role)}</small></td><td>${fmt(x.start)}</td><td>${tm(x.last)}</td><td><b>${dur(x.mins)}</b></td><td>${x.online?'<span style="color:#2e7d32;font-weight:600">🟢 Online now</span>':x.signedOut?'Signed out':'<span style="color:#777">Closed / idle</span>'}</td><td><small>${esc(x.device)}<br>${esc(x.ip)}</small></td></tr>`).join('')||'<tr><td colspan="6">No sign-in sessions recorded in this period (recording started on 21 Dec 2026).</td></tr>';
  const per={};ROWS.forEach(x=>{const p=per[x.name]||(per[x.name]={n:0,at:0});p.n++;if(+x.at>p.at)p.at=+x.at});
  $('ppl').innerHTML=Object.entries(per).sort((a,b)=>b[1].at-a[1].at).map(([n,p])=>`<button type="button" style="background:#fff;color:#1565c0;border:1px solid #90caf9;font-weight:500" onclick="$('name').value=this.dataset.n;load()" data-n="${esc(n)}">${esc(n)} · ${p.n} · last ${fmt(p.at).split(', ').pop()}${tot[n]?' · ⏱ '+dur(tot[n]):''}</button>`).join('')+($('name').value?'<button type="button" onclick="$(\'name\').value=\'\';load()">Show everyone</button>':'');
- $('tb').innerHTML=ROWS.map(x=>`<tr class="${/deleted/i.test(x.label)?'del':''}"><td>${fmt(x.at)}</td><td>${esc(x.name)}<br><small>${esc(x.role)}</small></td><td>${esc(x.toolName)}</td><td>${esc(x.label)}</td><td><b>${esc(x.ro)}</b> ${esc(x.site)}</td><td>${esc(x.detail)}</td><td><small>${esc(x.device)}<br>${esc(x.ip)}</small></td></tr>`).join('')||'<tr><td colspan="7">No activity in this period.</td></tr>'}
+ $('tb').innerHTML=ROWS.map(x=>`<tr class="${/deleted/i.test(x.label)?'del':''}"><td>${fmt(x.at)}</td><td>${esc(x.name)}<br><small>${esc(x.role)}</small></td><td>${esc(x.toolName)}</td><td>${esc(x.label)}</td><td><b>${esc(x.ro)}</b> ${esc(x.site)}</td><td>${esc(x.detail)}</td><td><small>${esc(x.device)}<br>${esc(x.ip)}</small></td></tr>`).join('')||'<tr><td colspan="7">No activity matches these filters. <button type="button" onclick="[\'name\',\'ro\',\'q\'].forEach(k=>$(k).value=\'\');$(\'dels\').checked=false;$(\'tool\').value=\'\';$(\'from\').value=iso(new Date(Date.now()-6*864e5));$(\'to\').value=iso(new Date());load()">Clear filters &amp; show everyone</button></td></tr>'}
 function xls(){const h=['When (IST)','Person','Role','Tool','What was done','RO','Site','Details','Device','IP'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
  const csv='﻿'+[h,...ROWS.map(x=>[fmt(x.at),x.name,x.role,x.toolName,x.label,x.ro,x.site,x.detail,x.device,x.ip])].map(r=>r.map(q).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='activity-log-'+$('from').value+'-to-'+$('to').value+'.csv';a.click()}
-load();
+setTimeout(load,350);
 setInterval(()=>{if($('live').checked&&!document.hidden&&$('to').value>=iso(new Date()))load()},30000);
 </script></body></html>
