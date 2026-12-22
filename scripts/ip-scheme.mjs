@@ -12,6 +12,20 @@ const rep = (a, b) => { if (js.split(a).length !== 2) { log('anchor not found ex
 rep(`'<button class="btn" data-act="zip-site" `, `'<button class="btn" data-act="ip-scheme" style="border-color:#1565c0;color:#1565c0">🌐 IP Scheme</button>'+'<button class="btn" data-act="zip-site" `);
 rep('if(act==="add-tpl") addTemplateFolders();', 'if(act==="add-tpl") addTemplateFolders(); if(act==="ip-scheme") ipScheme();');
 rep('/* ---------- PPT template helpers ---------- */', String.raw`/* ---------- IP scheme ---------- */
+/* device type from a name: "C1121X-8PLTEP ROUTER" and "Router" both → router; cameras of every kind → camera */
+function devKey(n){const s=String(n||"").toLowerCase();
+ const T=[["poe",/poe/],["l2",/\bl2\b|managed switch|lan switch|ms120-24(?!p)/],["router",/router|c11\d\d/],["wifi",/wi-?fi|access point|\bap\b/],["nvr",/\bnvr\b|video recorder/],["hdd",/\bhdd\b|hard dis/],
+  ["camera",/camera|\bcam\b|dome|bullet|varifocal|ptz/],["atg",/\batg\b|tank gaug|in-tank/],["fcc",/\bfcc\b|fore ?court controller/],["opt",/\bopt\b|payment terminal/],["ipc",/\bipc\b|industrial pc/],
+  ["ams",/\bams\b|activity monitoring/],["eps",/\beps\b|price sign/],["mms",/\bmms\b|head ?count|man ?power/],["monitor",/monitor(?!ing)/],["desktop",/desktop|bos ?pc|back ?office|\bpc\b|hp 280/],
+  ["hooter",/hooter/],["ack",/\back\b|acknowledg/],["sensor",/sensor/]];
+ for(const [k,re] of T) if(re.test(s)) return k; return "";}
+function devNo(n){const m=String(n||"").match(/(\d+)\s*$/);return m?+m[1]:0}
+/* pairs Excel rows X with target rows R (same type; numbered ones by number, then in order). Returns [[x,r],...] */
+function devPair(X,R,nameOf){const used=new Set(),out=[];const by={};R.forEach((r,i)=>{const k=devKey(nameOf(r));if(k)(by[k]=by[k]||[]).push(i)});
+ const nk=v=>String(v||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+ X.forEach(x=>{let j=R.findIndex((r,i)=>!used.has(i)&&nk(nameOf(r))===nk(x.name));
+  if(j<0){const k=devKey(x.name),L=(by[k]||[]).filter(i=>!used.has(i));if(L.length){const no=devNo(x.name),all=by[k];j=no&&all[no-1]!==undefined&&!used.has(all[no-1])?all[no-1]:L[0]}}
+  if(j>=0){used.add(j);out.push([x,R[j]])}else out.push([x,null])});return out}
 const IP_DEV=/vsat|\bl2\b|\bpoe\b|fore ?court|price sign|head count|desktop|cabinet|cctv|camera|\bcam\b|nvr|dvr|\bipc\b|industrial pc|fcc|forecourt|controller|atg|\bpc\b|computer|bos|router|switch|access point|\bap\b|wifi|wi-fi|ups|printer|\bopt\b|outdoor payment|edc|pos\b|mms|ams|activity monitoring|display|server|firewall|modem|tablet|kiosk|instrument panel|epaper|e-paper|biometric|vms|lan|dispens|\bdu\b|tank|probe|gateway|smart|sensor hub|instrument/i;
 const IP_NO=/cable|junction|mounting|holder|bracket|\bpole\b|\block\b|\bcap\b|\bcpl\b|coupler|probe|float|sensor|\bkit\b|\bhdd\b|hard disk|\bmonitor\b|\brack\b|seal[ae]nt|\bpipe\b|annunciator|\back\.?\s*switch|hooter|battery|connector|patch cord|conduit|gland|screw|\bmount\b/i;
 const IP_CCTV=/cctv|camera|\bcam\b|nvr|dvr/i;
@@ -76,8 +90,8 @@ function ipScheme(){
   /* serial numbers / IPs from Excel files in the site's subfolders: fills empty boxes, adds devices not in the list */
   const ipFromExcel=async auto=>{ try{ const j=await (await fetch("/api/ipscheme?ro="+encodeURIComponent(site.code),{credentials:"same-origin",cache:"no-store"})).json();
       const X=((j&&j.excel)||{}).rows||[]; if(!X.length){ if(!auto) toast("No serial no. / IP Excel found in this site's subfolders"); return; }
-      const nk=v=>String(v||"").toLowerCase().replace(/[^a-z0-9]/g,""); let add=0,fill=0;
-      X.forEach(x=>{ const r=st.rows.find(r=>r.net===x.net&&nk(r.name)===nk(x.name));
+      let add=0,fill=0;
+      devPair(X,st.rows,r=>r.name).forEach(([x,r])=>{
         if(r){ ["ip","sn","make","model","gw","mask"].forEach(f=>{ if(!r[f]&&x[f]){ r[f]=x[f]; fill++; } }); }
         else { st.rows.push({name:x.name,net:x.net,ip:x.ip||"",gw:x.gw||"",mask:x.mask||"",port:"",make:x.make||"",model:x.model||"",sn:x.sn||""}); add++; } });
       draw(); toast((auto?"Filled from site Excel: ":"")+add+" devices added, "+fill+" values filled – check and Save"); }catch(err){ if(!auto) toast("Could not read the Excel: "+errText(err)); } };
