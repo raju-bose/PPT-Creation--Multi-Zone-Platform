@@ -125,17 +125,17 @@ async function fetchSub(){const ro=CUR;if(!ro)return;try{const r=await (await fe
 const SCH={};
 /* device type from a name: "C1121X-8PLTEP ROUTER" and "Router" both → router; cameras of every kind → camera */
 function devKey(n){const s=String(n||"").toLowerCase();
- const T=[["poe",/poe/],["l2",/\bl2\b|managed switch|lan switch|ms120-24(?!p)/],["router",/router|c11\d\d/],["wifi",/wi-?fi|access point|\bap\b/],["nvr",/\bnvr\b|video recorder/],["hdd",/\bhdd\b|hard dis/],
-  ["camera",/camera|\bcam\b|dome|bullet|varifocal|ptz/],["atg",/\batg\b|tank gaug|in-tank/],["fcc",/\bfcc\b|fore ?court controller/],["opt",/\bopt\b|payment terminal/],["ipc",/\bipc\b|industrial pc/],
+ const T=[["fpl",/fill pipe/],["rpl",/riser/],["lock",/\block\b|padlock/],["poe",/poe/],["l2",/\bl2\b|managed switch|lan switch|ms120-24(?!p)/],["router",/router|c11\d\d/],["wifi",/wi-?fi|access point|\bap\b/],["nvr",/\bnvr\b|video recorder/],["hdd",/\bhdd\s*-?\s*\d*\b|hard dis/],
+  ["acc",/junction box|mounting|bracket/],["camera",/camera|\bcam\b|cctv|dome|bullet|varifocal|ptz/],["atg",/\batg\b|tank gaug|in-tank/],["fcc",/\bfcc\b|fore ?court controller/],["opt",/\bopt\b|payment terminal/],["ipc",/\bipc\b|industrial pc/],
   ["ams",/\bams\b|activity monitoring/],["eps",/\beps\b|price sign/],["mms",/\bmms\b|head ?count|man ?power/],["monitor",/monitor(?!ing)/],["desktop",/desktop|bos ?pc|back ?office|\bpc\b|hp 280/],
   ["hooter",/hooter/],["ack",/\back\b|acknowledg/],["sensor",/sensor/]];
  for(const [k,re] of T) if(re.test(s)) return k; return "";}
-function devNo(n){const m=String(n||"").match(/(\d+)\s*$/);return m?+m[1]:0}
+function devNo(n){const t=String(n||"");const m=t.match(/(\d+)\s*$/)||t.match(/(?:cctv|camera|cam|l2|hdd|opt|du)\s*[-#]?\s*(\d+)/i);return m?+m[1]:0}
 /* pairs Excel rows X with target rows R (same type; numbered ones by number, then in order). Returns [[x,r],...] */
 function devPair(X,R,nameOf){const used=new Set(),out=[];const by={};R.forEach((r,i)=>{const k=devKey(nameOf(r));if(k)(by[k]=by[k]||[]).push(i)});
  const nk=v=>String(v||"").toLowerCase().replace(/[^a-z0-9]/g,"");
  X.forEach(x=>{let j=R.findIndex((r,i)=>!used.has(i)&&nk(nameOf(r))===nk(x.name));
-  if(j<0){const k=devKey(x.name),L=(by[k]||[]).filter(i=>!used.has(i));if(L.length){const no=devNo(x.name),all=by[k];j=no&&all[no-1]!==undefined&&!used.has(all[no-1])?all[no-1]:L[0]}}
+  if(j<0){const k=devKey(x.name)||(x.net==="cctv"?"camera":""),L=(by[k]||[]).filter(i=>!used.has(i));if(L.length){const no=devNo(x.name),all=by[k];j=no&&all[no-1]!==undefined&&!used.has(all[no-1])?all[no-1]:L[0]}}
   if(j>=0){used.add(j);out.push([x,R[j]])}else out.push([x,null])});return out}
 const schN=x=>String(x||'').toLowerCase().replace(/\s+\d+$/,'').replace(/[^a-z0-9]/g,'');
 function ipFill(s){const ro=s.ro;if(SCH[ro]===undefined){SCH[ro]=null;fetch('/api/ipscheme?ro='+encodeURIComponent(ro),{credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(j=>{SCH[ro]=j&&j.ok?j:{rows:[]};if(CUR===ro&&((j.rows||[]).length||((j.excel||{}).rows||[]).length))render()}).catch(()=>{SCH[ro]={rows:[]}});return}
