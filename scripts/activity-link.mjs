@@ -77,3 +77,15 @@ if (!s.includes('id="activity-link"')) {
     fs.writeFileSync(f, t); console.log('site-pct: applied');
   }
 }
+
+// % on each subfolder tile: photos uploaded vs photo places that subfolder has in this site's PPT.
+{
+  let t = fs.readFileSync(f, 'utf8');
+  const a = '"</b><span>"+x.length+" photo"+(x.length===1?"":"s")+"</span></div></button>"';
+  if (!t.includes('data-fold-pct')) {
+    if (!t.includes(a) || !t.includes('function gt(){')) { console.error('fold-pct: anchor missing'); process.exit(1); }
+    t = t.replace('function gt(){', 'const __fpC={};function __fp(e,g,n){try{const k=JSON.stringify(ht(e));let m=__fpC[k];if(!m){m={};ke(e).pages.forEach(p=>p.slots.forEach(s=>{if(!s.doc)m[s.f]=(m[s.f]||0)+1}));__fpC[k]=m}const key=M0(g.name),need=key?m[key]||0:0;return need?Math.min(100,Math.round(n*100/need)):(n?100:0)}catch(_){return n?100:0}}function gt(){');
+    t = t.replace(a, '"</b><span>"+x.length+" photo"+(x.length===1?"":"s")+(function(p){return\' \\xB7 <b data-fold-pct style="color:\'+(p===100?"#2e7d32":p?"#ef6c00":"#9e9e9e")+\'">\'+p+"%</b>"})(__fp(e,g,x.length))+"</span></div></button>"');
+    fs.writeFileSync(f, t); console.log('fold-pct: applied');
+  }
+}
