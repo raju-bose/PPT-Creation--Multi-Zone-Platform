@@ -11,7 +11,10 @@ const ROLE: Record<string, string> = { ppt: 'Admin (PPT team)', uploader: 'Engin
 export async function POST(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
   if (!s) return json({ ok: false, error: 'Please sign in again.' }, 401);
-  if (s.role !== 'ppt' || !s.owner) return json({ ok: false, error: 'Only the owners (Raju Bose, Vinay Limaye, Avinash) can open Users & passwords.' }, 403);
+  // owner from the database too, so a sign-in made before the owner flag was set still gets the tab
+  let owner = !!s.owner;
+  if (!owner) { const { data: me } = await sb().from('app_users').select('is_owner,role,active').ilike('login_id', String(s.name || '')).maybeSingle(); owner = !!(me && (me as any).is_owner && (me as any).active !== false); }
+  if (!owner) return json({ ok: false, error: 'Only the owners (Raju Bose, Vinay Limaye, Avinash) can open Users & passwords.' }, 403);
   let b: any = {};
   try { b = JSON.parse((await req.text()) || '{}'); } catch {}
   if (b.ping) return json({ ok: true });
