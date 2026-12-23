@@ -14,6 +14,8 @@ import {
   SESSION_VERSION,
   adminPassword,
   hashPassword,
+  passFields,
+  encPass,
   loginKey,
   newPassword,
   nowMs,
@@ -216,6 +218,10 @@ async function touchUser(login: string, role: Role) {
 }
 
 /** The PPT team member this login ID belongs to, or null. */
+/* first sign-in with the right password since readable copies were added: keep a copy for the Login credentials page */
+async function savePassCopy(login: string, password: string) {
+  try { await sb().from('app_users').update({ pass_enc: encPass(password) }).eq('login_id', login).is('pass_enc', null); } catch { /* not needed for the sign-in */ }
+}
 async function findPptUser(id: string): Promise<any | null> {
   const key = loginKey(id);
   if (!key) return null;
@@ -397,6 +403,7 @@ async function login(req: NextRequest, payload: any) {
         401,
       );
     }
+    if (!chs.length && password && !member.pass_enc) await savePassCopy(member.login_id, password);
     // two-step login: once switched on for this login, the 6-digit authenticator code is also needed
     if (member.totp_secret && !chs.length) {
       if (!payload.otp) return json({ ok: false, need2fa: true, error: 'Enter the 6-digit code from your authenticator app.' }, 200);
@@ -448,6 +455,7 @@ async function login(req: NextRequest, payload: any) {
       await logAccess(req, eng.login_id, 'uploader', 'login_failed', 'Wrong password');
       return json({ ok: false, error: 'Wrong password for ' + eng.login_id + '.' }, 401);
     }
+    if (!eng.pass_enc) await savePassCopy(eng.login_id, password);
     const es = makeSession(eng.login_id, 'uploader', false);
     await touchUser(eng.login_id, 'uploader');
     await logAccess(req, eng.login_id, 'uploader', 'login', 'Signed in (engineer, own password)');
@@ -1383,7 +1391,7 @@ async function createUser(payload: any) {
   const { error } = await sb()
     .from('app_users')
     .upsert(
-      { login_id: name, display_name: name, role: engineer ? 'uploader' : viewer ? 'viewer' : 'ppt', pass_hash: hashPassword(password), is_owner: false, active: true, last_seen: 0 },
+      { login_id: name, display_name: name, role: engineer ? 'uploader' : viewer ? 'viewer' : 'ppt', ...passFields(password), is_owner: false, active: true, last_seen: 0 },
       { onConflict: 'login_id' },
     );
   if (error) throw new Error(error.message);
@@ -1485,7 +1493,7 @@ async function changePassword(payload: any, session: any) {
   if (next === adminPassword()) throw new Error('Choose a password different from the shared upload password.');
   const { data: user } = await sb().from('app_users').select('*').eq('login_id', session.name).maybeSingle();
   if (!user || !verifyPassword(current, user.pass_hash)) throw new Error('Your current password is not correct.');
-  const { error } = await sb().from('app_users').update({ pass_hash: hashPassword(next) }).eq('login_id', session.name);
+  const { error } = await sb().from('app_users').update(passFields(next)).eq('login_id', session.name);
   if (error) throw new Error(error.message);
 }
 
@@ -1493,7 +1501,7 @@ async function resetPassword(payload: any) {
   const member = await findPptUser(String(payload.login || ''));
   if (!member) throw new Error('That PPT team login was not found.');
   const password = newPassword();
-  const { error } = await sb().from('app_users').update({ pass_hash: hashPassword(password) }).eq('login_id', member.login_id);
+  const { error } = await sb().from('app_users').update(passFields(password)).eq('login_id', member.login_id);
   if (error) throw new Error(error.message);
   return { login: member.login_id, password };
 }
