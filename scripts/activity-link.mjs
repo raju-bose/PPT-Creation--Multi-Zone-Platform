@@ -34,12 +34,18 @@ if (!s.includes('id="activity-link"')) {
   }
 }
 
+// The minified names in app.js change from build to build, so every patch below finds them with a pattern.
+const mustMatch = (t, re, tag) => { const m = t.match(re); if (!m) { console.error(tag + ': anchor missing'); process.exit(1); } return m; };
+const SV = (t) => mustMatch(t, /\((\w+)\.canPPT\?'<button class="btn pri" data-act="ppt-site">/, 'state-var')[1];
+
 // "Delete site" on the open site: Admins only (the server refuses everyone else too).
 {
   let t = fs.readFileSync(f, 'utf8');
-  const a = `(A?'<span id="del-site-slot">`;
-  if (t.includes(a)) { t = t.split(a).join(`(A&&i.isOwner?'<span id="del-site-slot">`); fs.writeFileSync(f, t); console.log('admin-delete: applied'); }
-  else if (!t.includes(`(A&&i.isOwner?'<span id="del-site-slot">`)) { console.error('admin-delete: anchor missing'); process.exit(1); }
+  if (!/&&\w+\.isOwner\?'<span id="del-site-slot">/.test(t)) {
+    const S = SV(t);
+    const m = mustMatch(t, /\((\w+)\?'<span id="del-site-slot">/, 'admin-delete');
+    t = t.replace(m[0], `(${m[1]}&&${S}.isOwner?'<span id="del-site-slot">`); fs.writeFileSync(f, t); console.log('admin-delete: applied');
+  }
 }
 
 // Same % everywhere: the platform sends, per site, which folders its % counts (the folder-card rule), so the
@@ -47,9 +53,11 @@ if (!s.includes('id="activity-link"')) {
 {
   let t = fs.readFileSync(f, 'utf8');
   if (!t.includes('window.__reqF=')) {
-    const a = 'function B0(t){const e=t.subfolders||[],o=R0(t.id)';
-    if (!t.includes(a)) { console.error('same-pct: anchor missing'); process.exit(1); }
-    t = t.replace(a, 'window.__reqF=function(t){return(t.subfolders||[]).filter(A=>{const g=M0(A.name),x=g?D0[g]:null;return!(x&&(x.table||x.opt||!es(t,g))||He.test(Y0(A.name)))}).map(A=>String(A.id))};window.__S0=()=>i;window.__A0=A0;' + a);
+    const S = SV(t);
+    const m = mustMatch(t, /function (\w+)\((\w+)\)\{const (\w+)=\2\.subfolders\|\|\[\],(\w+)=(\w+)\(\2\.id\),(\w+)=\{\};[^;]*;const \w+=\3\.filter\((\w+)=>\{(.*?)\|\|\(\6\[\7\.id\]\|\|\[\]\)\.length\}\)/, 'same-pct');
+    const [all, , T, , , , , A, body] = m;
+    const api = mustMatch(t, /async function (\w+)\((\w+),(\w+)\)\{const \w+=Object\.assign\(\{\},\3\|\|\{\},\{action:\2/, 'same-pct-api')[1];
+    t = t.replace(all, `window.__reqF=function(${T}){return(${T}.subfolders||[]).filter(${A}=>{${body}}).map(${A}=>String(${A}.id))};window.__S0=()=>${S};window.__A0=${api};` + all);
     t += '\n;(function(){var busy=0;function run(){try{var S=window.__S0&&window.__S0();if(busy||!S||!S.canPPT||!S.loaded||!S.loaded.sites||!S.sites||!S.sites.length)return;var k="phreq:"+(window.PRJ_MODE?"p":"n"),old={};try{old=JSON.parse(localStorage.getItem(k)||"{}")}catch(e){}var items=[],now={};S.sites.forEach(function(s){if(String(s.id).indexOf("~")===0)return;var r=window.__reqF(s),h=r.join(",");now[s.id]=h;if(old[s.id]!==h)items.push({id:s.id,req:r})});if(!items.length)return;busy=1;var send=items.slice(0,300);window.__A0("syncReq",{items:send}).then(function(){send.forEach(function(x){old[x.id]=now[x.id]});localStorage.setItem(k,JSON.stringify(old))}).catch(function(){}).then(function(){busy=0})}catch(e){busy=0}}setTimeout(run,8000);setInterval(run,120000);})();\n';
     fs.writeFileSync(f, t);
     console.log('same-pct: applied');
@@ -59,10 +67,10 @@ if (!s.includes('id="activity-link"')) {
 // Show the folder % as a number on each site folder card (same number as the dashboard).
 {
   let t = fs.readFileSync(f, 'utf8');
-  const a = '<div class="meta"><span>\'+x.done+"/"+x.total+" subfolders \\xB7 "';
   if (!t.includes('data-card-pct')) {
-    if (!t.includes(a)) { console.error('card-pct: anchor missing'); process.exit(1); }
-    t = t.replace(a, '<div class="meta"><span><b data-card-pct style="color:var(--fc,#1565c0);font-size:14px">\'+x.pct+"%</b> \\xB7 "+x.done+"/"+x.total+" subfolders \\xB7 "');
+    const m = mustMatch(t, /<div class="meta"><span>'\+(\w+)\.done\+"\/"\+\1\.total\+" subfolders \\xB7 "/, 'card-pct');
+    const x = m[1];
+    t = t.replace(m[0], `<div class="meta"><span><b data-card-pct style="color:var(--fc,#1565c0);font-size:14px">'+${x}.pct+"%</b> \\xB7 "+${x}.done+"/"+${x}.total+" subfolders \\xB7 "`);
     fs.writeFileSync(f, t); console.log('card-pct: applied');
   }
 }
@@ -70,10 +78,10 @@ if (!s.includes('id="activity-link"')) {
 // Show the folder % inside an opened site folder too (header line).
 {
   let t = fs.readFileSync(f, 'utf8');
-  const a = '"</h2><p>"+o.done+" of "+o.total+" subfolders have photos';
   if (!t.includes('data-site-pct')) {
-    if (!t.includes(a)) { console.error('site-pct: anchor missing'); process.exit(1); }
-    t = t.replace(a, '"</h2><p><b data-site-pct style=\\"font-size:20px;color:"+(o.pct===100?"var(--ok,#2e7d32)":"var(--b1,#1565c0)")+"\\">"+o.pct+"%</b> done \\xB7 "+o.done+" of "+o.total+" subfolders have photos');
+    const m = mustMatch(t, /"<\/h2><p>"\+(\w+)\.done\+" of "\+\1\.total\+" subfolders have photos/, 'site-pct');
+    const o = m[1];
+    t = t.replace(m[0], `"</h2><p><b data-site-pct style=\\"font-size:20px;color:"+(${o}.pct===100?"var(--ok,#2e7d32)":"var(--b1,#1565c0)")+"\\">"+${o}.pct+"%</b> done \\xB7 "+${o}.done+" of "+${o}.total+" subfolders have photos`);
     fs.writeFileSync(f, t); console.log('site-pct: applied');
   }
 }
@@ -81,11 +89,17 @@ if (!s.includes('id="activity-link"')) {
 // % on each subfolder tile: photos uploaded vs photo places that subfolder has in this site's PPT.
 {
   let t = fs.readFileSync(f, 'utf8');
-  const a = '"</b><span>"+x.length+" photo"+(x.length===1?"":"s")+"</span></div></button>"';
   if (!t.includes('data-fold-pct')) {
-    if (!t.includes(a) || !t.includes('function gt(){')) { console.error('fold-pct: anchor missing'); process.exit(1); }
-    t = t.replace('function gt(){', 'const __fpC={};function __fp(e,g,n){try{const k=JSON.stringify(ht(e));let m=__fpC[k];if(!m){m={};ke(e).pages.forEach(p=>p.slots.forEach(s=>{if(!s.doc)m[s.f]=(m[s.f]||0)+1}));__fpC[k]=m}const key=M0(g.name),need=key?m[key]||0:0;return need?Math.min(100,Math.round(n*100/need)):(n?100:0)}catch(_){return n?100:0}}function gt(){');
-    t = t.replace(a, '"</b><span>"+x.length+" photo"+(x.length===1?"":"s")+(function(p){return\' \\xB7 <b data-fold-pct style="color:\'+(p===100?"#2e7d32":p?"#ef6c00":"#9e9e9e")+\'">\'+p+"%</b>"})(__fp(e,g,x.length))+"</span></div></button>"');
+    const kh = mustMatch(t, /function (\w+)\((\w+)\)\{const (\w+)=(\w+)\(\2\);return \w+\(\3\.du,\3\.tank,\3\.prods\)\}/, 'fold-pct-ke');
+    const [kAll, KE, , , HT] = kh;
+    const mm = mustMatch(t, /function \w+\((\w+)\)\{const (\w+)=\1\.subfolders\|\|\[\],\w+=\w+\(\1\.id\),\w+=\{\};[^;]*;const \w+=\2\.filter\((\w+)=>\{const \w+=(\w+)\(\3\.name\)/, 'fold-pct-m0');
+    const M0 = mm[4];
+    const tile = mustMatch(t, /'<div class="folds">'\+\w+\((\w+)\)\.map\((\w+)=>\{const (\w+)=\w+\.byF\[\2\.id\]/, 'fold-pct-tile');
+    const [, E, G, X] = tile;
+    const re2 = new RegExp('"</b><span>"\\+' + X + '\\.length\\+" photo"\\+\\(' + X + '\\.length===1\\?"":"s"\\)\\+"</span></div></button>"');
+    const m2 = mustMatch(t, re2, 'fold-pct');
+    t = t.replace(kAll, kAll + `;window.__fpC={};window.__fp=function(e,g,n){try{const k=JSON.stringify(${HT}(e));let m=window.__fpC[k];if(!m){m={};${KE}(e).pages.forEach(p=>p.slots.forEach(s=>{if(!s.doc)m[s.f]=(m[s.f]||0)+1}));window.__fpC[k]=m}const key=${M0}(g.name),need=key?m[key]||0:0;return need?Math.min(100,Math.round(n*100/need)):(n?100:0)}catch(_){return n?100:0}};`);
+    t = t.replace(m2[0], `"</b><span>"+${X}.length+" photo"+(${X}.length===1?"":"s")+(function(p){return' \\xB7 <b data-fold-pct style="color:'+(p===100?"#2e7d32":p?"#ef6c00":"#9e9e9e")+'">'+p+"%</b>"})(window.__fp(${E},${G},${X}.length))+"</span></div></button>"`);
     fs.writeFileSync(f, t); console.log('fold-pct: applied');
   }
 }
@@ -96,5 +110,19 @@ if (!s.includes('id="activity-link"')) {
   if (!t.includes('fold-del-admin-only')) {
     t += '\n;(function(){var st=document.createElement("style");st.id="fold-del-admin-only";st.textContent="body:not(.is-owner) .fold-del,body:not(.is-owner) [data-act=\\"del-folder\\"],body:not(.is-owner) #del-folder-slot{display:none!important}";(document.head||document.documentElement).appendChild(st);})();\n';
     fs.writeFileSync(f, t); console.log('fold-del-admin-only: applied');
+  }
+}
+
+// Clearance mails in the PPT: white margins around the mail are cut off and the page is drawn sharper, so the mail fills its slide and can be read.
+{
+  let t = fs.readFileSync(f, 'utf8');
+  if (!t.includes('__clrTrim')) {
+    const re = /(\w+)\[(\w+)\]\.push\(\.\.\.\(await (\w+)\((\w+),\4\.type\|\|\((\w+)\((\w+)\)\?"application\/pdf":"image\/jpeg"\),\2==="20 Checklist"\?1300:1500,\6\.fileName,\2==="20 Checklist"\?0:1\)\)\.slice\(0,\2==="20 Checklist"\?1\/0:1\)\)/;
+    const m = t.match(re);
+    if (!m) { console.error('clr-trim: anchor missing'); process.exit(1); }
+    const [all, arr, k, fn, b, isPdf, p] = m;
+    t = t.replace(all, `${arr}[${k}].push(...(await window.__clrTrim(${k},(await ${fn}(${b},${b}.type||(${isPdf}(${p})?"application/pdf":"image/jpeg"),${k}==="20 Checklist"?1300:2200,${p}.fileName,${k}==="20 Checklist"?0:1)).slice(0,${k}==="20 Checklist"?1/0:1))))`);
+    t += '\n;window.__clrTrim=async function(f,pages){if(f==="20 Checklist"||!/^17/.test(String(f)))return pages;const out=[];for(const pg of pages){try{const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=pg.du});const W=im.naturalWidth,H=im.naturalHeight,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");x.drawImage(im,0,0);const d=x.getImageData(0,0,W,H).data;let x0=W,y0=H,x1=-1,y1=-1;for(let y=0;y<H;y+=2)for(let X=0;X<W;X+=2){const o=(y*W+X)*4;if(d[o]<232||d[o+1]<232||d[o+2]<232){if(X<x0)x0=X;if(X>x1)x1=X;if(y<y0)y0=y;if(y>y1)y1=y}}if(x1<0){out.push(pg);continue}const pad=Math.round(Math.max(W,H)*0.015);x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(W,x1+pad);y1=Math.min(H,y1+pad);const w=x1-x0,h=y1-y0;if(w*h>W*H*0.92){out.push(pg);continue}const c2=document.createElement("canvas");c2.width=w;c2.height=h;const x2=c2.getContext("2d");x2.fillStyle="#fff";x2.fillRect(0,0,w,h);x2.drawImage(c,x0,y0,w,h,0,0,w,h);out.push({du:c2.toDataURL("image/jpeg",0.88),w,h});c.width=c.height=c2.width=c2.height=0}catch(e){out.push(pg)}}return out};\n';
+    fs.writeFileSync(f, t); console.log('clr-trim: applied');
   }
 }

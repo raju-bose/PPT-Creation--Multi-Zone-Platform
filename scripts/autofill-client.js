@@ -61,11 +61,39 @@ function merge(a,b){   // later file wins
   return a;
 }
 function excelFiles(site){
-  const ok=new Set([SERIAL_F].concat(TABLE_NAMES));
-  const byId={}; (site.subfolders||[]).forEach(f=>byId[f.id]=tplName(f.name));
-  return photosOf(site.id).filter(p=>isExcel(p.fileName) && ok.has(byId[p.folderId])).sort((a,b)=>(a.uploadedAt||0)-(b.uploadedAt||0));
+  // the serial-number / device IP Excel can be in any subfolder (14.1 Device Serial Numbers, 12 IP Scheme, 15.1 CCTV IP Details …);
+  // files without serial-number columns are skipped when read
+  const ids=new Set((site.subfolders||[]).map(f=>f.id));
+  return photosOf(site.id).filter(p=>isExcel(p.fileName) && ids.has(p.folderId)).sort((a,b)=>(a.uploadedAt||0)-(b.uploadedAt||0));
 }
-const fileKey=site=>excelFiles(site).map(p=>p.id+":"+(p.uploadedAt||0)).join("|");
+// "ip" keeps a key even with no Excel, so the serial numbers saved in 🌐 IP Scheme are also read
+const fileKey=site=>"ip|"+excelFiles(site).map(p=>p.id+":"+(p.uploadedAt||0)).join("|");
+/* serial numbers / make / model saved in 🌐 IP Scheme (or read by the server from the site's Excel files) fill what the Excel left empty */
+async function ipSchemeData(site){
+  try{
+    const r=await (await fetch("/api/ipscheme?ro="+encodeURIComponent(site.code),{credentials:"same-origin",cache:"no-store"})).json();
+    if(!r||!r.ok) return null;
+    const rows=[].concat(r.rows||[], (r.excel&&r.excel.rows)||[]);
+    const D={devices:[],cams:[],gateway:"",nvrIp:""};
+    rows.forEach(x=>{ const name=val(x.name); if(!name) return; const sn=val(x.sn||x.serial), mk=val(x.make), md=val(x.model), ip=((String(x.ip||"").match(IP))||[])[1]||"";
+      if(!sn && !mk && !md && !ip) return;
+      const m=name.match(/^(?:ip\s*)?cam(?:era)?\s*-?\s*0*(\d+)\b/i);
+      if(m && x.net!=="main"){ const no=+m[1]; const c=D.cams.find(c=>c.no===no); if(c){ c.serial=c.serial||sn; c.make=c.make||mk; c.model=c.model||md; c.ip=c.ip||ip; } else D.cams.push({no,name,make:mk,model:md,serial:sn,ip,user:"",pass:"",gw:val(x.gw),subnet:val(x.mask),loc:""}); return; }
+      const key=nk(name), d=D.devices.find(d=>d.key===key);
+      if(d){ d.serial=d.serial||sn; d.make=d.make||mk; d.model=d.model||md; d.ip=d.ip||ip; } else D.devices.push({name,key,make:mk,model:md,serial:sn,ip,date:""});
+      if(/^nvr/i.test(name) && ip) D.nvrIp=D.nvrIp||ip;
+    });
+    D.cams.sort((a,b)=>a.no-b.no);
+    return (D.devices.length||D.cams.length)? D : null;
+  }catch(e){ return null; }
+}
+function fillFrom(A,B){   // values of B fill only what A left empty
+  if(!A) return B; if(!B) return A;
+  B.devices.forEach(d=>{ const a=A.devices.find(x=>x.key===d.key); if(a){ ["make","model","serial","ip"].forEach(k=>{ if(!a[k]&&d[k]) a[k]=d[k]; }); } else A.devices.push(d); });
+  B.cams.forEach(c=>{ const a=A.cams.find(x=>x.no===c.no); if(a){ ["make","model","serial","ip"].forEach(k=>{ if(!a[k]&&c[k]) a[k]=c[k]; }); } else A.cams.push(c); });
+  A.cams.sort((a,b)=>a.no-b.no); A.nvrIp=A.nvrIp||B.nvrIp; A.gateway=A.gateway||B.gateway;
+  return A;
+}
 async function load(site){
   const key=fileKey(site); const cur=store[site.id];
   if(cur && cur.key===key && (cur.data!==undefined || cur.loading)) return cur.loading||cur.data;
@@ -80,6 +108,8 @@ async function load(site){
           if(d.devices.length||d.cams.length){ D=merge(D,d); names.push(p.fileName); } }catch(e){ st.err=errText(e); }
       }
     }catch(e){ st.err=errText(e); }
+    const IPD=await ipSchemeData(site);
+    if(IPD){ D=fillFrom(D,IPD); names.push("🌐 IP Scheme"); }
     st.data=D; st.files=names; st.loading=null; return D;
   })();
   return st.loading;
@@ -439,7 +469,7 @@ function summary(site){
   const st=store[site.id]; const D=st&&st.data;
   if(!fileKey(site)) return {ok:false,html:'No serial-number Excel in <b>14.1 Device Serial Numbers</b>. Upload the “Device and CCTV Sr no Sheet” there, or every make / model / serial number / IP in the tables is shown as “-”.'};
   if(!st || st.data===undefined) return {ok:true,html:"Reading the serial-number Excel…"};
-  if(!D) return {ok:false,html:'The Excel in <b>14.1 Device Serial Numbers</b> could not be read'+(st.err? " ("+esc(st.err)+")" : "")+'. It needs the columns MATERIAL, MAKE, MODEL, SERIAL NO. – the tables are shown with “-”.'};
+  if(!D) return {ok:false,html:'No serial numbers found: no Excel with the columns MATERIAL, MAKE, MODEL, SERIAL NO. in any subfolder, and none in 🌐 IP Scheme'+(st.err? " ("+esc(st.err)+")" : "")+'. The tables are shown with “-”.'};
   const sn=D.devices.filter(d=>d.serial).length, cs=D.cams.filter(c=>c.serial).length;
   return {ok:true,html:'Tables are filled from <b>'+esc(st.files.join(", "))+'</b>: '+sn+' device serial number'+(sn===1?"":"s")+' and '+cs+' camera'+(cs===1?"":"s")+
     '. A device with no entry in the Excel is shown as “-”.'+(D.gateway? "" : '<br><span style="color:var(--ink-2)">The “Gateway:-” cell of the device sheet is empty, so the NRO gateway on page 12 is shown as “-”.</span>')};
@@ -587,7 +617,7 @@ function excelState(site){
   if(!fileKey(site)) return {ok:false,text:"No serial-number Excel yet",sub:"Upload it to 14.1 Device Serial Numbers – the tables are filled from it automatically."};
   const st=store[site.id];
   if(!st || st.key!==fileKey(site) || st.data===undefined){ load(site).then(()=>{ if(S.siteId===site.id) decorate(); }).catch(()=>{}); return {ok:true,text:"Reading the serial-number Excel…",sub:""}; }
-  if(!st.data) return {ok:false,text:"The Excel could not be read",sub:"It needs the columns MATERIAL, MAKE, MODEL, SERIAL NO."};
+  if(!st.data) return {ok:false,text:"No serial numbers found",sub:"Upload the serial-number Excel to any subfolder (e.g. 14.1 or Device IP), or enter them in 🌐 IP Scheme."};
   const d=st.data.devices.filter(x=>x.serial).length, c=st.data.cams.filter(x=>x.serial).length;
   return {ok:true,data:true,text:"Serial numbers read automatically",sub:d+" device serial number"+(d===1?"":"s")+" · "+c+" camera"+(c===1?"":"s")+" from "+st.files.join(", ")};
 }
