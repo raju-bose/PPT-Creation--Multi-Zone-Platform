@@ -259,10 +259,9 @@ function makeSession(name: string, role: Role, owner: boolean) {
   return { uid: name, name, role, owner, v: SESSION_VERSION, exp: Date.now() + SESSION_MS };
 }
 
-/** Only the three admins (Raju Bose, Avinash, Vinay Limaye) may create new logins. */
-const USER_CREATORS = ['raju bose', 'avinash', 'vinay limaye'];
+/** Only Admins (is_owner) may create new logins. */
 function canCreateUsers(sess: any) {
-  return !!sess && sess.role === 'ppt' && (!!sess.owner || USER_CREATORS.includes(String(sess.name || '').trim().toLowerCase()));
+  return !!sess && sess.role === 'ppt' && !!sess.owner;
 }
 
 function userOut(sess: any) {
