@@ -73,12 +73,13 @@ async function ipSchemeData(site){
   try{
     const r=await (await fetch("/api/ipscheme?ro="+encodeURIComponent(site.code),{credentials:"same-origin",cache:"no-store"})).json();
     if(!r||!r.ok) return null;
-    const rows=[].concat(r.rows||[], (r.excel&&r.excel.rows)||[]);
+    const seen=new Set(), rows=[].concat(r.rows||[], (r.excel&&r.excel.rows)||[]).filter(x=>{ const k=nk(x&&x.name); if(!k||seen.has(k)) return false; seen.add(k); return true; });
     const D={devices:[],cams:[],gateway:"",nvrIp:""};
     rows.forEach(x=>{ const name=val(x.name); if(!name) return; const sn=val(x.sn||x.serial), mk=val(x.make), md=val(x.model), ip=((String(x.ip||"").match(IP))||[])[1]||"";
       if(!sn && !mk && !md && !ip) return;
       const m=name.match(/^(?:ip\s*)?cam(?:era)?\s*-?\s*0*(\d+)\b/i);
-      if(m && x.net!=="main"){ const no=+m[1]; const c=D.cams.find(c=>c.no===no); if(c){ c.serial=c.serial||sn; c.make=c.make||mk; c.model=c.model||md; c.ip=c.ip||ip; } else D.cams.push({no,name,make:mk,model:md,serial:sn,ip,user:"",pass:"",gw:val(x.gw),subnet:val(x.mask),loc:""}); return; }
+      const isCam=x.net==="cctv" && !/nvr|recorder|hdd|switch|poe|monitor/i.test(name) && /cam|dome|bullet|varifocal|ptz|fisheye/i.test(name);
+      if((m && x.net!=="main") || isCam){ const no=m? +m[1] : D.cams.length+1; const c=D.cams.find(c=>c.no===no); if(c){ c.serial=c.serial||sn; c.make=c.make||mk; c.model=c.model||md; c.ip=c.ip||ip; } else D.cams.push({no,name,make:mk,model:md,serial:sn,ip,user:"",pass:"",gw:val(x.gw),subnet:val(x.mask),loc:""}); return; }
       const key=nk(name), d=D.devices.find(d=>d.key===key);
       if(d){ d.serial=d.serial||sn; d.make=d.make||mk; d.model=d.model||md; d.ip=d.ip||ip; } else D.devices.push({name,key,make:mk,model:md,serial:sn,ip,date:""});
       if(/^nvr/i.test(name) && ip) D.nvrIp=D.nvrIp||ip;
@@ -116,9 +117,35 @@ async function load(site){
 }
 
 /* ---------- look up a device ---------- */
+/* full material names ("C1121X-8PLTEP ROUTER", "FORE COURT CONTROLLER", "INDUSTRIAL PC" …) → the short key the tables look for */
+function canonKey(name,cnt){
+  const n=String(name||"").toLowerCase(), k=nk(name), num=(n.match(/(\d+)\s*$/)||[])[1]||"";
+  const nx=t=>{ cnt[t]=(cnt[t]||0)+1; return t+(num||cnt[t]); };
+  if(/^eps|electronicpricesign/.test(k)||/\beps\b/.test(n)){
+    if(/p1/.test(k)) return "epsp1"; if(/d1/.test(k)) return "epsd1"; if(/p2/.test(k)) return "epsp2"; if(/d2/.test(k)) return "epsd2";
+    if(/base|controller|master|unit$|serialconverter/.test(k)) return "epsbase"; return "";
+  }
+  if(/router/.test(k)) return "router";
+  if(/poe/.test(k)) return "poe";
+  if(/l2|managedswitch|ms12024(?!p)/.test(k)) return nx("l2switch");
+  if(/wifi|accesspoint/.test(k)) return "wifi";
+  if(/nvr|networkvideorecorder/.test(k)) return "nvr";
+  if(/atg|automatictankgaug|tankgauge/.test(k)) return "atg";
+  if(/forecourtcontroller|fcc/.test(k)) return "fcc";
+  if(/industrialpc|ipc/.test(k)) return "ipc";
+  if(/activitymonitoring|^ams/.test(k)) return "ams";
+  if(/headcount|manpower|^mms/.test(k)) return "mms";
+  if(/desktop|bospc|bocpc/.test(k)) return "desktop";
+  if(/\bmonitor\b/.test(n)) return "monitor";
+  if(/^hdd|harddis/.test(k)) return nx("hdd");
+  if(/^opt|outdoorpaymentterminal/.test(k)) return nx("opt");
+  if(/hooter/.test(k)) return "hooter";
+  return "";
+}
 function finder(D){
-  const devs=(D&&D.devices)||[];
-  const dev=re=>devs.find(x=>re.test(x.key))||null;
+  const devs=(D&&D.devices)||[]; const cnt={};
+  devs.forEach(x=>{ if(x.alias===undefined) x.alias=canonKey(x.name,cnt); });
+  const dev=re=>devs.find(x=>re.test(x.key))||devs.find(x=>x.alias&&re.test(x.alias))||null;
   const ONE={router:/^(cisco)?router/, poe:/^(cisco)?poe/, wifi:/wifi|accesspoint/, nvr:/^nvr/, atg:/^atg/, fcc:/^fcc/, ipc:/^ipc/, ams:/^ams/, mms:/^mms/,
     desktop:/^(desktop|bospc|bocpc)/, monitor:/^monitor/, padlock:/^padlock/, padkey:/^padkey/, hooter:/^hooter/, ack:/^ack/,
     epsBase:/^eps.*(base|controller)/, epsP1:/^eps.*p1/, epsD1:/^eps.*d1/, epsP2:/^eps.*p2/, epsD2:/^eps.*d2/};
