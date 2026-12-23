@@ -28,14 +28,14 @@ const helpers = `
 function cardBtns(s,st){
   return '<div class="card-btns"><button type="button" class="btn" data-open-site="'+esc(s.id)+'">Open</button>'+
     (S.canPPT? '<button type="button" class="btn" data-af-zip="'+esc(s.id)+'">Download ZIP</button>'+
-      '<button type="button" class="btn danger" data-card-del="'+esc(s.id)+'">Delete</button>'+
+      (S.isOwner? '<button type="button" class="btn danger" data-card-del="'+esc(s.id)+'">Delete</button>' : '')+
       '<button type="button" class="btn pri" data-af-ppt="'+esc(s.id)+'">Generate PPT</button>' : '')+'</div>';
 }
 document.addEventListener("click",async e=>{
   const del=e.target.closest&&e.target.closest("[data-card-del]");
   if(del){ e.preventDefault(); e.stopPropagation();
     const s=S.sites.find(x=>x.id===del.getAttribute("data-card-del")); if(!s) return;
-    if(!S.canPPT){ toast("Only the PPT team can delete site folders."); return; }
+    if(!S.isOwner){ toast("Only an Admin (Raju Bose, Vinay Limaye, Avinash) can delete site folders."); return; }
     const n=S.photos.filter(p=>p.siteId===s.id).length;
     if(!confirm("Delete the site folder "+s.code+" – "+s.name+(n? " and its "+n+" photos and files" : "")+"?\\n\\nThis cannot be undone."+(n? " Download the ZIP first if you need a copy." : ""))) return;
     del.disabled=true;

@@ -33,3 +33,11 @@ if (!s.includes('id="activity-link"')) {
     console.log('users-link: added');
   }
 }
+
+// "Delete site" on the open site: Admins only (the server refuses everyone else too).
+{
+  let t = fs.readFileSync(f, 'utf8');
+  const a = `(A?'<span id="del-site-slot">`;
+  if (t.includes(a)) { t = t.split(a).join(`(A&&i.isOwner?'<span id="del-site-slot">`); fs.writeFileSync(f, t); console.log('admin-delete: applied'); }
+  else if (!t.includes(`(A&&i.isOwner?'<span id="del-site-slot">`)) { console.error('admin-delete: anchor missing'); process.exit(1); }
+}

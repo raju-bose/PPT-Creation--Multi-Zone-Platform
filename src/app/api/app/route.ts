@@ -620,7 +620,11 @@ async function postHandler(req: NextRequest, body: any) {
         await assertSiteAccess(String(payload.id), session);
         { const out = await setSubfolders(payload, isPpt); await audit(isProjects() ? 'prj' : 'nro', String(payload.id || ''), 'setSubfolders', 'Photo folders changed (' + (Array.isArray(payload.subfolders) ? payload.subfolders.length : 0) + ' folders)', session.name); return json(out, 200, freshCookie); }
       case 'deleteSite': {
-        if (!isPpt) return pptOnly('delete site folders');
+        {
+          // Admins only (Raju Bose, Vinay Limaye, Avinash), read from the database so it holds for old sign-ins too
+          const { data: me } = await sb().from('app_users').select('is_owner,active').eq('login_id', session.name).maybeSingle();
+          if (!isPpt || !(me && (me as any).is_owner && (me as any).active !== false)) return json({ ok: false, error: 'Only an Admin (Raju Bose, Vinay Limaye, Avinash) can delete site folders.' }, 403);
+        }
         const out = await deleteSite(payload);
         await logAccess(req, session.name, session.role, 'site_deleted', out.label);
         return json({ ok: true }, 200, freshCookie);
