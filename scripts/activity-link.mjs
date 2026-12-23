@@ -66,3 +66,14 @@ if (!s.includes('id="activity-link"')) {
     fs.writeFileSync(f, t); console.log('card-pct: applied');
   }
 }
+
+// Show the folder % inside an opened site folder too (header line).
+{
+  let t = fs.readFileSync(f, 'utf8');
+  const a = '"</h2><p>"+o.done+" of "+o.total+" subfolders have photos';
+  if (!t.includes('data-site-pct')) {
+    if (!t.includes(a)) { console.error('site-pct: anchor missing'); process.exit(1); }
+    t = t.replace(a, '"</h2><p><b data-site-pct style=\\"font-size:20px;color:"+(o.pct===100?"var(--ok,#2e7d32)":"var(--b1,#1565c0)")+"\\">"+o.pct+"%</b> done \\xB7 "+o.done+" of "+o.total+" subfolders have photos');
+    fs.writeFileSync(f, t); console.log('site-pct: applied');
+  }
+}
