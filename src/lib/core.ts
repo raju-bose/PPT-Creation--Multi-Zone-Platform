@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export const APP_COOKIE = 'cai_session';
@@ -81,6 +81,25 @@ export function hashPassword(password: string): string {
   const hash = scryptSync(password, salt, 32);
   return 'scrypt$' + salt.toString('base64url') + '$' + hash.toString('base64url');
 }
+
+/* A readable copy of a password for the Login credentials page (Admins only), encrypted with the server secret
+   so the database alone does not give it away. */
+function passKey(): Buffer { return createHash('sha256').update(sessionSecretForPass() + '|pass-copy').digest(); }
+function sessionSecretForPass(): string { return process.env.SESSION_SECRET || 'cai-platform-default-secret-change-me'; }
+export function encPass(password: string): string {
+  const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', passKey(), iv);
+  const enc = Buffer.concat([c.update(String(password), 'utf8'), c.final()]);
+  return 'g1$' + iv.toString('base64url') + '$' + c.getAuthTag().toString('base64url') + '$' + enc.toString('base64url');
+}
+export function decPass(stored: string | null | undefined): string {
+  try {
+    const [v, iv, tag, enc] = String(stored || '').split('$'); if (v !== 'g1') return '';
+    const d = createDecipheriv('aes-256-gcm', passKey(), Buffer.from(iv, 'base64url')); d.setAuthTag(Buffer.from(tag, 'base64url'));
+    return Buffer.concat([d.update(Buffer.from(enc, 'base64url')), d.final()]).toString('utf8');
+  } catch { return ''; }
+}
+/** the stored fields for a new password: the one-way hash (sign-in) and the readable copy (Login credentials page) */
+export function passFields(password: string): { pass_hash: string; pass_enc: string } { return { pass_hash: hashPassword(password), pass_enc: encPass(password) }; }
 
 export function verifyPassword(password: string, stored: string | null | undefined): boolean {
   const parts = String(stored || '').split('$');

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { APP_COOKIE, sb, verifySession, hashPassword, newPassword, loginKey } from '@/lib/core';
+import { APP_COOKIE, sb, verifySession, hashPassword, passFields, decPass, newPassword, loginKey } from '@/lib/core';
 
 /** Users & passwords: owners only (Raju Bose, Vinay Limaye, Avinash). Lists every login and resets passwords.
  *  Passwords are stored only as one-way scrypt hashes, so an existing password can never be shown: only a new one, once. */
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
       if (pw.length < 8) return json({ ok: false, error: 'The new password needs at least 8 characters.' }, 400);
       const { data: u } = await db.from('app_users').select('login_id').eq('login_id', login).maybeSingle();
       if (!u) return json({ ok: false, error: 'User not found.' }, 404);
-      const { error } = await db.from('app_users').update({ pass_hash: hashPassword(pw), active: true }).eq('login_id', login);
+      const { error } = await db.from('app_users').update({ ...passFields(pw), active: true }).eq('login_id', login);
       if (error) throw new Error(error.message);
       await db.from('activity_log').insert({ at: Date.now(), name: s.name, role: s.role, tool: 'login', action: 'resetPassword', label: 'Reset the password of ' + login, ro: '', site: '', detail: '', ip, device: dev });
       return json({ ok: true, login, password: pw });
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
       if (phone && taken(loginKey(phone))) return json({ ok: false, error: 'That WhatsApp number is already used by another login.' }, 400);
       const pw = b.password ? String(b.password) : newPassword();
       if (pw.length < 8) return json({ ok: false, error: 'The password needs at least 8 characters.' }, 400);
-      const { error } = await db.from('app_users').insert({ login_id: login, display_name: login, role, pass_hash: hashPassword(pw), is_owner: false, active: true, last_seen: 0, aliases, email: email || null, phone: phone || null });
+      const { error } = await db.from('app_users').insert({ login_id: login, display_name: login, role, ...passFields(pw), is_owner: false, active: true, last_seen: 0, aliases, email: email || null, phone: phone || null });
       if (error) throw new Error(error.message);
       await log('createUser', 'Created the login ' + login + ' (' + ROLE[role] + ')');
       return json({ ok: true, login, password: pw });
@@ -104,11 +104,11 @@ export async function POST(req: NextRequest) {
         ...(adm || []).map((r: any) => ({ at: +r.at, who: r.name, what: r.label || r.action, detail: '', ip: r.ip || '', device: r.device || '' }))].sort((x, y) => y.at - x.at).slice(0, 500);
       return json({ ok: true, rows });
     }
-    const { data, error } = await db.from('app_users').select('login_id,display_name,role,is_owner,active,last_seen,created_at,aliases,email,phone,pass_hash').order('login_id');
+    const { data, error } = await db.from('app_users').select('login_id,display_name,role,is_owner,active,last_seen,created_at,aliases,email,phone,pass_hash,pass_enc').order('login_id');
     if (error) throw new Error(error.message);
     return json({ ok: true, me: s.name, users: (data || []).map((u: any) => ({
       login: u.login_id, name: u.display_name || u.login_id, role: u.is_owner ? 'Admin 👑 (full access)' : ROLE[u.role] || u.role, roleId: u.role, owner: !!u.is_owner, active: u.active !== false,
-      lastSeen: Number(u.last_seen) || 0, aliases: u.aliases || [], email: u.email || '', phone: u.phone || '', hasPassword: !!u.pass_hash,
+      lastSeen: Number(u.last_seen) || 0, aliases: u.aliases || [], email: u.email || '', phone: u.phone || '', hasPassword: !!u.pass_hash, password: decPass(u.pass_enc),
     })) });
   } catch (e: any) { return json({ ok: false, error: e?.message || 'Something went wrong' }, 500); }
 }
