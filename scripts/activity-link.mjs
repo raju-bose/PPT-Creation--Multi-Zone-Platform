@@ -55,3 +55,14 @@ if (!s.includes('id="activity-link"')) {
     console.log('same-pct: applied');
   }
 }
+
+// Show the folder % as a number on each site folder card (same number as the dashboard).
+{
+  let t = fs.readFileSync(f, 'utf8');
+  const a = '<div class="meta"><span>\'+x.done+"/"+x.total+" subfolders \\xB7 "';
+  if (!t.includes('data-card-pct')) {
+    if (!t.includes(a)) { console.error('card-pct: anchor missing'); process.exit(1); }
+    t = t.replace(a, '<div class="meta"><span><b data-card-pct style="color:var(--fc,#1565c0);font-size:14px">\'+x.pct+"%</b> \\xB7 "+x.done+"/"+x.total+" subfolders \\xB7 "');
+    fs.writeFileSync(f, t); console.log('card-pct: applied');
+  }
+}
