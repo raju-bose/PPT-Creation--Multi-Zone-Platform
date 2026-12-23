@@ -259,8 +259,8 @@ function makeSession(name: string, role: Role, owner: boolean) {
   return { uid: name, name, role, owner, v: SESSION_VERSION, exp: Date.now() + SESSION_MS };
 }
 
-/** PPT team logins (besides the owner) who may create new logins from the History page. */
-const USER_CREATORS = ['avinash', 'mahadev', 'mahesh kshirsagar', 'gaurao thombre'];
+/** Only the three admins (Raju Bose, Avinash, Vinay Limaye) may create new logins. */
+const USER_CREATORS = ['raju bose', 'avinash', 'vinay limaye'];
 function canCreateUsers(sess: any) {
   return !!sess && sess.role === 'ppt' && (!!sess.owner || USER_CREATORS.includes(String(sess.name || '').trim().toLowerCase()));
 }
