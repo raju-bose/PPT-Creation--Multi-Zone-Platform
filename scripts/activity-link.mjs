@@ -126,3 +126,26 @@ const SV = (t) => mustMatch(t, /\((\w+)\.canPPT\?'<button class="btn pri" data-a
     fs.writeFileSync(f, t); console.log('clr-trim: applied');
   }
 }
+
+// Phone layout (screens up to 640 px): no sideways scrolling, pop-ups fit the screen, smaller top links,
+// and fewer floating buttons over the page (DPR and Hindi are in the top links; the page refreshes by itself).
+{
+  let t = fs.readFileSync(f, 'utf8');
+  if (!t.includes('mobile-fit-css')) {
+    const css = '@media (max-width:640px){html,body{overflow-x:hidden!important;max-width:100%}'
+      + '.ux-prog{flex-wrap:wrap!important;row-gap:6px}.ux-prog .btn{white-space:normal}'
+      + '#setup-pop>div,.modal,.dlg{max-width:calc(100vw - 20px)!important;box-sizing:border-box}'
+      + 'body:not(.zb-open) #zonebar .zb-prj{display:none!important}'
+      + '#zb-toggle{display:block!important}'
+      + '#dpr-float,#hi-switch,#p-refresh,#lv-chip{display:none!important}'
+      + '#pss-tab{transform:scale(.8);transform-origin:right center;opacity:.9}'
+      + 'img,video,table{max-width:100%}.tblwrap,.table-wrap{overflow-x:auto}}';
+    t += '\n;(function(){var st=document.createElement("style");st.id="mobile-fit-css";st.textContent=' + JSON.stringify(css) + ';(document.head||document.documentElement).appendChild(st);'
+      + 'function tg(){var z=document.getElementById("zonebar");if(!z)return;var b=document.getElementById("zb-toggle");if(!b){b=document.createElement("button");b.type="button";b.id="zb-toggle";'
+      + 'b.style.cssText="display:none;width:calc(100% - 16px);margin:6px 8px;padding:9px 12px;border-radius:12px;border:1px solid #42a5f5;background:#0d1b2a;color:#90caf9;font:600 14px system-ui,sans-serif;text-align:left";'
+      + 'b.onclick=function(){document.body.classList.toggle("zb-open");lb()};}if(b.nextSibling!==z)z.parentNode.insertBefore(b,z);lb()}'
+      + 'function lb(){var b=document.getElementById("zb-toggle");if(b)b.textContent=document.body.classList.contains("zb-open")?"\u2715 Hide tools & links":"\u2630 Tools & links"}'
+      + 'tg();setInterval(tg,1500)})();\n';
+    fs.writeFileSync(f, t); console.log('mobile-fit: applied');
+  }
+}
