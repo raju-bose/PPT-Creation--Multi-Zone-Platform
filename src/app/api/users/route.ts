@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { APP_COOKIE, sb, verifySession, hashPassword, newPassword } from '@/lib/core';
+import { APP_COOKIE, sb, verifySession, hashPassword, newPassword, loginKey } from '@/lib/core';
 
 /** Users & passwords: owners only (Raju Bose, Vinay Limaye, Avinash). Lists every login and resets passwords.
  *  Passwords are stored only as one-way scrypt hashes, so an existing password can never be shown: only a new one, once. */
@@ -31,6 +31,50 @@ export async function POST(req: NextRequest) {
       if (error) throw new Error(error.message);
       await db.from('activity_log').insert({ at: Date.now(), name: s.name, role: s.role, tool: 'login', action: 'resetPassword', label: 'Reset the password of ' + login, ro: '', site: '', detail: '', ip, device: dev });
       return json({ ok: true, login, password: pw });
+    }
+    const log = (action: string, label: string, detail = '') => db.from('activity_log').insert({ at: Date.now(), name: s.name, role: s.role, tool: 'login', action, label, ro: '', site: '', detail, ip, device: dev });
+    const clean = (v: any, n: number) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, n);
+    const aliasList = (v: any) => String(v ?? '').split(',').map((x) => clean(x, 60)).filter(Boolean).slice(0, 10);
+    const { data: all } = await db.from('app_users').select('login_id,aliases,phone');
+    const taken = (key: string, except = '') => (all || []).some((u: any) => u.login_id !== except && (loginKey(u.login_id) === key || (u.phone && loginKey(u.phone) === key) || (Array.isArray(u.aliases) && u.aliases.some((a: string) => loginKey(a) === key))));
+    if (b.action === 'create') {
+      const login = clean(b.login, 60), role = String(b.role || 'ppt');
+      if (login.length < 3) return json({ ok: false, error: 'Enter the full name for the login (at least 3 letters).' }, 400);
+      if (!ROLE[role]) return json({ ok: false, error: 'Choose the access.' }, 400);
+      if (loginKey(login) === 'admin' || taken(loginKey(login))) return json({ ok: false, error: 'A login with that name already exists.' }, 400);
+      const aliases = aliasList(b.aliases), phone = clean(b.phone, 20), email = clean(b.email, 120);
+      for (const a of aliases) if (taken(loginKey(a))) return json({ ok: false, error: 'The other login ID “' + a + '” is already used.' }, 400);
+      if (phone && taken(loginKey(phone))) return json({ ok: false, error: 'That WhatsApp number is already used by another login.' }, 400);
+      const pw = b.password ? String(b.password) : newPassword();
+      if (pw.length < 8) return json({ ok: false, error: 'The password needs at least 8 characters.' }, 400);
+      const { error } = await db.from('app_users').insert({ login_id: login, display_name: login, role, pass_hash: hashPassword(pw), is_owner: false, active: true, last_seen: 0, aliases, email: email || null, phone: phone || null });
+      if (error) throw new Error(error.message);
+      await log('createUser', 'Created the login ' + login + ' (' + ROLE[role] + ')');
+      return json({ ok: true, login, password: pw });
+    }
+    if (b.action === 'save') {
+      const login = String(b.login || '');
+      const { data: u } = await db.from('app_users').select('login_id,is_owner').eq('login_id', login).maybeSingle();
+      if (!u) return json({ ok: false, error: 'User not found.' }, 404);
+      const aliases = aliasList(b.aliases), phone = clean(b.phone, 20), email = clean(b.email, 120);
+      for (const a of aliases) if (taken(loginKey(a), login)) return json({ ok: false, error: 'The other login ID “' + a + '” is already used.' }, 400);
+      if (phone && taken(loginKey(phone), login)) return json({ ok: false, error: 'That WhatsApp number is already used by another login.' }, 400);
+      const { error } = await db.from('app_users').update({ aliases, email: email || null, phone: phone || null }).eq('login_id', login);
+      if (error) throw new Error(error.message);
+      await log('saveUser', 'Saved the details of ' + login, JSON.stringify({ aliases, email, phone }));
+      return json({ ok: true });
+    }
+    if (b.action === 'delete') {
+      const login = String(b.login || '');
+      const { data: u } = await db.from('app_users').select('login_id,display_name,role,is_owner,active,aliases,email,phone,created_at').eq('login_id', login).maybeSingle();
+      if (!u) return json({ ok: false, error: 'User not found.' }, 404);
+      if ((u as any).is_owner) return json({ ok: false, error: 'An owner account cannot be deleted.' }, 400);
+      if (login === s.name) return json({ ok: false, error: 'You cannot delete your own login.' }, 400);
+      const { error } = await db.from('app_users').delete().eq('login_id', login);
+      if (error) throw new Error(error.message);
+      await db.from('user_sessions').delete().eq('login_id', login).then(() => 0, () => 0);
+      await log('deleteUser', 'Deleted the login ' + login, JSON.stringify(u));
+      return json({ ok: true });
     }
     if (b.action === 'role' || b.action === 'active') {
       const login = String(b.login || '');
