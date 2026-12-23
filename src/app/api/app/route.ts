@@ -618,7 +618,7 @@ async function postHandler(req: NextRequest, body: any) {
       }
       case 'setSubfolders':
         await assertSiteAccess(String(payload.id), session);
-        { const out = await setSubfolders(payload, isPpt); await audit(isProjects() ? 'prj' : 'nro', String(payload.id || ''), 'setSubfolders', 'Photo folders changed (' + (Array.isArray(payload.subfolders) ? payload.subfolders.length : 0) + ' folders)', session.name); return json(out, 200, freshCookie); }
+        { const out = await setSubfolders(payload, isPpt, session); await audit(isProjects() ? 'prj' : 'nro', String(payload.id || ''), 'setSubfolders', 'Photo folders changed (' + (Array.isArray(payload.subfolders) ? payload.subfolders.length : 0) + ' folders)', session.name); return json(out, 200, freshCookie); }
       case 'syncReq': {
         // the platform tells which folders each site's % counts (same rule as its folder card), so dashboards and reports match
         if (!isPpt) return json({ ok: true, saved: 0 }, 200, freshCookie);
@@ -1208,8 +1208,19 @@ async function setCaption(payload: any) {
   return { ok: true };
 }
 
-async function setSubfolders(payload: any, isPpt: boolean) {
+async function setSubfolders(payload: any, isPpt: boolean, session?: any) {
   const next = Array.isArray(payload.subfolders) ? payload.subfolders : [];
+  if (isPpt) {
+    // PPT team may add or rename subfolders and delete photos, but only an Admin may delete a subfolder itself
+    const { data } = await sb().from(T('sites')).select('subfolders').eq('id', String(payload.id)).maybeSingle();
+    const cur: any[] = (data && data.subfolders) || [];
+    const isMark = (f: any) => String((f && f.name) || '').startsWith('~NR~');
+    const removed = cur.filter((f: any) => f && !isMark(f) && !next.some((n: any) => n && n.id === f.id));
+    if (removed.length) {
+      const { data: me } = await sb().from('app_users').select('is_owner,active').eq('login_id', String((session && session.name) || '')).maybeSingle();
+      if (!(me && (me as any).is_owner && (me as any).active !== false)) throw new Error('Only an Admin (Raju Bose, Vinay Limaye, Avinash) can delete a subfolder. You can delete the photos inside it.');
+    }
+  }
   if (!isPpt) {
     // photo-upload logins may only add the missing PPT subfolders, never remove or rename one
     const { data } = await sb().from(T('sites')).select('subfolders').eq('id', String(payload.id)).maybeSingle();
