@@ -12,9 +12,10 @@ export async function POST(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
   if (!s) return json({ ok: false, error: 'Please sign in again.' }, 401);
   // owner from the database too, so a sign-in made before the owner flag was set still gets the tab
-  let owner = !!s.owner;
-  if (!owner) { const { data: me } = await sb().from('app_users').select('is_owner,role,active').ilike('login_id', String(s.name || '')).maybeSingle(); owner = !!(me && (me as any).is_owner && (me as any).active !== false); }
-  if (!owner) return json({ ok: false, error: 'Only the owners (Raju Bose, Vinay Limaye, Avinash) can open Users & passwords.' }, 403);
+  // Admin is read from the database on every call, so a change takes effect at once (old sign-ins included)
+  let owner = false;
+  { const { data: me } = await sb().from('app_users').select('is_owner,role,active').ilike('login_id', String(s.name || '')).maybeSingle(); owner = !!(me && (me as any).is_owner && (me as any).active !== false); }
+  if (!owner) return json({ ok: false, error: 'Only an Admin can open Login credentials.' }, 403);
   let b: any = {};
   try { b = JSON.parse((await req.text()) || '{}'); } catch {}
   if (b.ping) return json({ ok: true });
@@ -80,12 +81,19 @@ export async function POST(req: NextRequest) {
       const login = String(b.login || '');
       const { data: u } = await db.from('app_users').select('login_id,role,is_owner').eq('login_id', login).maybeSingle();
       if (!u) return json({ ok: false, error: 'User not found.' }, 404);
-      if ((u as any).is_owner) return json({ ok: false, error: 'An owner account cannot be changed here.' }, 400);
+      if (login === s.name) return json({ ok: false, error: 'You cannot change your own access.' }, 400);
+      if ((u as any).is_owner) {
+        const { count } = await db.from('app_users').select('login_id', { count: 'exact', head: true }).eq('is_owner', true).eq('active', true);
+        if ((count || 0) <= 1) return json({ ok: false, error: 'There must always be at least one Admin.' }, 400);
+      }
       let upd: any, label: string;
       if (b.action === 'role') {
         const role = String(b.role || '');
-        if (!ROLE[role]) return json({ ok: false, error: 'Unknown role.' }, 400);
-        upd = { role }; label = 'Changed the access of ' + login + ' to ' + ROLE[role];
+        if (role === 'admin') { upd = { role: 'ppt', is_owner: true }; label = 'Gave Admin access to ' + login; }
+        else {
+          if (!ROLE[role]) return json({ ok: false, error: 'Unknown role.' }, 400);
+          upd = { role, is_owner: false }; label = 'Changed the access of ' + login + ' to ' + ROLE[role];
+        }
       } else { upd = { active: !!b.active }; label = (b.active ? 'Enabled' : 'Disabled') + ' the login of ' + login; }
       const { error } = await db.from('app_users').update(upd).eq('login_id', login);
       if (error) throw new Error(error.message);
@@ -107,7 +115,7 @@ export async function POST(req: NextRequest) {
     const { data, error } = await db.from('app_users').select('login_id,display_name,role,is_owner,active,last_seen,created_at,aliases,email,phone,pass_hash').order('login_id');
     if (error) throw new Error(error.message);
     return json({ ok: true, me: s.name, users: (data || []).map((u: any) => ({
-      login: u.login_id, name: u.display_name || u.login_id, role: u.is_owner ? 'Admin' : ROLE[u.role] || u.role, roleId: u.role, owner: !!u.is_owner, active: u.active !== false,
+      login: u.login_id, name: u.display_name || u.login_id, role: u.is_owner ? 'Admin' : ROLE[u.role] || u.role, roleId: u.is_owner ? 'admin' : u.role, owner: !!u.is_owner, active: u.active !== false,
       lastSeen: Number(u.last_seen) || 0, aliases: u.aliases || [], email: u.email || '', phone: u.phone || '', hasPassword: !!u.pass_hash,
     })) });
   } catch (e: any) { return json({ ok: false, error: e?.message || 'Something went wrong' }, 500); }
