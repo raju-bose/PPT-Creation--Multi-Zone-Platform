@@ -41,6 +41,13 @@ const OPTIONAL = new Set(['14.1 Device Serial Numbers', '16.1 Annexure Documents
   '1 List of Equipment', '5 IT Rack Device Details', '10 Login Credentials', '11 CCTV Inventory Summary', '12 IP Scheme', '13 CCTV IP Scheme',
   '14 Consolidated Make Model & Serial No', '16 Annexure 1 - Port Details', '17 Clearance Dates', '18 Project Execution Dates & Resources', '19 Technical Support'].map(normF));
 const isOptional = (name: string) => { const n = normF(name); return OPTIONAL.has(n) || /^5 it rack [23]$/.test(n); };
+/** The folders that count for a site's %, the same as on its folder card: the list the platform saved for the site
+ *  (ph_req, folders this site's PPT needs), plus any folder that has photos. Older sites without it use the optional-folder rule. */
+export function countedFolders(r: any, hasPhoto: (id: string) => boolean) {
+  const all = folderList(r);
+  if (Array.isArray(r.ph_req)) { const req = new Set(r.ph_req.map(String)); return all.filter((f: any) => req.has(f.id) || hasPhoto(f.id)); }
+  return all.filter((f: any) => !isOptional(f.name) || hasPhoto(f.id));
+}
 
 export async function overview() {
   const db = sb();
@@ -69,7 +76,7 @@ export async function overview() {
   for (const p of allPhotos) { const k = p.scope + ':' + p.site_id; if (!bySite.has(k)) bySite.set(k, []); bySite.get(k)!.push(p); }
   const rows: SiteRow[] = [...(a.data || []).map((r: any) => ({ r, scope: 'nro' as const })), ...(b.data || []).map((r: any) => ({ r, scope: 'prj' as const }))].map(({ r, scope }) => {
     const key = scope + ':' + r.id, ph = bySite.get(key) || [], have = new Set(ph.map((p) => String(p.folder_id)));
-    const folders = folderList(r).filter((f: any) => !isOptional(f.name) || have.has(f.id)), missing = folders.filter((f: any) => !have.has(f.id)).map((f: any) => f.name);
+    const folders = countedFolders(r, (id) => have.has(id)), missing = folders.filter((f: any) => !have.has(f.id)).map((f: any) => f.name);
     const filled = folders.length - missing.length;
     const times = ph.map((p) => Number(p.uploaded_at) || 0).filter(Boolean);
     const code = String(r.code || '').toUpperCase();

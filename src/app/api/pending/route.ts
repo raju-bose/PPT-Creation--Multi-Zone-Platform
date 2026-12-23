@@ -1,3 +1,4 @@
+import { countedFolders } from '@/lib/coord';
 import { withActivity } from '@/lib/activity';
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
@@ -75,10 +76,7 @@ async function pending() {
   for (const p of [...(pa.data || []), ...(pb.data || [])]) have.add(p.site_id + '|' + p.folder_id);
   const rows = [...(a.data || []).map((r: any) => ({ r, k: 'nro' })), ...(b.data || []).map((r: any) => ({ r, k: 'prj' }))];
   return rows.map(({ r, k }) => {
-    const folders = (Array.isArray(r.subfolders) ? r.subfolders : []).map((f: any) => ({
-      id: typeof f === 'object' ? f.id : f,
-      name: typeof f === 'object' ? f.name || f.title || f.id : f,
-    }));
+    const folders = countedFolders(r, (id) => have.has(r.id + '|' + id));
     const missing = folders.filter((f: any) => !have.has(r.id + '|' + f.id)).map((f: any) => f.name);
     const key = k + ':' + r.id;
     return {

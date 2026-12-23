@@ -41,3 +41,17 @@ if (!s.includes('id="activity-link"')) {
   if (t.includes(a)) { t = t.split(a).join(`(A&&i.isOwner?'<span id="del-site-slot">`); fs.writeFileSync(f, t); console.log('admin-delete: applied'); }
   else if (!t.includes(`(A&&i.isOwner?'<span id="del-site-slot">`)) { console.error('admin-delete: anchor missing'); process.exit(1); }
 }
+
+// Same % everywhere: the platform sends, per site, which folders its % counts (the folder-card rule), so the
+// dashboard, coordinator page and reports use the same folders. Sent only when the list changed.
+{
+  let t = fs.readFileSync(f, 'utf8');
+  if (!t.includes('window.__reqF=')) {
+    const a = 'function B0(t){const e=t.subfolders||[],o=R0(t.id)';
+    if (!t.includes(a)) { console.error('same-pct: anchor missing'); process.exit(1); }
+    t = t.replace(a, 'window.__reqF=function(t){return(t.subfolders||[]).filter(A=>{const g=M0(A.name),x=g?D0[g]:null;return!(x&&(x.table||x.opt||!es(t,g))||He.test(Y0(A.name)))}).map(A=>String(A.id))};window.__S0=()=>i;window.__A0=A0;' + a);
+    t += '\n;(function(){var busy=0;function run(){try{var S=window.__S0&&window.__S0();if(busy||!S||!S.canPPT||!S.loaded||!S.loaded.sites||!S.sites||!S.sites.length)return;var k="phreq:"+(window.PRJ_MODE?"p":"n"),old={};try{old=JSON.parse(localStorage.getItem(k)||"{}")}catch(e){}var items=[],now={};S.sites.forEach(function(s){if(String(s.id).indexOf("~")===0)return;var r=window.__reqF(s),h=r.join(",");now[s.id]=h;if(old[s.id]!==h)items.push({id:s.id,req:r})});if(!items.length)return;busy=1;var send=items.slice(0,300);window.__A0("syncReq",{items:send}).then(function(){send.forEach(function(x){old[x.id]=now[x.id]});localStorage.setItem(k,JSON.stringify(old))}).catch(function(){}).then(function(){busy=0})}catch(e){busy=0}}setTimeout(run,8000);setInterval(run,120000);})();\n';
+    fs.writeFileSync(f, t);
+    console.log('same-pct: applied');
+  }
+}

@@ -619,6 +619,19 @@ async function postHandler(req: NextRequest, body: any) {
       case 'setSubfolders':
         await assertSiteAccess(String(payload.id), session);
         { const out = await setSubfolders(payload, isPpt); await audit(isProjects() ? 'prj' : 'nro', String(payload.id || ''), 'setSubfolders', 'Photo folders changed (' + (Array.isArray(payload.subfolders) ? payload.subfolders.length : 0) + ' folders)', session.name); return json(out, 200, freshCookie); }
+      case 'syncReq': {
+        // the platform tells which folders each site's % counts (same rule as its folder card), so dashboards and reports match
+        if (!isPpt) return json({ ok: true, saved: 0 }, 200, freshCookie);
+        const items = (Array.isArray(payload.items) ? payload.items : []).slice(0, 300);
+        let saved = 0;
+        for (const it of items) {
+          const id = String(it && it.id || ''), req = Array.isArray(it && it.req) ? it.req.map((x: any) => String(x).slice(0, 80)).slice(0, 400) : null;
+          if (!id || !req) continue;
+          const { error } = await sb().from(T('sites')).update({ ph_req: req }).eq('id', id);
+          if (!error) saved++;
+        }
+        return json({ ok: true, saved }, 200, freshCookie);
+      }
       case 'deleteSite': {
         {
           // Admins only (Raju Bose, Vinay Limaye, Avinash), read from the database so it holds for old sign-ins too
