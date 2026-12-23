@@ -89,3 +89,12 @@ if (!s.includes('id="activity-link"')) {
     fs.writeFileSync(f, t); console.log('fold-pct: applied');
   }
 }
+
+// Only Admins see the subfolder delete controls (PPT team can still delete photos inside a subfolder).
+{
+  let t = fs.readFileSync(f, 'utf8');
+  if (!t.includes('fold-del-admin-only')) {
+    t += '\n;(function(){var st=document.createElement("style");st.id="fold-del-admin-only";st.textContent="body:not(.is-owner) .fold-del,body:not(.is-owner) [data-act=\\"del-folder\\"],body:not(.is-owner) #del-folder-slot{display:none!important}";(document.head||document.documentElement).appendChild(st);})();\n';
+    fs.writeFileSync(f, t); console.log('fold-del-admin-only: applied');
+  }
+}
