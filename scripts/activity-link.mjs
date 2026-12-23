@@ -26,8 +26,9 @@ if (!s.includes('id="activity-link"')) {
   if (!t.includes('id="users-link"')) {
     const b = '\\u{1F4DC} Activity monitor \\u2192</a>';
     if (!t.includes(b)) { console.error('users-link: anchor missing'); process.exit(1); }
-    t = t.split(b).join(b + '<a class="zb-prj" id="users-link" href="/users" style="display:none;margin-left:6px;border-color:#ba68c8;color:#e1bee7">\\u{1F511} Login credentials \\u2192</a>');
-    t += '\n;(function(){var tries=0;function show(){var a=document.getElementById("users-link");if(!a){if(++tries<40)setTimeout(show,500);return}fetch("/api/users",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({ping:1})}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j&&j.ok)a.style.display=""}).catch(function(){})}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",show);else show();})();\n';
+    t = t.split(b).join(b + '<a class="zb-prj" id="users-link" href="/users" style="margin-left:6px;border-color:#ba68c8;color:#e1bee7">\\u{1F511} Login credentials \\u2192</a>');
+    // the top bar is redrawn often, so hide/show by a class on <body> (kept across redraws), not on the link itself
+    t += '\n;(function(){var st=document.createElement("style");st.textContent="body:not(.is-owner) #users-link{display:none!important}";(document.head||document.documentElement).appendChild(st);function show(){fetch("/api/users",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({ping:1})}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j&&j.ok)document.body.classList.add("is-owner");else document.body.classList.remove("is-owner")}).catch(function(){})}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",show);else show();setInterval(show,60000);window.addEventListener("focus",show);})();\n';
     fs.writeFileSync(f, t);
     console.log('users-link: added');
   }
