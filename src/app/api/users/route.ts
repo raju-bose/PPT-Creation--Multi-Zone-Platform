@@ -6,7 +6,7 @@ import { APP_COOKIE, sb, verifySession, hashPassword, newPassword } from '@/lib/
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const json = (d: any, status = 200) => NextResponse.json(d, { status });
-const ROLE: Record<string, string> = { ppt: 'Admin (PPT team)', uploader: 'Engineer', viewer: 'View only' };
+const ROLE: Record<string, string> = { ppt: 'PPT Team', uploader: 'Engineer', viewer: 'View only' };
 
 export async function POST(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
     const { data, error } = await db.from('app_users').select('login_id,display_name,role,is_owner,active,last_seen,created_at,aliases,email,phone,pass_hash').order('login_id');
     if (error) throw new Error(error.message);
     return json({ ok: true, me: s.name, users: (data || []).map((u: any) => ({
-      login: u.login_id, name: u.display_name || u.login_id, role: ROLE[u.role] || u.role, roleId: u.role, owner: !!u.is_owner, active: u.active !== false,
+      login: u.login_id, name: u.display_name || u.login_id, role: u.is_owner ? 'Admin' : ROLE[u.role] || u.role, roleId: u.role, owner: !!u.is_owner, active: u.active !== false,
       lastSeen: Number(u.last_seen) || 0, aliases: u.aliases || [], email: u.email || '', phone: u.phone || '', hasPassword: !!u.pass_hash,
     })) });
   } catch (e: any) { return json({ ok: false, error: e?.message || 'Something went wrong' }, 500); }
