@@ -25,9 +25,20 @@ export function distM(a: { lat: number; lng: number }, b: { lat: number; lng: nu
 }
 
 /** Stores where a photo was taken (from the in-app camera) and how far that is from the site. Never throws. */
-export async function saveGeo(prj: boolean, photoId: string, siteId: string, geo: any) {
+export async function saveGeo(prj: boolean, photoId: string, siteId: string, geo: any, by?: string) {
   try {
     if (!photoId || !geo) return null;
+    // an Admin can pause one login's distance check for a few days (app_users.geo_pause_until): the photo is kept
+    // with no distance and a note, so it is neither warned nor flagged as far from the site
+    if (by) {
+      const { data: u } = await sb().from('app_users').select('geo_pause_until').eq('login_id', by).maybeSingle();
+      const until = Number((u as any)?.geo_pause_until) || 0;
+      if (until > Date.now()) {
+        const d = new Date(until + 19800000).toISOString().slice(0, 10);
+        await sb().from(prj ? 'prj_photos' : 'photos').update({ geo: { paused: 'location check off (Admin, until ' + d + ')', at: Date.now() }, geo_dist: null }).eq('id', photoId);
+        return null;
+      }
+    }
     const lat = Number(geo.lat), lng = Number(geo.lng), acc = Math.round(Number(geo.acc) || 0);
     if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (!lat && !lng)) return null;
     const { data: st } = await sb().from(prj ? 'prj_sites' : 'sites').select('latlong').eq('id', siteId).maybeSingle();
