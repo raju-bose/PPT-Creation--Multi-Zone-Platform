@@ -134,8 +134,12 @@ async function handlePOST(req: NextRequest) {
       return json({ ok: true });
     }
     if (a === 'delDaily') {
-      if (!admin) throw new Error('Only the admin (PPT team) can delete a DPR entry.');
-      await db.from('dpr_daily').delete().eq('id', uuid(b.id));
+      const { data: old } = await db.from('dpr_daily').select('site_id,created_by').eq('id', uuid(b.id)).maybeSingle();
+      if (!old) throw new Error('Entry not found');
+      await site(old.site_id);
+      if (!admin && loginKey(old.created_by) !== loginKey(s.name)) throw new Error('Only the admin or the person who wrote this entry can delete it.');
+      const { error } = await db.from('dpr_daily').delete().eq('id', uuid(b.id));
+      if (error) throw new Error(error.message);
       return json({ ok: true });
     }
     if (a === 'setStart') {
