@@ -108,9 +108,10 @@ function invFor(ro,code){if(!INV)return[];return INV.rows.filter(r=>r[1].toUpper
 function invRef(code){if(!INV)return[];const seen=new Set(),o=[];for(const r of INV.rows){if(r[7]!==String(code)||!r[8]||r[8]==='NA')continue;const k=r[8]+' / '+r[9];if(!seen.has(k)){seen.add(k);o.push(k)}if(o.length>=3)break}return o}
 /* one entry per physical unit for countable items (qty 11 → 11 units), one entry for cable/bulk items (metres, kg…) */
 const BULK=/^(M|MT|MTR|MTRS|METER|METERS|METRE|METRES|MTRS?\.?|RMT|KG|KGS|LTR|LTRS|LITRE|LITRES|L|LOT|ROLL|ROLLS|BOX|SQM|SQ\.?M|FT|FEET|COIL|BUNDLE)$/i;
-const isBulk=i=>BULK.test(clean(i.uom).replace(/\.$/,''));
+const ACC_RE=/junction box|mounting|bracket|holder|multi(?:ple)?\s*-?\s*dimension(?:al)?/i;const isAcc=i=>ACC_RE.test(clean(i.desc));
+const isBulk=i=>BULK.test(clean(i.uom).replace(/\.$/,''))||isAcc(i);
 const blankU=u=>!u.serial&&!u.ip&&!u.model&&!u.make;
-function ensureUnits(i){const bulk=isBulk(i),sn=clean(i.serial).split(/\s*,\s*/).filter(Boolean),ips=clean(i.ip).split(/\s*,\s*/).filter(Boolean);
+function ensureUnits(i){if(isAcc(i)){i.ip='';if(Array.isArray(i.units)){i.units.forEach(u=>{u.ip=''});if(i.units.length>1)i.units=[i.units[0]]}}const bulk=isBulk(i),sn=clean(i.serial).split(/\s*,\s*/).filter(Boolean),ips=clean(i.ip).split(/\s*,\s*/).filter(Boolean);
  if(!Array.isArray(i.units)||!i.units.length){i.units=bulk?[{make:i.make||'',model:i.model||'',dev:i.dev||'',serial:i.serial||'',ip:i.ip||''}]
   :Array.from({length:Math.min(200,Math.max(1,Math.round(+i.req)||0,sn.length,ips.length))},(_,k)=>({make:i.make||'',model:i.model||'',dev:i.dev||'',serial:sn[k]||'',ip:ips[k]||''}))}
  const want=bulk?1:Math.min(200,Math.max(1,Math.round(+i.req)||0,Math.round(+i.act)||0));const U=i.units,f=U[0];
@@ -132,7 +133,7 @@ const SCH={};
 /* device type from a name: "C1121X-8PLTEP ROUTER" and "Router" both → router; cameras of every kind → camera */
 function devKey(n){const s=String(n||"").toLowerCase();
  const T=[["fpl",/fill pipe/],["rpl",/riser/],["lock",/\block\b|padlock/],["poe",/poe/],["l2",/\bl2\b|managed switch|lan switch|ms120-24(?!p)/],["router",/router|c11\d\d/],["wifi",/wi-?fi|access point|\bap\b/],["nvr",/\bnvr\b|video recorder/],["hdd",/\bhdd\s*-?\s*\d*\b|hard dis/],
-  ["acc",/junction box|mounting|bracket/],["camera",/camera|\bcam\b|cctv|dome|bullet|varifocal|ptz/],["atg",/\batg\b|tank gaug|in-tank/],["fcc",/\bfcc\b|fore ?court controller/],["opt",/\bopt\b|payment terminal/],["ipc",/\bipc\b|industrial pc/],
+  ["acc",/junction box|mounting|bracket|multi(?:ple)?\s*-?\s*dimension(?:al)?/],["camera",/camera|\bcam\b|cctv|dome|bullet|varifocal|ptz/],["atg",/\batg\b|tank gaug|in-tank/],["fcc",/\bfcc\b|fore ?court controller/],["opt",/\bopt\b|payment terminal/],["ipc",/\bipc\b|industrial pc/],
   ["ams",/\bams\b|activity monitoring/],["eps",/\beps\b|price sign/],["mms",/\bmms\b|head ?count|man ?power/],["monitor",/monitor(?!ing)/],["desktop",/desktop|bos ?pc|back ?office|\bpc\b|hp 280/],
   ["hooter",/hooter/],["ack",/\back\b|acknowledg/],["sensor",/sensor/]];
  for(const [k,re] of T) if(re.test(s)) return k; return "";}
@@ -147,10 +148,10 @@ const schN=x=>String(x||'').toLowerCase().replace(/\s+\d+$/,'').replace(/[^a-z0-
 function ipFill(s){const ro=s.ro;if(SCH[ro]===undefined){SCH[ro]=null;fetch('/api/ipscheme?ro='+encodeURIComponent(ro),{credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(j=>{SCH[ro]=j&&j.ok?j:{rows:[]};if(CUR===ro&&((j.rows||[]).length||((j.excel||{}).rows||[]).length))render()}).catch(()=>{SCH[ro]={rows:[]}});return}
  const sc=SCH[ro];if(!sc)return;let changed=false;
  /* serial / IP from Excel in the site's subfolders fills only empty boxes (typed values are never overwritten) */
- const xl=((sc.excel||{}).rows||[]).filter(r=>r.sn||r.ip);if(xl.length){const R=[];s.items.forEach(i=>{if(!devKey(i.desc))return;const U=ensureUnits(i);U.forEach((u,k)=>R.push({name:i.desc+(U.length>1?' '+(k+1):''),i,u}))});
+ const xl=((sc.excel||{}).rows||[]).filter(r=>(r.sn||r.ip)&&!ACC_RE.test(r.name||''));if(xl.length){const R=[];s.items.forEach(i=>{if(!devKey(i.desc)||isAcc(i))return;const U=ensureUnits(i);U.forEach((u,k)=>R.push({name:i.desc+(U.length>1?' '+(k+1):''),i,u}))});
   devPair(xl,R,r=>r.name).forEach(([h,r])=>{if(!r)return;const u=r.u;if(!clean(u.serial)&&h.sn){u.serial=h.sn;changed=true}if(!clean(u.ip)&&h.ip){u.ip=h.ip;changed=true}syncItem(r.i)})}
- if(!sc.rows||!sc.rows.length){if(changed&&!VIEWONLY){try{save(ro)}catch(e){}}return}const left=sc.rows.slice();
- s.items.forEach(i=>{const n=schN(i.desc);if(!n)return;const mine=[];for(let k=0;k<left.length;)if(schN(left[k].name)===n)mine.push(left.splice(k,1)[0]);else k++;
+ if(!sc.rows||!sc.rows.length){if(changed&&!VIEWONLY){try{save(ro)}catch(e){}}return}const left=sc.rows.filter(r=>!ACC_RE.test(r.name||''));
+ s.items.forEach(i=>{const n=schN(i.desc);if(!n||isAcc(i))return;const mine=[];for(let k=0;k<left.length;)if(schN(left[k].name)===n)mine.push(left.splice(k,1)[0]);else k++;
   if(!mine.length){const want=Math.max(1,ensureUnits(i).length);for(let k=0;k<left.length&&mine.length<want;){const m=schN(left[k].name);if(m&&m.length>2&&n.length>2&&(m.includes(n)||n.includes(m)))mine.push(left.splice(k,1)[0]);else k++}}
   if(!mine.length)return;const U=ensureUnits(i);mine.forEach((h,k)=>{const u=U[k];if(u&&clean(u.ip)!==h.ip){u.ip=h.ip;changed=true}});syncItem(i)});
  if(changed&&!VIEWONLY){try{save(ro)}catch(e){}}}
