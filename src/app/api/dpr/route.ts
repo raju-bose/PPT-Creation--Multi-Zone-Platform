@@ -52,12 +52,24 @@ async function handlePOST(req: NextRequest) {
       return {
         mEngineers: (en || []).filter((r: any) => r.active !== false).map((r: any) => ({ name: r.name, zone: r.zone === 'north' ? 'north' : 'east' })),
         coords: (ms || []).filter((r: any) => r.kind === 'coordinator').map((r: any) => ({ id: r.id, name: r.name })),
+        matcoords: (ms || []).filter((r: any) => r.kind === 'matcoord').map((r: any) => ({ id: r.id, name: r.name })),
         devices: (ms || []).filter((r: any) => r.kind === 'device').map((r: any) => ({ id: r.id, item: r.item || '', make: r.make || '', model: r.model || '' })),
       };
     };
-    if (a === 'master') return json({ ok: true, admin, ...(await masterLists()) });
+    // the Master is edited by the owners only (Raju Bose, Vinay Limaye, Avinash) – checked in the database
+    const ownerNow = async () => { const { data: me } = await db.from('app_users').select('is_owner,active').ilike('login_id', String(s.name || '')).maybeSingle(); return !!(me && (me as any).is_owner && (me as any).active !== false); };
+    if (a === 'master') {
+      const owner = await ownerNow();
+      const ml = await masterLists();
+      let people: any[] = [];
+      if (owner) {
+        const { data: us } = await db.from('app_users').select('login_id,display_name,role,email,phone,active,last_seen').order('login_id');
+        people = (us || []).map((u: any) => ({ login: u.login_id, name: u.display_name || u.login_id, role: u.role === 'uploader' ? 'Engineer' : u.role === 'viewer' ? 'View only' : 'PPT Team', email: u.email || '', phone: u.phone || '', active: u.active !== false, lastSeen: Number(u.last_seen) || 0 }));
+      }
+      return json({ ok: true, admin: owner, people, ...ml });
+    }
     if (a === 'masterSave') {
-      if (!admin) throw new Error('Only the PPT team can change the master lists.');
+      if (!(await ownerNow())) throw new Error('Only an owner (Raju Bose, Vinay Limaye, Avinash) can change the master lists.');
       const kind = String(b.kind || ''), op = String(b.op || '');
       if (kind === 'engineer') {
         const name = txt(b.name, 80).trim().replace(/\s+/g, ' '), zone = b.zone === 'north' ? 'north' : 'east';
@@ -66,18 +78,19 @@ async function handlePOST(req: NextRequest) {
           const { data: ex } = await db.from('dpr_engineers').select('name').ilike('name', name).eq('zone', zone);
           if (ex && ex.length) { await db.from('dpr_engineers').update({ active: true }).ilike('name', name).eq('zone', zone); }
           else { const { error } = await db.from('dpr_engineers').insert({ name, zone, src: 'master', active: true }); if (error) throw new Error(error.message); }
-        } else if (op === 'del') {
+        } else if (op === 'del' || op === 'left') {
           const { error } = await db.from('dpr_engineers').update({ active: false }).eq('name', name).eq('zone', zone); if (error) throw new Error(error.message);
+          if (op === 'left') { await db.from('app_users').update({ active: false }).ilike('login_id', name).eq('is_owner', false); }
         } else if (op === 'edit') {
           const to = txt(b.to, 80).trim().replace(/\s+/g, ' '); if (!to) throw new Error('Enter the new name.');
           const { error } = await db.from('dpr_engineers').update({ name: to }).eq('name', name).eq('zone', zone); if (error) throw new Error(error.message);
         } else throw new Error('Bad request');
-      } else if (kind === 'coordinator' || kind === 'device') {
-        const row: any = kind === 'coordinator'
+      } else if (kind === 'coordinator' || kind === 'matcoord' || kind === 'device') {
+        const row: any = kind !== 'device'
           ? { name: txt(b.name, 80).trim() }
           : { item: txt(b.item, 200).trim(), make: txt(b.make, 80).trim(), model: txt(b.model, 120).trim() };
         if (kind === 'device') row.name = (row.make + ' ' + row.model).trim();
-        if (op !== 'del' && !row.name) throw new Error(kind === 'coordinator' ? 'Enter the name.' : 'Enter the make and model.');
+        if (op !== 'del' && !row.name) throw new Error(kind !== 'device' ? 'Enter the name.' : 'Enter the make and model.');
         if (kind === 'device' && op !== 'del' && !row.item) throw new Error('Pick the DPR work item.');
         if (op === 'add') {
           const { error } = await db.from('dpr_master').insert({ kind, ...row, active: true, updated_by: s.name, updated_at: nowMs() }); if (error) throw new Error(error.message);
