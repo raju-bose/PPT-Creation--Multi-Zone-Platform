@@ -57,6 +57,10 @@ textarea{min-height:56px;resize:vertical}
 @media(max-width:600px){header h1{font-size:15px}main{padding:10px}}
 </style></head>
 <body>
+<!-- back button (each page opened from a site) -->
+<button type="button" id="pg-back" onclick="(function(){var r=document.referrer||'';if(history.length>1&&r.indexOf(location.host)>=0){history.back()}else{var m=location.search.match(/[?&]ro=([^&]+)/);location.href='/platform.html'+(m?'#site='+m[1]:'')}})()" style="position:fixed;top:10px;left:10px;z-index:9999;padding:8px 14px;border-radius:20px;border:1px solid #90caf9;background:#e3f2fd;color:#0d47a1;font:600 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.15)">← Back</button>
+<style>@media print{#pg-back{display:none!important}}body{padding-top:44px}</style>
+
 <header>
   <div><h1>📑 Site Certificate PPT Maker</h1><small>Aditya Infonet · Jio-bp certification documents</small></div>
   <div class="hb">
