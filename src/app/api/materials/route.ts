@@ -28,7 +28,7 @@ async function handle(req: NextRequest) {
     return json({ ok: false, error: 'Bad request' }, 400);
   }
   const db = sb();
-  if (s.role === 'viewer' && !['list', 'recoList', 'videoList'].includes(String(body.action || ''))) {
+  if (s.role === 'viewer' && !['list', 'recoList', 'videoList', 'matSite'].includes(String(body.action || ''))) {
     return json({ ok: false, error: 'This login is view only. You can look at the material reconciliation but not change anything.' }, 403);
   }
   try {
@@ -182,6 +182,14 @@ Reply ONLY with JSON: {"rows": [{"i": <index>, "qty": <number>, "found": "<short
         await db.storage.from('mat-videos').remove([v.path]);
         await db.from('mat_videos').delete().eq('id', id);
         return json({ ok: true });
+      }
+      case 'matSite': {
+        const ro = roOf(body.ro);
+        if (!ro) return json({ ok: true, items: [] });
+        const { data, error } = await db.from('mat_sites').select('data').eq('ro', ro).maybeSingle();
+        if (error) throw new Error(error.message);
+        const items = ((data as any)?.data?.items || []).map((i: any) => ({ code: String(i.code || ''), desc: String(i.desc || ''), serial: [String(i.serial || ''), ...((i.units || []) as any[]).map((u: any) => String(u.serial || ''))].join(',') }));
+        return json({ ok: true, items });
       }
       case 'recoList': {
         const { data, error } = await db.from('reco_sheets').select('*').order('ro');
