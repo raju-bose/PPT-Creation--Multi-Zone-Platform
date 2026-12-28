@@ -15,7 +15,7 @@ rep('/* ---------- PPT template helpers ---------- */', String.raw`/* ----------
 /* device type from a name: "C1121X-8PLTEP ROUTER" and "Router" both → router; cameras of every kind → camera */
 function devKey(n){const s=String(n||"").toLowerCase();
  const T=[["fpl",/fill pipe/],["rpl",/riser/],["lock",/\block\b|padlock/],["poe",/poe/],["l2",/\bl2\b|managed switch|lan switch|ms120-24(?!p)/],["router",/router|c11\d\d/],["wifi",/wi-?fi|access point|\bap\b/],["nvr",/\bnvr\b|video recorder/],["hdd",/\bhdd\s*-?\s*\d*\b|hard dis/],
-  ["acc",/junction box|mounting|bracket/],["camera",/camera|\bcam\b|cctv|dome|bullet|varifocal|ptz/],["atg",/\batg\b|tank gaug|in-tank/],["fcc",/\bfcc\b|fore ?court controller/],["opt",/\bopt\b|payment terminal/],["ipc",/\bipc\b|industrial pc/],
+  ["acc",/junction box|mounting|bracket|multi(?:ple)?\s*-?\s*dimension(?:al)?/],["camera",/camera|\bcam\b|cctv|dome|bullet|varifocal|ptz/],["atg",/\batg\b|tank gaug|in-tank/],["fcc",/\bfcc\b|fore ?court controller/],["opt",/\bopt\b|payment terminal/],["ipc",/\bipc\b|industrial pc/],
   ["ams",/\bams\b|activity monitoring/],["eps",/\beps\b|price sign/],["mms",/\bmms\b|head ?count|man ?power/],["monitor",/monitor(?!ing)/],["desktop",/desktop|bos ?pc|back ?office|\bpc\b|hp 280/],
   ["hooter",/hooter/],["ack",/\back\b|acknowledg/],["sensor",/sensor/]];
  for(const [k,re] of T) if(re.test(s)) return k; return "";}
@@ -27,7 +27,7 @@ function devPair(X,R,nameOf){const used=new Set(),out=[];const by={};R.forEach((
   if(j<0){const k=devKey(x.name)||(x.net==="cctv"?"camera":""),L=(by[k]||[]).filter(i=>!used.has(i));if(L.length){const no=devNo(x.name),all=by[k];j=no&&all[no-1]!==undefined&&!used.has(all[no-1])?all[no-1]:L[0]}}
   if(j>=0){used.add(j);out.push([x,R[j]])}else out.push([x,null])});return out}
 const IP_DEV=/vsat|\bl2\b|\bpoe\b|fore ?court|price sign|head count|desktop|cabinet|cctv|camera|\bcam\b|nvr|dvr|\bipc\b|industrial pc|fcc|forecourt|controller|atg|\bpc\b|computer|bos|router|switch|access point|\bap\b|wifi|wi-fi|ups|printer|\bopt\b|outdoor payment|edc|pos\b|mms|ams|activity monitoring|display|server|firewall|modem|tablet|kiosk|instrument panel|epaper|e-paper|biometric|vms|lan|dispens|\bdu\b|tank|probe|gateway|smart|sensor hub|instrument/i;
-const IP_NO=/cable|junction|mounting|holder|bracket|\bpole\b|\block\b|\bcap\b|\bcpl\b|coupler|probe|float|sensor|\bkit\b|\bhdd\b|hard disk|\bmonitor\b|\brack\b|seal[ae]nt|\bpipe\b|annunciator|\back\.?\s*switch|hooter|battery|connector|patch cord|conduit|gland|screw|\bmount\b/i;
+const IP_NO=/multi(?:ple)?\s*-?\s*dimension(?:al)?|cable|junction|mounting|holder|bracket|\bpole\b|\block\b|\bcap\b|\bcpl\b|coupler|probe|float|sensor|\bkit\b|\bhdd\b|hard disk|\bmonitor\b|\brack\b|seal[ae]nt|\bpipe\b|annunciator|\back\.?\s*switch|hooter|battery|connector|patch cord|conduit|gland|screw|\bmount\b/i;
 const IP_CCTV=/cctv|camera|\bcam\b|nvr|dvr/i;
 const ipIsDev=n=>IP_DEV.test(n)&&!IP_NO.test(n);
 const IP_PORTS=[""].concat(
