@@ -47,12 +47,12 @@ async function handlePOST(req: NextRequest) {
     const masterLists = async () => {
       const [{ data: en }, { data: ms }] = await Promise.all([
         db.from('dpr_engineers').select('name,zone,active').order('name'),
-        db.from('dpr_master').select('id,kind,name,item,make,model').eq('active', true).order('name'),
+        db.from('dpr_master').select('id,kind,name,zone,item,make,model').eq('active', true).order('name'),
       ]);
       return {
         mEngineers: (en || []).filter((r: any) => r.active !== false).map((r: any) => ({ name: r.name, zone: r.zone === 'north' ? 'north' : 'east' })),
-        coords: (ms || []).filter((r: any) => r.kind === 'coordinator').map((r: any) => ({ id: r.id, name: r.name })),
-        matcoords: (ms || []).filter((r: any) => r.kind === 'matcoord').map((r: any) => ({ id: r.id, name: r.name })),
+        coords: (ms || []).filter((r: any) => r.kind === 'coordinator').map((r: any) => ({ id: r.id, name: r.name, zone: r.zone === 'north' ? 'north' : 'east' })),
+        matcoords: (ms || []).filter((r: any) => r.kind === 'matcoord').map((r: any) => ({ id: r.id, name: r.name, zone: r.zone === 'north' ? 'north' : 'east' })),
         devices: (ms || []).filter((r: any) => r.kind === 'device').map((r: any) => ({ id: r.id, item: r.item || '', make: r.make || '', model: r.model || '' })),
       };
     };
@@ -87,7 +87,7 @@ async function handlePOST(req: NextRequest) {
         } else throw new Error('Bad request');
       } else if (kind === 'coordinator' || kind === 'matcoord' || kind === 'device') {
         const row: any = kind !== 'device'
-          ? { name: txt(b.name, 80).trim() }
+          ? { name: txt(b.name, 80).trim(), zone: b.zone === 'north' ? 'north' : 'east' }
           : { item: txt(b.item, 200).trim(), make: txt(b.make, 80).trim(), model: txt(b.model, 120).trim() };
         if (kind === 'device') row.name = (row.make + ' ' + row.model).trim();
         if (op !== 'del' && !row.name) throw new Error(kind !== 'device' ? 'Enter the name.' : 'Enter the make and model.');
@@ -119,7 +119,7 @@ async function handlePOST(req: NextRequest) {
       for (const r of ee || []) add((r as any).name, (r as any).zone === 'north' ? 'North' : 'East');
       engineers.sort((x, y) => x.zone.localeCompare(y.zone) || x.name.localeCompare(y.name));
       const ml = await masterLists();
-      return json({ ok: true, admin, me: s.name, engineers, coords: ml.coords.map((c: any) => c.name), devices: ml.devices, site: { id: st.id, code: st.code, name: st.name, state: st.state, start: st.dpr_start || '', engineers: st.engineers || '' }, daily: d.data || [], activity: ac.data || [], issues: is.data || [] });
+      return json({ ok: true, admin, me: s.name, engineers, coords: ml.coords.map((c: any) => c.name), coordsZ: ml.coords, devices: ml.devices, site: { id: st.id, code: st.code, name: st.name, state: st.state, start: st.dpr_start || '', engineers: st.engineers || '' }, daily: d.data || [], activity: ac.data || [], issues: is.data || [] });
     }
     if (a === 'saveDaily') {
       const st = await site(b.siteId);
