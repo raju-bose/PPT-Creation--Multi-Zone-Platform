@@ -77,7 +77,12 @@ async function loadSites(){const j=await api('sites');S.sites=j.sites;S.admin=j.
 async function openSite(id){try{S.cur=await api('get',{siteId:id});S.tab='site';render()}catch(x){toast(x.message)}}
 async function reload(){S.cur=await api('get',{siteId:S.cur.site.id});render()}
 
-function render(){nav();S.tab==='master'?master():S.tab==='site'&&S.cur?site():dash()}
+function render(){if(S.lastTab!==S.tab){S.prevTab=S.lastTab;S.lastTab=S.tab}nav();S.tab==='master'?master():S.tab==='site'&&S.cur?site():dash();backBtn()}
+const _d0=dash,_s0=site,_m0=master;dash=function(){const r=_d0.apply(this,arguments);backBtn();return r};site=function(){const r=_s0.apply(this,arguments);backBtn();return r};master=async function(){const r=await _m0.apply(this,arguments);backBtn();return r};
+function backBtn(){const v=$('#v');if(!v||document.getElementById('dpr-back'))return;const b=document.createElement('button');b.id='dpr-back';b.className='btn g';b.style.margin='0 0 8px';
+ const to=S.tab==='dash'?null:S.tab==='master'?(S.prevTab==='site'&&S.cur?'site':'dash'):'dash';
+ b.textContent=to===null?'← Back to Platform':to==='site'?'← Back to '+S.cur.site.code:'← Back to Dashboard';
+ b.onclick=()=>{if(to===null){location.href='/platform.html';return}if(S.tab==='site'&&S.sub!=='daily'){S.sub='daily'}S.tab=to;render();scrollTo(0,0)};v.prepend(b)}
 function dash(){const q=(S.q||'').toLowerCase(),L=S.sites.filter(s=>!q||(s.code+' '+s.name+' '+(s.state||'')).toLowerCase().includes(q)).sort((a,b)=>b.open-a.open||(b.last||'').localeCompare(a.last||''));
  const open=S.sites.reduce((n,s)=>n+s.open,0),cl=S.sites.reduce((n,s)=>n+s.cleared,0),act=S.sites.filter(s=>s.days).length;
  $('#v').innerHTML='<div class="kpi"><div>Sites<b>'+S.sites.length+'</b></div><div>Sites with DPR<b>'+act+'</b></div><div style="border-left:4px solid var(--r)">Open issues<b style="color:var(--r)">'+open+'</b></div><div style="border-left:4px solid var(--g)">Cleared issues<b style="color:var(--g)">'+cl+'</b></div></div>'+
