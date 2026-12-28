@@ -4,6 +4,7 @@ import { dashboard } from '@/lib/dash';
 import { setTargets } from '@/lib/plus4';
 import { sb } from '@/lib/core';
 import { pushTo } from '@/lib/push';
+import { validityOf, VALID_DAYS } from '@/lib/coord';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,8 +39,28 @@ export async function POST(req: NextRequest) {
     }));
     return NextResponse.json({ ok: true, files: out }, { headers: { 'cache-control': 'no-store' } });
   }
+  // Folder validity: 6 months from the DPR start date (or created date); the PPT team can see, extend or unblock.
+  if (body.action === 'validity' || body.action === 'setValidity') {
+    try {
+      const key = String(body.key || ''); const m = /^(nro|prj):([\w-]+)$/.exec(key); if (!m) throw new Error('Site missing');
+      const table = m[1] === 'prj' ? 'prj_sites' : 'sites';
+      const { data: row } = await sb().from(table).select('*').eq('id', m[2]).maybeSingle();
+      if (!row) throw new Error('Site not found');
+      if (body.action === 'setValidity') {
+        if (sess.role !== 'ppt') return NextResponse.json({ ok: false, error: 'Only the admin (PPT team) can change the folder validity' }, { status: 403 });
+        const at = Date.parse(String(body.date || '') + 'T23:59:59+05:30');
+        if (!Number.isFinite(at)) throw new Error('Pick the new date.');
+        const { error } = await sb().from(table).update({ valid_until: at }).eq('id', m[2]);
+        if (error) throw new Error(error.message);
+        cache.clear();
+        return NextResponse.json({ ok: true, validUntil: at });
+      }
+      const v = validityOf(row);
+      return NextResponse.json({ ok: true, admin: sess.role === 'ppt', base: v.base, validUntil: v.until, fromDpr: !!(row as any).dpr_start, expired: Date.now() > v.until });
+    } catch (e: any) { return NextResponse.json({ ok: false, error: e?.message || 'Failed' }, { status: 400 }); }
+  }
   if (body.action === 'unblockAsk' || body.action === 'unblock') {
-    // A site is Blocked after 30 days without an upload. Anyone can ask the PPT team (admin) to unblock it; only the PPT team can unblock.
+    // A site is Blocked once its folder validity (6 months from DPR start) is over. Anyone can ask the PPT team (admin) to unblock it; only the PPT team can unblock (adds 6 months).
     try {
       const key = String(body.key || ''); if (!/^(nro|prj):[\w-]+$/.test(key)) throw new Error('Site missing');
       const now = Date.now(), code = String(body.code || key).slice(0, 40);
@@ -53,8 +74,10 @@ export async function POST(req: NextRequest) {
         if (sess.role !== 'ppt') return NextResponse.json({ ok: false, error: 'Only the admin (PPT team) can unblock a site' }, { status: 403 });
         const { error } = await sb().from('site_unblocks').upsert({ site_key: key, approved_by: sess.name, approved_at: now }, { onConflict: 'site_key' });
         if (error) throw new Error(error.message);
+        const mm = /^(nro|prj):([\w-]+)$/.exec(key);
+        if (mm) await sb().from(mm[1] === 'prj' ? 'prj_sites' : 'sites').update({ valid_until: now + VALID_DAYS * 86400000 }).eq('id', mm[2]);
         const { data: u } = await sb().from('site_unblocks').select('requested_by').eq('site_key', key).maybeSingle();
-        if (u?.requested_by) { try { await pushTo({ names: [u.requested_by] }, { title: `🔓 ${code} unblocked`, body: `${sess.name} unblocked it. It is blocked again if no photo is uploaded for 30 days.`, url: '/platform.html#site=' + encodeURIComponent(code), tag: 'unblock-' + key }); } catch {} }
+        if (u?.requested_by) { try { await pushTo({ names: [u.requested_by] }, { title: `🔓 ${code} unblocked`, body: `${sess.name} unblocked it. The folder is valid for 6 more months.`, url: '/platform.html#site=' + encodeURIComponent(code), tag: 'unblock-' + key }); } catch {} }
       }
       cache.clear();
       return NextResponse.json({ ok: true });

@@ -9,6 +9,16 @@ const CLR_CORE = ['JIO_AIRFIBER', 'ATG', 'AUTOMATION', 'CCTV'];
 const CLR_LABEL: Record<string, string> = { JIO_AIRFIBER: 'Jio Air-Fiber', ATG: 'ATG', AUTOMATION: 'Automation', CCTV: 'CCTV', OEM_AMS: 'AMS', OEM_EPS: 'EPS', OEM_IPC: 'IPC', OEM_MMS: 'MMS', OEM_OPT: 'OPT' };
 const DAY = 86400000;
 export const STUCK_DAYS = 30;
+/** A site folder stays open for VALID_DAYS (6 months) from its DPR start date (or created date); the PPT team can extend it. */
+export const VALID_DAYS = 182;
+export function validityOf(r: any): { base: number; until: number; extended: boolean } {
+  const ds = /^\d{4}-\d{2}-\d{2}$/.test(String(r?.dpr_start || '')) ? Date.parse(String(r.dpr_start) + 'T00:00:00+05:30') : 0;
+  const base = ds || Number(r?.created_at) || Date.now();
+  let until = base + VALID_DAYS * DAY, extended = false;
+  const set = Number(r?.valid_until) || 0;
+  if (set) { until = set; extended = set !== base + VALID_DAYS * DAY; }
+  return { base, until, extended };
+}
 export const CLR_DUE_DAYS = 7;
 /** "Lat 24.646445° Long 84.953309°" or "24.64, 84.95" -> numbers */
 function latLng(v: any): { lat: number | null; lng: number | null } {
@@ -27,7 +37,7 @@ export type SiteRow = {
   firstUpload: number; lastUpload: number; createdAt: number; pptAt: number;
   clrSent: string[]; clrPending: string[]; material: 'sheet' | 'reco' | '';
   stages: { photos: Stage; ppt: Stage; clearance: Stage; material: Stage };
-  stuck: boolean; done: boolean; uploaders: string[];
+  stuck: boolean; validUntil?: number; done: boolean; uploaders: string[];
   lat: number | null; lng: number | null; clrDueAt: number; clrOverdue: boolean;
 };
 
@@ -92,12 +102,13 @@ export async function overview() {
     };
     const lastUpload = times.length ? Math.max(...times) : 0;
     const done = stages.photos === 'green' && !!pptAt;
-    const since = Math.max(lastUpload || Number(r.created_at) || 0, unblocked.get(key) || 0);
+    const val = validityOf(r);
     return {
       key, id: r.id, scope, kind: scope === 'nro' ? 'NRO' : String(r.project || 'Project'), code: r.code || '', name: r.name || '', state: r.state || '',
       region: r.region || '', zone: zoneLabel(r.region), engineers: String(r.engineers || ''), folders: folders.length, filled, missing, photos: ph.length,
       firstUpload: times.length ? Math.min(...times) : 0, lastUpload, createdAt: Number(r.created_at) || 0, pptAt, clrSent: clrSent.map((t) => CLR_LABEL[t]), clrPending, material, stages,
-      stuck: !done && !!since && now - since > STUCK_DAYS * DAY, done, uploaders: [...new Set(ph.map((p) => String(p.uploaded_by || '')).filter(Boolean))],
+      // blocked only when the folder's validity (6 months from DPR start, or as extended by the PPT team) is over
+      stuck: !done && now > val.until && !((unblocked.get(key) || 0) > val.until), validUntil: val.until, done, uploaders: [...new Set(ph.map((p) => String(p.uploaded_by || '')).filter(Boolean))],
       ...latLng(r.latlong),
       // clearance mails are due CLR_DUE_DAYS after the first photo upload (or site creation)
       clrDueAt: ((times.length ? Math.min(...times) : 0) || Number(r.created_at) || now) + CLR_DUE_DAYS * DAY,
@@ -154,7 +165,7 @@ export function summaryLines(rows: SiteRow[], photos: any[]) {
   [...zones.entries()].sort((a, b) => b[1].n - a[1].n).forEach(([z, v]) => L.push(`  • ${z}: ${v.done}/${v.n} completed (${v.n ? Math.round((v.done / v.n) * 100) : 0}%), ${v.n - v.done - v.stuck} in progress, ${v.stuck} stuck`));
   L.push(`📷 Photos in the last 24 h: ${up.length} site${up.length === 1 ? '' : 's'}`);
   up.slice(0, 25).forEach((x) => L.push(`  • ${x.s!.code} ${x.s!.name}: ${x.n} photo${x.n > 1 ? 's' : ''} (${x.s!.filled}/${x.s!.folders} folders)`));
-  L.push(`⏸ Stuck (no upload for ${STUCK_DAYS}+ days, not finished): ${stuck.length}`);
+  L.push(`⏸ Blocked (6-month folder validity over, not finished): ${stuck.length}`);
   stuck.slice(0, 25).forEach((s) => L.push(`  • ${s.code} ${s.name}: last upload ${s.lastUpload ? fmt(s.lastUpload) : 'never'}, ${s.missing.length} folder${s.missing.length === 1 ? '' : 's'} empty${s.engineers ? ' – ' + s.engineers : ''}`));
   L.push(`✉ Clearance mails pending: ${clr.length} site${clr.length === 1 ? '' : 's'}`);
   clr.sort((x, y) => x.clrDueAt - y.clrDueAt).slice(0, 25).forEach((s) => L.push(`  • ${s.clrOverdue ? '🔴 OVERDUE ' : ''}${s.code} ${s.name}: ${s.clrPending.join(', ')} (due ${fmt(s.clrDueAt)})`));

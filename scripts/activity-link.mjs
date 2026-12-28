@@ -149,3 +149,17 @@ const SV = (t) => mustMatch(t, /\((\w+)\.canPPT\?'<button class="btn pri" data-a
     fs.writeFileSync(f, t); console.log('mobile-fit: applied');
   }
 }
+
+// Folder validity alert inside an opened site: valid 6 months from the DPR start (or created) date; the PPT team can extend.
+{
+  let t = fs.readFileSync(f, 'utf8');
+  if (!t.includes('fv-alert')) {
+    t += '\n;(function(){var C={},busy=0;function key(S){return (window.PRJ_MODE?"prj:":"nro:")+S.siteId}function dmy(t){var d=new Date(t+19800000);return ("0"+d.getUTCDate()).slice(-2)+"-"+("0"+(d.getUTCMonth()+1)).slice(-2)+"-"+d.getUTCFullYear()}'
+      + 'function draw(k,v){var h=document.querySelector("[data-site-pct]");if(!h)return;var host=h.closest("p")||h.parentNode;var b=document.getElementById("fv-alert");if(b&&b.dataset.k===k+v.validUntil)return;if(b)b.remove();b=document.createElement("div");b.id="fv-alert";b.dataset.k=k+v.validUntil;'
+      + 'var days=Math.ceil((v.validUntil-Date.now())/864e5),bad=days<=0,warn=days<=30;b.style.cssText="margin:8px 0;padding:9px 12px;border-radius:10px;font-size:13px;border:1px solid "+(bad?"#e57373;background:#ffebee;color:#b71c1c":warn?"#ffb74d;background:#fff8e1;color:#7a4f00":"#90caf9;background:#e3f2fd;color:#0d47a1");'
+      + 'b.innerHTML="📅 <b>Folder valid until "+dmy(v.validUntil)+"</b> "+(bad?"– validity is over, the folder is blocked.":"("+days+" day"+(days===1?"":"s")+" left)")+" · 6 months from the "+(v.fromDpr?"DPR start":"site created")+" date ("+dmy(v.base)+"). "+(v.admin?"<label style=\\"margin-left:6px\\">Extend to <input type=\\"date\\" id=\\"fv-date\\" style=\\"font:inherit\\"></label> <button type=\\"button\\" id=\\"fv-save\\" style=\\"font:inherit\\">Save</button>":"To extend, ask the admin (PPT team).");'
+      + 'host.parentNode.insertBefore(b,host.nextSibling);var di=document.getElementById("fv-date");if(di){di.value=v.draft||"";di.oninput=di.onchange=function(){v.draft=di.value}}var s=document.getElementById("fv-save");if(s)s.onclick=function(){var d=document.getElementById("fv-date").value;if(!d){alert("Pick the new date");return}fetch("/api/dash",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({action:"setValidity",key:k,date:d})}).then(function(r){return r.json()}).then(function(j){if(!j.ok){alert(j.error||"Could not save");return}C[k].validUntil=j.validUntil;C[k].at=Date.now();C[k].draft="";var o=document.getElementById("fv-alert");if(o)o.remove();draw(k,C[k])})}}'
+      + 'function run(){try{var S=window.__S0&&window.__S0();if(!S||!S.siteId||!document.querySelector("[data-site-pct]"))return;var k=key(S),c=C[k];if(c&&Date.now()-c.at<300000){draw(k,c);return}if(busy)return;busy=1;fetch("/api/dash",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({action:"validity",key:k})}).then(function(r){return r.json()}).then(function(j){busy=0;if(j&&j.ok){j.at=Date.now();C[k]=j;draw(k,j)}}).catch(function(){busy=0})}catch(e){busy=0}}setInterval(run,1500)})();\n';
+    fs.writeFileSync(f, t); console.log('fv-alert: applied');
+  }
+}
