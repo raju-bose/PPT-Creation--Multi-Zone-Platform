@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { sb } from '@/lib/core';
 
 /**
@@ -88,16 +88,67 @@ export async function pendingFor(siteIds?: string[]): Promise<Pending[]> {
   });
 }
 
-/** Excel with 4 sheets: Pivot (one row per site with the counts), Pending PPT Slides, Pending Serial No, Pending Clearance. */
-export function pendingXlsx(list: Pending[]): string {
-  const wb = XLSX.utils.book_new();
-  const pivot = [['RO Code', 'RO Name', 'Pending PPT slides', 'Pending serial no.', 'Pending clearances', 'DPR entries', 'Generate PPT']];
-  for (const p of list) pivot.push([p.code, p.name, p.slides.length, p.serial.length, p.clearance.length, p.dpr, p.gated ? 'Blocked – clearances / DPR' : 'Allowed'] as any);
-  pivot.push(['TOTAL', list.length + ' sites', list.reduce((n, p) => n + p.slides.length, 0), list.reduce((n, p) => n + p.serial.length, 0), list.reduce((n, p) => n + p.clearance.length, 0), list.reduce((n, p) => n + p.dpr, 0), list.filter((p) => p.gated).length + ' blocked'] as any);
-  const sheet = (rows: any[][], widths: number[]) => { const ws = XLSX.utils.aoa_to_sheet(rows); (ws as any)['!cols'] = widths.map((w) => ({ wch: w })); (ws as any)['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(0, rows.length - 1), c: rows[0].length - 1 } }) }; return ws; };
-  XLSX.utils.book_append_sheet(wb, sheet(pivot, [12, 28, 18, 18, 18, 12, 26]), 'Pivot');
-  XLSX.utils.book_append_sheet(wb, sheet([['RO Code', 'RO Name', 'Pending PPT slide (subfolder without photo)'], ...list.flatMap((p) => p.slides.map((x) => [p.code, p.name, x]))], [12, 28, 60]), 'Pending PPT Slides');
-  XLSX.utils.book_append_sheet(wb, sheet([['RO Code', 'RO Name', 'Device without serial no.'], ...list.flatMap((p) => p.serial.map((x) => [p.code, p.name, x]))], [12, 28, 60]), 'Pending Serial No');
-  XLSX.utils.book_append_sheet(wb, sheet([['RO Code', 'RO Name', 'Pending clearance mail'], ...list.flatMap((p) => p.clearance.map((x) => [p.code, p.name, x]))], [12, 28, 50]), 'Pending Clearance');
-  return XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
+/** Excel with 4 sheets: Pivot (formatted summary, one row per site), Pending PPT Slides, Pending Serial No, Pending Clearance. */
+export async function pendingXlsx(list: Pending[]): Promise<string> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'PPT Platform'; wb.created = new Date();
+  const GREEN = 'FF00A44F', DARK = 'FF0D2B45', RED = 'FFFFCDD2', OK = 'FFC8E6C9', ZEBRA = 'FFF4F8F6', AMBER = 'FFFFE0B2';
+  const thin = { style: 'thin' as const, color: { argb: 'FFB0BEC5' } };
+  const border = { top: thin, left: thin, bottom: thin, right: thin };
+  const fill = (c: string) => ({ type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: c } });
+  const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10).split('-').reverse().join('-');
+  const title = (ws: ExcelJS.Worksheet, text: string, cols: number) => {
+    ws.mergeCells(1, 1, 1, cols); const c = ws.getCell(1, 1); c.value = text;
+    c.font = { bold: true, size: 14, color: { argb: 'FFFFFFFF' } }; c.fill = fill(DARK); c.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    ws.getRow(1).height = 26;
+    ws.mergeCells(2, 1, 2, cols); const d = ws.getCell(2, 1); d.value = 'As on ' + today + ' · ' + list.length + ' site folder' + (list.length === 1 ? '' : 's');
+    d.font = { italic: true, size: 10, color: { argb: 'FF546E7A' } };
+  };
+  const header = (ws: ExcelJS.Worksheet, row: number, names: string[]) => {
+    const r = ws.getRow(row); names.forEach((n, i) => { const c = r.getCell(i + 1); c.value = n; c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = fill(GREEN); c.border = border; c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; });
+    r.height = 32; ws.views = [{ state: 'frozen', ySplit: row }];
+  };
+
+  // 1. Pivot
+  const PAGE = { orientation: 'landscape' as const, fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+  const pv = wb.addWorksheet('Pivot', { properties: { tabColor: { argb: GREEN } }, pageSetup: PAGE });
+  const H = ['Sr', 'RO Code', 'RO Name', 'Pending PPT slides', 'Pending serial no.', 'Pending clearances', 'DPR entries', 'Total pending', 'Generate PPT'];
+  title(pv, 'Pending summary – PPT slides · Serial numbers · Clearances', H.length); header(pv, 4, H);
+  [6, 12, 30, 14, 14, 14, 11, 12, 26].forEach((w, i) => (pv.getColumn(i + 1).width = w));
+  list.forEach((p, k) => {
+    const tot = p.slides.length + p.serial.length + p.clearance.length;
+    const r = pv.addRow([k + 1, p.code, p.name, p.slides.length, p.serial.length, p.clearance.length, p.dpr, tot, p.gated ? 'Blocked – clearances / DPR' : 'Allowed']);
+    r.eachCell({ includeEmpty: true }, (c, col) => {
+      c.border = border; c.alignment = { vertical: 'middle', horizontal: col >= 4 || col === 1 ? 'center' : 'left' };
+      if (k % 2) c.fill = fill(ZEBRA);
+      if (col >= 4 && col <= 6) c.fill = fill(Number(c.value) ? AMBER : OK);
+      if (col === 7) c.fill = fill(Number(c.value) ? OK : RED);
+      if (col === 8) c.font = { bold: true };
+      if (col === 9) { c.fill = fill(p.gated ? RED : OK); c.font = { bold: true, color: { argb: p.gated ? 'FFB71C1C' : 'FF1B5E20' } }; }
+    });
+  });
+  const sum = (f: (p: Pending) => number) => list.reduce((n, p) => n + f(p), 0);
+  const t = pv.addRow(['', 'TOTAL', list.length + ' sites', sum((p) => p.slides.length), sum((p) => p.serial.length), sum((p) => p.clearance.length), sum((p) => p.dpr), sum((p) => p.slides.length + p.serial.length + p.clearance.length), list.filter((p) => p.gated).length + ' blocked']);
+  t.eachCell({ includeEmpty: true }, (c, col) => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = fill(DARK); c.border = border; c.alignment = { horizontal: col >= 4 ? 'center' : 'left' }; });
+  pv.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + list.length, column: H.length } };
+  const leg = pv.addRow([]); void leg;
+  const note = pv.addRow(['', 'Colours: amber = something pending · green = nothing pending · red = Generate PPT locked (new folder without all clearances or without a DPR entry).']);
+  pv.mergeCells(note.number, 2, note.number, H.length); note.getCell(2).font = { italic: true, size: 9, color: { argb: 'FF546E7A' } };
+
+  // 2–4. detail sheets
+  const detail = (name: string, head: string, pick: (p: Pending) => string[], tab: string) => {
+    const ws = wb.addWorksheet(name, { properties: { tabColor: { argb: tab } }, pageSetup: PAGE });
+    title(ws, name, 4); header(ws, 4, ['Sr', 'RO Code', 'RO Name', head]);
+    [6, 12, 30, 62].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+    let n = 0, g = 0;
+    for (const p of list) { const items = pick(p); if (!items.length) continue; g++;
+      for (const x of items) { const r = ws.addRow([++n, p.code, p.name, x]);
+        r.eachCell({ includeEmpty: true }, (c, col) => { c.border = border; c.alignment = { vertical: 'middle', horizontal: col === 1 ? 'center' : 'left', wrapText: col === 4 }; if (g % 2 === 0) c.fill = fill(ZEBRA); }); } }
+    if (!n) { const r = ws.addRow(['', '', '', '✅ Nothing pending']); r.getCell(4).font = { bold: true, color: { argb: 'FF2E7D32' } }; }
+    ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + Math.max(n, 1), column: 4 } };
+  };
+  detail('Pending PPT Slides', 'Pending PPT slide (subfolder without photo)', (p) => p.slides, 'FFFB8C00');
+  detail('Pending Serial No', 'Device without serial no.', (p) => p.serial, 'FFD81B60');
+  detail('Pending Clearance', 'Pending clearance mail', (p) => p.clearance, 'FF5E35B1');
+  return Buffer.from(await wb.xlsx.writeBuffer()).toString('base64');
 }

@@ -1042,7 +1042,7 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
         if (isProjects()) return json({ ok: true, sites: [] }, 200, freshCookie);
         if (payload.siteId) await assertSiteAccess(String(payload.siteId), session);
         const list = await pendingFor(payload.all ? undefined : [String(payload.siteId || '')]);
-        if (payload.xlsx) return json({ ok: true, file: pendingXlsx(list), count: list.length }, 200, freshCookie);
+        if (payload.xlsx) return json({ ok: true, file: await pendingXlsx(list), count: list.length }, 200, freshCookie);
         return json({ ok: true, sites: list, gateFrom: GATE_FROM }, 200, freshCookie);
       }
       case 'pptFailed': {
