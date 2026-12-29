@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { secLog } from '@/lib/security';
 import { APP_COOKIE, sb, verifySession, hashPassword, passFields, decPass, newPassword, loginKey } from '@/lib/core';
 
 /** Users & passwords: owners only (Raju Bose, Vinay Limaye, Avinash). Lists every login and resets passwords.
@@ -14,7 +15,7 @@ export async function POST(req: NextRequest) {
   // Admin is read from the database on every call, so a change takes effect at once (old sign-ins included)
   let owner = false;
   { const { data: me } = await sb().from('app_users').select('is_owner,role,active').ilike('login_id', String(s.name || '')).maybeSingle(); owner = !!(me && (me as any).is_owner && (me as any).active !== false); }
-  if (!owner) return json({ ok: false, error: 'Only an Admin can open Login credentials.' }, 403);
+  if (!owner) { await secLog(req, 'admin_page', 'Opened Login credentials (passwords page)', s.name, s.role); return json({ ok: false, error: 'Only an Admin can open Login credentials.' }, 403); }
   let b: any = {};
   try { b = JSON.parse((await req.text()) || '{}'); } catch {}
   if (b.ping) return json({ ok: true });

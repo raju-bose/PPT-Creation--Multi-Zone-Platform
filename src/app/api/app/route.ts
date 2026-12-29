@@ -4,6 +4,7 @@ import { geminiModels } from '@/lib/gemini';
 import * as XLSX from 'xlsx';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readyCheck, saveGeo } from '@/lib/plus3';
+import { secLog } from '@/lib/security';
 import { channels as otpChannels, sendOtp, checkOtp, setContact } from '@/lib/otp';
 import { audit, plans, samplePhoto, timeline } from '@/lib/plus5';
 import { pushTo } from '@/lib/push';
@@ -182,6 +183,13 @@ async function presence(req: NextRequest, login: string, role: string, mode: 'st
 async function logAccess(req: NextRequest, login: string, role: string, action: string, detail = '') {
   if (action === 'login') await presence(req, login, role, 'start');
   if (action === 'logout') await presence(req, login, role, 'end');
+  if (action === 'login_failed') {
+    // 3 or more wrong sign-ins from one IP within 15 minutes ring the security bell
+    try {
+      const { count } = await sb().from('access_log').select('id', { count: 'exact', head: true }).eq('action', 'login_failed').eq('ip', clientIp(req)).gt('at', nowMs() - 900000);
+      if ((count || 0) >= 2) await secLog(req, 'bad_logins', ((count || 0) + 1) + ' wrong sign-ins in 15 min · last tried as "' + String(login || '').slice(0, 60) + '"', String(login || ''), '');
+    } catch { /* ignore */ }
+  }
   try {
     await sb()
       .from('access_log')
@@ -558,6 +566,10 @@ async function postHandler(req: NextRequest, body: any) {
     }
   }
   if (!session) {
+    // a call with no sign-in cookie at all for a real backend action (not the sign-in page's own calls) is suspicious
+    if (!req.cookies.get(APP_COOKIE)?.value && !['session', 'ping', 'i18n', 'list', 'logout', 'syncReq', 'myPlan', 'commentFeed', 'visits', 'history', 'getUi'].includes(action)) {
+      await secLog(req, 'no_login', 'Action "' + action.slice(0, 40) + '" without signing in');
+    }
     return json(
       { ok: false, error: 'Wrong access code or session expired. Please sign in again.' },
       401,
@@ -566,10 +578,13 @@ async function postHandler(req: NextRequest, body: any) {
 
   const isPpt = session.role === 'ppt';
   if (session.role === 'viewer' && !VIEWER_ACTIONS.has(action)) {
+    await secLog(req, 'view_only', 'Action "' + action.slice(0, 40) + '"', session.name, session.role);
     return json({ ok: false, error: 'This login is view only. You can look at the sites but not change, upload or generate anything.' }, 403);
   }
-  const pptOnly = (what: string) =>
-    json({ ok: false, error: 'Only the PPT team can ' + what + '. Sign in with your PPT team login.' }, 403);
+  const pptOnly = async (what: string) => {
+    await secLog(req, 'not_allowed', 'Tried to ' + what + ' (action "' + action.slice(0, 40) + '")', session!.name, session!.role);
+    return json({ ok: false, error: 'Only the PPT team can ' + what + '. Sign in with your PPT team login.' }, 403);
+  };
 
   try {
     switch (action) {
