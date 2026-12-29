@@ -5,6 +5,7 @@ import * as XLSX from 'xlsx';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readyCheck, saveGeo } from '@/lib/plus3';
 import { secLog } from '@/lib/security';
+import { GATE_FROM, pendingFor, pendingXlsx } from '@/lib/pending';
 import { channels as otpChannels, sendOtp, checkOtp, setContact } from '@/lib/otp';
 import { audit, plans, samplePhoto, timeline } from '@/lib/plus5';
 import { pushTo } from '@/lib/push';
@@ -47,7 +48,7 @@ const MAX_FAILED_LOGINS = 8; // per login ID in 15 minutes
 /** Roles: "ppt" = PPT team (own password, can create folders and generate the PPT); "uploader" = shared Admin login (photo upload only). */
 type Role = 'ppt' | 'uploader' | 'viewer';
 /** View-only logins (own password): may look at everything, change nothing. */
-const VIEWER_ACTIONS = new Set(['list', 'getPhoto', 'photoUrls', 'changePassword', 'siteTimeline', 'setContact', 'myContact', 'videoList']);
+const VIEWER_ACTIONS = new Set(['list', 'pending', 'getPhoto', 'photoUrls', 'changePassword', 'siteTimeline', 'setContact', 'myContact', 'videoList']);
 
 function json(data: any, status = 200, cookie?: string) {
   const res = NextResponse.json(data, { status });
@@ -1035,6 +1036,14 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
         await touchUser(session.name, session.role);
         await logAccess(req, session.name, session.role, 'ppt', 'Generated the PPT for ' + out.label);
         return json({ ok: true, meta: out.meta }, 200, freshCookie);
+      }
+      case 'pending': {
+        // pending PPT slides / serial numbers / clearances of one site (or all sites with all:true, optionally as Excel)
+        if (isProjects()) return json({ ok: true, sites: [] }, 200, freshCookie);
+        if (payload.siteId) await assertSiteAccess(String(payload.siteId), session);
+        const list = await pendingFor(payload.all ? undefined : [String(payload.siteId || '')]);
+        if (payload.xlsx) return json({ ok: true, file: await pendingXlsx(list), count: list.length }, 200, freshCookie);
+        return json({ ok: true, sites: list, gateFrom: GATE_FROM }, 200, freshCookie);
       }
       case 'pptFailed': {
         // the browser reports a PPT that could not be built (error or no progress for minutes), so the cause can be seen later
