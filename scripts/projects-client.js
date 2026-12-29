@@ -445,7 +445,7 @@ function applyRules(doc,rules,site){
 async function pdfImage(buf){
   await zipLib(LIB.pdf,"pdfjsLib"); const L=window.pdfjsLib; if(L.GlobalWorkerOptions && !L.GlobalWorkerOptions.workerSrc) L.GlobalWorkerOptions.workerSrc=LIB.pdfw;
   const pdf=await L.getDocument({data:buf}).promise, pg=await pdf.getPage(1), vp=pg.getViewport({scale:2});
-  const c=document.createElement("canvas"); c.width=vp.width; c.height=vp.height; await pg.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
+  const c=document.createElement("canvas"); c.width=vp.width; c.height=vp.height; await pg.render({canvasContext:c.getContext("2d"),viewport:vp,intent:"print"}).promise;
   return c;
 }
 /* every PPT stays under 10 MB: each photo gets a share of the budget and is made smaller until it fits */

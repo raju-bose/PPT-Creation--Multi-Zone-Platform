@@ -4,6 +4,8 @@
  *    still running. After one failed download every later PPT failed until the page was refreshed. It now waits for a
  *    running download, and removes a failed tag so the next click tries again;
  *  - the PPT library comes from this site (/assets/vendor), with the CDN as the fallback.
+ * Also keeps a PPT going while its tab is in the background: pdf.js draws "display" pages with requestAnimationFrame,
+ * which browsers pause in a hidden tab, so the build stood still at "Reading 20 Checklist". "print" pages do not wait for it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,5 +38,6 @@ async function loadPptLib(){
 }
 ` + app.slice(end);
 once('loadScript(LIB.ppt)', 'loadPptLib()');
+once('await page.render({canvasContext:ctx,viewport:v}).promise;', 'await page.render({canvasContext:ctx,viewport:v,intent:"print"}).promise;');
 fs.writeFileSync(appPath, app);
 console.log('[ppt-lib] PPT library is self-hosted and retried after a failed download');
