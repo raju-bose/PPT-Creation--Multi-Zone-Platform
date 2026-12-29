@@ -1021,6 +1021,19 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
         await logAccess(req, session.name, session.role, 'ppt', 'Generated the PPT for ' + out.label);
         return json({ ok: true, meta: out.meta }, 200, freshCookie);
       }
+      case 'pptFailed': {
+        // the browser reports a PPT that could not be built (error or no progress for minutes), so the cause can be seen later
+        const siteId = String(payload.siteId || '');
+        let ro = '', site = '';
+        try { const { data } = await sb().from(T('sites')).select('code,name').eq('id', siteId).maybeSingle(); if (data) { ro = String(data.code || ''); site = String(data.name || ''); } } catch { /* ignore */ }
+        const kind = String(payload.kind || 'error').slice(0, 20);
+        const detail = JSON.stringify({ kind, error: String(payload.error || '').slice(0, 700), step: String(payload.step || '').slice(0, 200), secs: Number(payload.secs) || 0, photos: Number(payload.photos) || 0, mem: payload.mem ?? null, browser: String(payload.ua || '').slice(0, 220) }).slice(0, 1900);
+        try {
+          await sb().from('activity_log').insert({ at: nowMs(), name: String(session.name || '').slice(0, 80), role: session.role, tool: isProjects() ? 'projects' : 'nro', action: 'pptFailed', label: kind === 'stalled' ? 'PPT stopped (no progress)' : 'PPT failed', ro: ro.slice(0, 30), site: site.slice(0, 120), detail, ip: '', device: String(payload.ua || '').slice(0, 120) });
+        } catch { /* the log must never stop the user's work */ }
+        console.error('[app] ppt failed', ro, detail);
+        return json({ ok: true }, 200, freshCookie);
+      }
       case 'history':
         if (!isPpt) return pptOnly('see the access history');
         return json(await history(Number(payload.limit) || 500), 200, freshCookie);
