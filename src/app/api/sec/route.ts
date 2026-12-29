@@ -40,5 +40,13 @@ export async function POST(req: NextRequest) {
   }
   const { data, error } = await db.from('security_events').select('*').order('last_at', { ascending: false }).limit(200);
   if (error) return json({ ok: false, error: error.message }, 500);
-  return json({ ok: true, events: data || [] });
+  // Result of each attempt: everything recorded was refused by the platform; for repeated wrong passwords also say if that IP signed in afterwards
+  const why: Record<string, string> = { probe: 'Blocked – answered “Not found”', no_login: 'Blocked – sign-in required', not_allowed: 'Blocked – no permission', view_only: 'Blocked – view-only login', admin_page: 'Blocked – Admins only', admin_action: 'Blocked – Admins only', bad_logins: 'Blocked – wrong password' };
+  const ev = (data || []).map((e: any) => ({ ...e, result: why[e.kind] || 'Blocked', allowed: false }));
+  const bl = ev.filter((e: any) => e.kind === 'bad_logins' && e.ip);
+  if (bl.length) {
+    const { data: ok } = await db.from('access_log').select('login_id,ip,at').eq('action', 'login').in('ip', [...new Set(bl.map((e: any) => e.ip))]).gt('at', Math.min(...bl.map((e: any) => Number(e.at)))).limit(500);
+    for (const e of bl) { const hit = (ok || []).find((x: any) => x.ip === e.ip && Number(x.at) >= Number(e.at)); if (hit) { e.result = 'Got in – signed in later as ' + hit.login_id; e.allowed = true; } }
+  }
+  return json({ ok: true, events: ev });
 }
