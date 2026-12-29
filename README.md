@@ -15,7 +15,7 @@ One platform for North Zone and East Zone site photo packs. This replaces the Go
 | Who | Login ID | Password | Can do |
 | --- | --- | --- | --- |
 | PPT team | Their own name (Raju Bose, Mahadev, Avinash, Nayan Nimkar, Vinay Limaye) | Their own password, stored hashed in `app_users` | Create site folders, edit sites, generate the PPT, see the access history |
-| Engineers | Their own name (`Admin` is not accepted, so the history shows who it was) | Shared password, `ADMIN_PASSWORD`, default `Admin@2026` | Create site folders, upload photos and files |
+| Engineers | Their own name (`Admin` is not accepted, so the history shows who it was) | Shared password, `ADMIN_PASSWORD` (no default) | Create site folders, upload photos and files |
 
 A PPT team name never works with the shared password. Members change their password from the account menu; the owner (Raju Bose) can reset one from the History page. The owner adds a member, or switches a login off, on the History page.
 
@@ -67,7 +67,7 @@ Copy `.env.example` to `.env.local` for local work, or add the same values in th
 | `APP_URL` | The public address of the deployment, used by the MCP tools |
 | `SUPABASE_URL` | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key, server only |
-| `ADMIN_PASSWORD` | Shared platform password, defaults to `Admin@2026` |
+| `ADMIN_PASSWORD` | Shared engineer password. Without it the shared login is off |
 | `SESSION_SECRET` | Long random string that signs login sessions |
 | `MCP_TOKEN` | Long random string that Claude sends as `x-mcp-token` |
 
