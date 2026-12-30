@@ -214,12 +214,15 @@ async function touchUser(login: string, role: Role) {
     if (role === 'ppt' || role === 'viewer') {
       await sb().from('app_users').update({ last_seen: nowMs() }).eq('login_id', login);
     } else {
+      // a new name gets an engineer record; an existing record keeps its access level. Overwriting the role here
+      // used to turn a person moved to the PPT team back into an engineer as soon as their old sign-in was used
       await sb()
         .from('app_users')
         .upsert(
           { login_id: login, display_name: login, role: 'uploader', last_seen: nowMs() },
-          { onConflict: 'login_id' },
+          { onConflict: 'login_id', ignoreDuplicates: true },
         );
+      await sb().from('app_users').update({ last_seen: nowMs() }).eq('login_id', login);
     }
   } catch {
     // convenience record only
@@ -272,6 +275,21 @@ async function findEngineerByName(id: string): Promise<any | null> {
 
 function makeSession(name: string, role: Role, owner: boolean) {
   return { uid: name, name, role, owner, v: SESSION_VERSION, exp: Date.now() + SESSION_MS };
+}
+
+/**
+ * The sign-in cookie keeps the access level of the day it was made (14 days). When an Admin changes a person's access,
+ * the next call follows the user list, so nobody has to sign out and in again. Admin (owner) rights are never added here.
+ */
+async function withCurrentRole(sess: any): Promise<{ sess: any; changed: boolean }> {
+  try {
+    const { data: u } = await sb().from('app_users').select('role,active').eq('login_id', String(sess.name || '')).maybeSingle();
+    const role = u && (u as any).role;
+    if (!u || (u as any).active === false || role === sess.role || !['ppt', 'uploader', 'viewer'].includes(role)) return { sess, changed: false };
+    return { sess: makeSession(sess.name, role as Role, false), changed: true };
+  } catch {
+    return { sess, changed: false }; // the user list could not be read: keep the signed-in access
+  }
 }
 
 /** Only Admins (is_owner) may create new logins. */
@@ -515,8 +533,9 @@ async function postHandler(req: NextRequest, body: any) {
   }
 
   if (action === 'session') {
-    const sess = verifySession(req.cookies.get(APP_COOKIE)?.value);
-    if (!sess) return json({ ok: false });
+    const signedIn = verifySession(req.cookies.get(APP_COOKIE)?.value);
+    if (!signedIn) return json({ ok: false });
+    const { sess, changed } = await withCurrentRole(signedIn);
     // "opened the website" – at most one entry per user per half hour
     try {
       const { data } = await sb()
@@ -532,7 +551,7 @@ async function postHandler(req: NextRequest, body: any) {
       // ignore
     }
     await touchUser(sess.name, sess.role);
-    return json({ ok: true, user: userOut(sess) });
+    return json({ ok: true, user: userOut(sess) }, 200, changed ? signSession(sess) : undefined);
   }
 
   if (action === 'ping') {
@@ -552,6 +571,10 @@ async function postHandler(req: NextRequest, body: any) {
 
   let session = verifySession(req.cookies.get(APP_COOKIE)?.value);
   let freshCookie: string | undefined;
+  if (session) {
+    const now = await withCurrentRole(session);
+    if (now.changed) { session = now.sess; freshCookie = signSession(session); }
+  }
   if (!session && code && code === adminPassword()) {
     // older clients that send the shared code with every call: photo upload only, never a PPT team name
     const id = String(body.user || 'Admin').trim().slice(0, 60) || 'Admin';
