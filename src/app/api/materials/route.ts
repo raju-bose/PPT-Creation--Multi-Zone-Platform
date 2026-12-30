@@ -154,7 +154,11 @@ Reply ONLY with JSON: {"rows": [{"i": <index>, "qty": <number>, "found": "<short
         if (error) throw new Error(error.message);
         const vids = await Promise.all((data || []).map(async (v: any) => {
           const { data: u } = await db.storage.from('mat-videos').createSignedUrl(v.path, 3600);
-          return { id: v.id, name: v.name, note: v.note, size: Number(v.size), origSize: Number(v.orig_size), secs: v.secs, by: v.uploaded_by, at: Number(v.uploaded_at), url: u?.signedUrl || '' };
+          // Separate link that makes the browser save the file (PC browsers ignore <a download> on other sites).
+          const ext = (String(v.path).match(/\.[a-z0-9]+$/i) || [''])[0];
+          const fname = (String(v.name || 'video').replace(/\.[a-z0-9]+$/i, '').replace(/[^\w\- ]+/g, '_') || 'video') + ext;
+          const { data: d } = await db.storage.from('mat-videos').createSignedUrl(v.path, 3600, { download: `${ro}_${fname}` });
+          return { dl: d?.signedUrl || u?.signedUrl || '', id: v.id, name: v.name, note: v.note, size: Number(v.size), origSize: Number(v.orig_size), secs: v.secs, by: v.uploaded_by, at: Number(v.uploaded_at), url: u?.signedUrl || '' };
         }));
         return json({ ok: true, videos: vids });
       }
