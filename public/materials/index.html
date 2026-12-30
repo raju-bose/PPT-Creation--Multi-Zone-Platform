@@ -110,12 +110,16 @@ function invRef(code){if(!INV)return[];const seen=new Set(),o=[];for(const r of 
 const BULK=/^(M|MT|MTR|MTRS|METER|METERS|METRE|METRES|MTRS?\.?|RMT|KG|KGS|LTR|LTRS|LITRE|LITRES|L|LOT|ROLL|ROLLS|BOX|SQM|SQ\.?M|FT|FEET|COIL|BUNDLE)$/i;
 const ACC_RE=/junction box|mounting|bracket|holder|multi(?:ple)?\s*-?\s*dimension(?:al)?/i;const isAcc=i=>ACC_RE.test(clean(i.desc));
 const isBulk=i=>BULK.test(clean(i.uom).replace(/\.$/,''))||isAcc(i);
+/* one EPS set = 8 serial numbers: 2 in-room/totem controllers, 2 RF modules, 4 displays */
+const EPS_PARTS=['Controller 1','Controller 2','RF module 1','RF module 2','Display 1','Display 2','Display 3','Display 4'];
 const blankU=u=>!u.serial&&!u.ip&&!u.model&&!u.make;
 function ensureUnits(i){if(isAcc(i)){i.ip='';if(Array.isArray(i.units)){i.units.forEach(u=>{u.ip=''});if(i.units.length>1)i.units=[i.units[0]]}}const bulk=isBulk(i),sn=clean(i.serial).split(/\s*,\s*/).filter(Boolean),ips=clean(i.ip).split(/\s*,\s*/).filter(Boolean);
  if(!Array.isArray(i.units)||!i.units.length){i.units=bulk?[{make:i.make||'',model:i.model||'',dev:i.dev||'',serial:i.serial||'',ip:i.ip||''}]
   :Array.from({length:Math.min(200,Math.max(1,Math.round(+i.req)||0,sn.length,ips.length))},(_,k)=>({make:i.make||'',model:i.model||'',dev:i.dev||'',serial:sn[k]||'',ip:ips[k]||''}))}
- const want=bulk?1:Math.min(200,Math.max(1,Math.round(+i.req)||0,Math.round(+i.act)||0));const U=i.units,f=U[0];
+ const eps=!bulk&&devKey(i.desc)==='eps',n0=Math.max(1,Math.round(+i.req)||0,Math.round(+i.act)||0);
+ const want=bulk?1:Math.min(200,eps?n0*EPS_PARTS.length:n0);const U=i.units,f=U[0];
  while(U.length<want)U.push({make:f.make||'',model:f.model||'',dev:f.dev||'',serial:'',ip:'',inst:f.inst||''});
+ if(eps)U.forEach((u,k)=>{if(!clean(u.loc))u.loc=EPS_PARTS[k%EPS_PARTS.length]+(n0>1?' (set '+(Math.floor(k/EPS_PARTS.length)+1)+')':'')});
  while(U.length>want&&!clean(U[U.length-1].serial)&&!clean(U[U.length-1].ip))U.pop();return U}
 /* keep the line-level fields (used by other pages, PPT Support and older exports) in step with the units */
 /* IP scheme saved on the platform (🌐 IP Scheme) fills the IP of every matching unit, so all pages show the same IPs */
