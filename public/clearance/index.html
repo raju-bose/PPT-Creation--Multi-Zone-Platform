@@ -29,6 +29,8 @@ const TYPES=[
  {key:'ATG',label:'ATG',kind:'clr',to:'Shrikant.Kharat@jiobp.com; Imran95.Khan@Jiobp.Com; Prathmesh.Panvelkar@jiobp.com; Shankar1.Desai@Jiobp.Com',cc:'Vinay.Ambre@jiobp.com; Mihirkumar.Dave@jiobp.com; Vinayak1.Tatkare@ril.com'},
  {key:'AUTOMATION',label:'Automation',kind:'clr',to:'Shrikant.Kharat@jiobp.com; Imran95.Khan@Jiobp.Com; Prathmesh.Panvelkar@jiobp.com; Shankar1.Desai@Jiobp.Com',cc:'Vinay.Ambre@jiobp.com; Mihirkumar.Dave@jiobp.com; Vinayak1.Tatkare@ril.com'},
  {key:'CCTV',label:'CCTV',kind:'clr',to:'Nilesh5.Shinde@Jiobp.Com; Pavan.Pilkhwal@jiobp.com; Nikhil2.Kate@ril.com',cc:''},
+ // Cstore CCTV: recipients still to be filled in from a real Cstore CCTV clearance mail
+ {key:'CSTORE_CCTV',label:'Cstore CCTV',kind:'clr',to:'',cc:''},
  {key:'OEM_AMS',label:'AMS',kind:'oem',to:'support@senergy.net.in; Sandeep.G.Shinde@jiobp.com',cc:'Rajbir.Kadiyan@jiobp.com'},
  {key:'OEM_EPS',label:'EPS',kind:'oem',to:'Prathmesh.Salve@ril.com; parth.patel@relconsystems.com; Shailesh3.Kamble@ril.com; alkesh.panchal@relconsystems.com; dhaval.rajput@relconsystems.com',cc:'Kumar.Abhinav@jiobp.com; Sayantan.Dhar@jiobp.com; Surendrakumar.Singh@jiobp.com; Shamim.Siddique@jiobp.com'},
  {key:'OEM_IPC',label:'IPC',kind:'oem',to:'vishaln@dynalogindia.com; asg-support@dynalogindia.com; ipcsupport@dynalogindia.com',cc:''},
@@ -82,6 +84,7 @@ const FORMS={
   F:[['ticket','SDWAN ticket no.'],['cctvgw','CCTV GW'],['nvrip','NVR IP'],['mask','Subnet mask']],
   T:[['router','PETRO Router Details',['Sr. No.','State','City','Site Code','Site Name','Link Type','Model','Vlan','Site Gateway/Subnet mask Format'],'1 | Assam | Kokrajhar | ASF034 | Gosaingaon NRO | Pvt Link (Jio Air Fiber) | C1121X-8P | 10.230.32.71 | 10.230.32.71 / 255.255.255.192']]},
  CCTV:{F:[['nvrip','NVR IP'],['cctvgw','CCTV GW'],['mask','Subnet mask'],['camcount','No. of cameras']],T:[['eq_CCTV','Equipment details',EQH,EQX]]},
+ CSTORE_CCTV:{subject:()=>'',F:[['nvrip','NVR IP'],['cctvgw','CCTV GW'],['mask','Subnet mask'],['camcount','No. of cameras']],T:[['eq_CSTORE_CCTV','Equipment details',EQH,EQX]]},
  OEM_AMS:{F:[['amsip','AMS IP']],T:[['eq_OEM_AMS','Equipment details',EQH,EQX]]},
  OEM_EPS:{F:[['epsip','EPS IP'],['epscount','No. of EPS']],T:[['eq_OEM_EPS','Equipment details',EQH,EQX]]},
  OEM_IPC:{F:[['ipcip','IPC IP'],['gw','Gateway']],T:[['eq_OEM_IPC','Equipment details',EQH,EQX]]},
@@ -118,12 +121,12 @@ function invDefaults0(s){const R=invRows(s.ro);if(!R.length)return{};const one=r
   router:ok(router.ip)?`1 | ${st} |  | ${s.ro} | ${s.name||(R[0]||{}).name} NRO | Pvt Link (Jio Air Fiber) | ${ok(router.model)?router.model:''} | ${router.ip} | ${router.ip} / 255.255.255.192`:'',
   camcount:String(find(R,/CAMERA/i).length||''),amsip:ok(one(/ACTIVITY MONITORING/i).ip)?one(/ACTIVITY MONITORING/i).ip:'',epsip:ok(one(/PRICE SIGN/i).ip)?one(/PRICE SIGN/i).ip:'',epscount:String(find(R,/PRICE SIGN/i).length||''),mmsip:ok(one(/MMS|Head Count/i).ip)?one(/MMS|Head Count/i).ip:'',stcode:STC[st]||'',state:st,totalopt:opt.length?String(opt.length):'',optver:''}}
 // equipment rows (Make / Model / Serial / IP) for the standard-format clearances
-const EQ={CCTV:/NVR|CAMERA|^CCTV/i,OEM_AMS:/ACTIVITY MONITORING|^AMS\b/i,OEM_EPS:/PRICE SIGN|^EPS\b/i,OEM_IPC:/INDUSTRIAL PC|^IPC\b/i,OEM_MMS:/MMS|Head Count/i,OEM_OPT:/^OPT/i,ATG:/ATG Controller|^ATG$/i,AUTOMATION:/FCC|Forecourt/i,JIO_AIRFIBER:/ISR|ROUTER|MERAKI/i};
+const EQ={CCTV:/NVR|CAMERA|^CCTV/i,CSTORE_CCTV:/NVR|CAMERA|^CCTV/i,OEM_AMS:/ACTIVITY MONITORING|^AMS\b/i,OEM_EPS:/PRICE SIGN|^EPS\b/i,OEM_IPC:/INDUSTRIAL PC|^IPC\b/i,OEM_MMS:/MMS|Head Count/i,OEM_OPT:/^OPT/i,ATG:/ATG Controller|^ATG$/i,AUTOMATION:/FCC|Forecourt/i,JIO_AIRFIBER:/ISR|ROUTER|MERAKI/i};
 function eqRows(k,ro){const re=EQ[k];if(!re)return'';const R=find(invRows(ro),re).filter(x=>ok(x.sn)||ok(x.ip));
  if(R.length)return R.map(x=>[x.d,ok(x.make)?x.make:'',ok(x.model)?x.model:'',ok(x.sn)?x.sn:'',ok(x.ip)?x.ip:''].join(' | ')).join('\n');
  // site not in the inventory: start the table with the device and the IP already entered on the form; make / model / serial are added by hand
  const fb=EQ_FB[k];if(!fb)return'';const ip=fb[1]&&CUR&&SITES[CUR]?String(V_(fb[1])||'').trim():'';return fb[0]+' |  |  |  | '+ip}
-const EQ_FB={CCTV:['NVR','nvrip'],OEM_AMS:['AMS','amsip'],OEM_EPS:['EPS','epsip'],OEM_IPC:['IPC','ipcip'],OEM_MMS:['MMS','mmsip'],OEM_OPT:['OPT',''],ATG:['ATG Controller','atgip'],AUTOMATION:['FCC',''],JIO_AIRFIBER:['Router','gw']};
+const EQ_FB={CCTV:['NVR','nvrip'],CSTORE_CCTV:['NVR','nvrip'],OEM_AMS:['AMS','amsip'],OEM_EPS:['EPS','epsip'],OEM_IPC:['IPC','ipcip'],OEM_MMS:['MMS','mmsip'],OEM_OPT:['OPT',''],ATG:['ATG Controller','atgip'],AUTOMATION:['FCC',''],JIO_AIRFIBER:['Router','gw']};
 /* a device row counts only with something beyond its name; label-only lines ("SR No:") are left out of the mail */
 const eqReal=r=>r.slice(1).some(x=>String(x||'').trim());
 function eqMissing(){const t=typ(SUB),f=FORMS[t.key];if(!f||f.exact||!f.T)return'';const T=f.T.find(x=>x[0].startsWith('eq_'));if(!T)return'';
@@ -180,6 +183,7 @@ function gmail(){{const w=eqMissing();if(w&&!confirm('⚠ '+w+'\n\nOpen the mail
 // ---- Required photo checklist ("folders" named after each photo) ----
 const REQ_DEF={JIO_AIRFIBER:['Air-Fiber ODU installed','Router with LAN connection','Router configuration screen','Speed test'],
  CCTV:['NVR and rack','NVR view - all cameras','NVR network settings','Switch or Router','Site front with signboard'],
+ CSTORE_CCTV:['Cstore NVR and rack','Cstore NVR view - all cameras','NVR network settings','Switch or Router','Cstore front with signboard'],
  OEM_AMS:['AMS cabinet front','AMS cabinet inside wiring','AMS status screen','Sensors installed'],
  OEM_EPS:['EPS display front with price','EPS controller','EPS cabling'],
  OEM_IPC:['IPC front','IPC rear connections','IPC status screen'],
@@ -282,7 +286,7 @@ function aiPick(){let i=document.getElementById('aif');if(!i){i=document.createE
  api('clientlog',{msg:'aiPick opened ro='+CUR+' type='+SUB+' | '+navigator.userAgent.slice(0,120)}).catch(()=>{});i.click()}
 /* PPT folders that belong to each clearance mail, by PPT folder name */
 const PPTF={OEM_MMS:/\bMMS\b|head ?count/i,OEM_AMS:/activity monitoring|\bAMS\b|09\.6 sensor/i,OEM_EPS:/\bEPS\b|price sign/i,OEM_IPC:/\bIPC\b|industrial pc|IT Rack/i,OEM_OPT:/\bOPT\b|device serial/i,
- CCTV:/CCTV|\bNVR\b|IT Rack|Hard Disk|site front/i,ATG:/\bATG\b|tank|sensor|sump|probe|\bJB\b|chamber|inventory|\bFPL\b|dip|hooter|interstitial|float/i,
+ CCTV:/CCTV|\bNVR\b|IT Rack|Hard Disk|site front/i,CSTORE_CCTV:/CCTV|\bNVR\b|IT Rack|Hard Disk|site front|cstore|c-store/i,ATG:/\bATG\b|tank|sensor|sump|probe|\bJB\b|chamber|inventory|\bFPL\b|dip|hooter|interstitial|float/i,
  AUTOMATION:/\bFCC\b|forecourt|online status|nozzle|instrument panel|\bBOS\b/i,JIO_AIRFIBER:/air ?fiber|router|wi-?fi|access point|M Store|IT Rack/i};
 function pptOnly(ph){const re=PPTF[SUB]||(isAtg(SUB)?PPTF.ATG:null);if(!re)return ph;const k=ph.filter(p=>re.test(p.folderName||''));return k}
 async function pptLoad(ph){const fs=new Array(ph.length);let n=0;await Promise.all(ph.map(async(p,i)=>{try{const b=await (await fetch(p.url)).blob();fs[i]=new File([b],p.name,{type:b.type||p.mime})}catch(e){}aiMsg('📂 Fetched '+(++n)+'/'+ph.length,1)}));return fs.filter(Boolean)}
