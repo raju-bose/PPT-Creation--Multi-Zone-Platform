@@ -108,7 +108,7 @@ function site(){const c=S.cur,st=stats(),open=c.issues.filter(i=>!i.cleared).len
  '<div class="kpi" style="margin:0"><div>Completion<b>'+st.pct+'%</b></div><div>Days<b>'+st.days+'</b></div><div>Man days<b>'+st.md+'</b></div><div style="border-left:4px solid '+(open?'var(--r)':'var(--g)')+'">Open issues<b style="color:'+(open?'var(--r)':'var(--g)')+'">'+open+'</b></div></div></div>'+
  '<div class="bar">'+subs.map(([k,l])=>'<button class="btn '+(S.sub===k?'':'g')+'" data-sub="'+k+'">'+l+'</button>').join('')+'</div><div id="sub"></div>';
  const si=$('#start');if(c.admin)si.onchange=async()=>{try{await api('setStart',{siteId:c.site.id,start:si.value});toast('Start date saved');await reload()}catch(x){toast(x.message)}};
- ({daily,summary,issues,visits})[S.sub]()}
+ (S.sub==='visits'&&S.edit?daily:({daily,summary,issues,visits})[S.sub])()}
 
 function empPick(cur){const lines=String(cur||'').split('\n').map(x=>x.trim()).filter(Boolean),help=lines.filter(x=>/^\+\d+$/.test(x)).reduce((n,x)=>n+ +x.slice(1),0),names=lines.filter(x=>!/^\+\d+$/.test(x));
  const E=(S.cur.engineers||[]).map(e=>typeof e==='string'?{name:e,zone:'Engineers'}:e),known=new Set(E.map(e=>e.name)),G={};
@@ -202,8 +202,8 @@ function visits(){const c=S.cur,st=stats(),d=c.daily,edB=r=>'<span style="white-
 
 async function act(a,id,el){if(/^m(Add|Del|Edit|Left)$/.test(a))return mAct(a,el);const c=S.cur;try{
  if(a==='saveDaily'){const items=[...document.querySelectorAll('.d-it:checked')].map(x=>x.value),note=$('#d-work').value.trim(),work=[...items.map(i=>i+' – work done'+((S.devSel||{})[i]?' ('+S.devSel[i]+')':'')),...(note?[note]:[])].join('\n');if(!work){toast('Tick the work done today');return}if(!$('#d-co').value){toast('Select the coordinator');return}if(!document.querySelector('.d-eng:checked')){toast('Select the engineer(s) at site');return}await api('saveDaily',{items,siteId:c.site.id,id:(S.edit||{}).id,day:$('#d-day').value,visitNo:$('#d-vis').value,coordinator:$('#d-co').value,inTime:$('#d-in').value,outTime:$('#d-out').value,employees:empVal(),work});S.editPicked=0;S.pickDay=$('#d-day').value;S.edit=null;toast('DPR saved');await reload()}
- else if(a==='editDaily'){S.edit=c.daily.find(r=>r.id===id);S.editPicked=1;if(S.sub!=='daily'){S.sub='daily';render();scrollTo(0,0);return}daily();pushH();scrollTo(0,0)}
- else if(a==='cancelEdit'){S.edit=null;S.editPicked=0;S.pickDay='__none';daily();S.pickDay=null}
+ else if(a==='editDaily'){S.edit=c.daily.find(r=>r.id===id);S.editPicked=1;daily();pushH();scrollTo(0,0)}
+ else if(a==='cancelEdit'){S.edit=null;S.editPicked=0;if(S.sub!=='daily'){render();return}S.pickDay='__none';daily();S.pickDay=null}
  else if(a==='delDaily'){const r=c.daily.find(x=>x.id===id)||{};if(confirm('Delete the DPR entry of '+dmy(r.day)+(r.visit_no?' (visit '+r.visit_no+')':'')+'? This cannot be undone.')){await api('delDaily',{id});if(S.edit&&S.edit.id===id)S.edit=null;toast('Entry deleted');await reload()}}
  else if(a==='tickDone'){const t=el.closest('tr'),d=dmy(today()),am=stats().am,a=am[t.dataset.item]||{};await saveRow(t,el.checked?{pct:100,na:false,doneDates:a.done_dates&&!a.done_dates.includes(d)?a.done_dates+'\n'+d:a.done_dates||d}:{pct:'',doneDates:''})}
  else if(a==='tickNa'){const t=el.closest('tr');await saveRow(t,el.checked?{na:true,pct:''}:{na:false})}
