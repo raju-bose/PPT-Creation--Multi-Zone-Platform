@@ -15,9 +15,10 @@ export async function POST(req: NextRequest) {
   // Admin is read from the database on every call, so a change takes effect at once (old sign-ins included)
   let owner = false;
   { const { data: me } = await sb().from('app_users').select('is_owner,role,active').ilike('login_id', String(s.name || '')).maybeSingle(); owner = !!(me && (me as any).is_owner && (me as any).active !== false); }
-  if (!owner) { await secLog(req, 'admin_page', 'Opened Login credentials (passwords page)', s.name, s.role); return json({ ok: false, error: 'Only an Admin can open Login credentials.' }, 403); }
   let b: any = {};
   try { b = JSON.parse((await req.text()) || '{}'); } catch {}
+  // the platform asks {ping} on every page load only to know whether to show the Login credentials link: not an alert
+  if (!owner) { if (!b.ping) await secLog(req, 'admin_page', 'Opened Login credentials (passwords page)', s.name, s.role); return json({ ok: false, error: 'Only an Admin can open Login credentials.' }, 403); }
   if (b.ping) return json({ ok: true });
   const db = sb();
   try {
