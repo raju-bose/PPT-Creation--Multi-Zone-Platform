@@ -104,7 +104,7 @@ function site(){const c=S.cur,st=stats(),open=c.issues.filter(i=>!i.cleared).len
  const subs=[['daily','📅 Daily Progress'],['summary','✅ Activity Summary'],['issues','⚠ Site & Material Issues ('+open+' open)'],['visits','👷 Visits & Mandays']];
  $('#v').innerHTML='<div class="card"><div class="bar"><b style="font-size:16px">'+esc(c.site.code)+' – '+esc(c.site.name)+' NRO</b><span class="muted">'+esc(c.site.state||'')+'</span><span style="flex:1"></span>'+
  '<label class="muted">DPR start <input type="date" id="start" value="'+esc(c.site.start)+'" '+(c.admin?'':'disabled')+'></label>'+
- (c.admin?'<button class="btn g" data-act="imp">⬆ Import Excel</button><input type="file" id="imp-f" accept=".xlsx" hidden>':'')+'<button class="btn gr" data-act="xlsx">⬇ Excel</button><button class="btn rd" data-act="pdf">⬇ PDF</button></div>'+
+ (c.admin||c.canImport?'<button class="btn g" data-act="imp">⬆ Import Excel</button><input type="file" id="imp-f" accept=".xlsx" hidden>':'')+'<button class="btn gr" data-act="xlsx">⬇ Excel</button><button class="btn rd" data-act="pdf">⬇ PDF</button></div>'+
  '<div class="kpi" style="margin:0"><div>Completion<b>'+st.pct+'%</b></div><div>Days<b>'+st.days+'</b></div><div>Man days<b>'+st.md+'</b></div><div style="border-left:4px solid '+(open?'var(--r)':'var(--g)')+'">Open issues<b style="color:'+(open?'var(--r)':'var(--g)')+'">'+open+'</b></div></div></div>'+
  '<div class="bar">'+subs.map(([k,l])=>'<button class="btn '+(S.sub===k?'':'g')+'" data-sub="'+k+'">'+l+'</button>').join('')+'</div><div id="sub"></div>';
  const si=$('#start');if(c.admin)si.onchange=async()=>{try{await api('setStart',{siteId:c.site.id,start:si.value});toast('Start date saved');await reload()}catch(x){toast(x.message)}};

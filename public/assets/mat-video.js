@@ -50,7 +50,7 @@ async function list(ro,box){
     l.innerHTML=j.videos.length?j.videos.map(v=>`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff;max-width:340px">
       <video src="${e(v.url)}" controls preload="metadata" playsinline style="width:100%;max-height:220px;background:#000;border-radius:6px"></video>
       <div style="font-size:12px;margin-top:4px">${v.note?'<b>'+e(v.note)+'</b><br>':''}<span class="mut">${e(v.by)} · ${new Date(v.at).toLocaleString('en-IN')} · ${mb(v.size)}${v.origSize>v.size?' (from '+mb(v.origSize)+')':''}${v.secs?' · '+Math.floor(v.secs/60)+':'+String(v.secs%60).padStart(2,'0'):''}</span></div>
-      <div class="bar" style="gap:6px;margin-top:6px"><a class="btn o" href="${e(v.url)}" download target="_blank">⬇ Download</a>${(typeof VIEWONLY!=="undefined"&&VIEWONLY)?'':`<button class="btn ro" data-mvdel="${e(v.id)}">🗑 Delete</button>`}</div></div>`).join(''):'<i class="mut">No videos yet.</i>';
+      <div class="bar" style="gap:6px;margin-top:6px"><a class="btn o" href="${e(v.dl||v.url)}" download>⬇ Download</a>${(typeof VIEWONLY!=="undefined"&&VIEWONLY)?'':`<button class="btn ro" data-mvdel="${e(v.id)}">🗑 Delete</button>`}</div></div>`).join(''):'<i class="mut">No videos yet.</i>';
   }catch(err){l.innerHTML='<span class="bad">⚠ '+e(err.message)+'</span>'}
 }
 function box(ro){
