@@ -45,9 +45,17 @@ async function handle(req: NextRequest) {
         const items = Array.isArray(site.items) ? site.items.slice(0, 500) : [];
         const data = { ...site, ro, items };
         if (JSON.stringify(data).length > 500000) throw new Error('This site sheet is too large.');
-        const { error } = await db.from('mat_sites').upsert({ ro, data, updated_by: s.name, updated_at: nowMs() }, { onConflict: 'ro' });
+        // A page opened before someone else's save must not overwrite it: the page sends back the updatedAt it last saw.
+        const { data: cur, error: ce } = await db.from('mat_sites').select('updated_by,updated_at').eq('ro', ro).maybeSingle();
+        if (ce) throw new Error(ce.message);
+        const seen = Number(site.updatedAt) || 0;
+        if (seen && cur && cur.updated_by !== s.name && Number(cur.updated_at) > seen + 2000) {
+          return json({ ok: false, stale: true, error: `NOT SAVED: ${cur.updated_by || 'someone else'} changed this folder after you opened it. Refresh the page, then make your change again.` }, 409);
+        }
+        const at = nowMs();
+        const { error } = await db.from('mat_sites').upsert({ ro, data: { ...data, updatedAt: at, updatedBy: s.name }, updated_by: s.name, updated_at: at }, { onConflict: 'ro' });
         if (error) throw new Error(error.message);
-        return json({ ok: true, updatedBy: s.name, updatedAt: nowMs() });
+        return json({ ok: true, updatedBy: s.name, updatedAt: at });
       }
       case 'ocr': {
         const img = String(body.image || '');

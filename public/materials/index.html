@@ -59,7 +59,7 @@ td.nm select,td.nm input{border:2px solid #f0a020;background:#fff8e1}input.badip
 let FALLBACK=null;const PRJ=()=>document.getElementById('fprj').value||'NRO';
 let SITES={},CUR=null,INV=null,USER='',VIEWONLY=false,EDIT=true,FILTER='all',Q='';const timers={};
 async function api(action,p={}){const r=await fetch('/api/materials',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({action,...p})});
- const j=await r.json().catch(()=>({ok:false,error:'Server error'}));if(r.status===401){showLogin();throw new Error(j.error)}if(!j.ok){setStatus('⚠ '+j.error);throw new Error(j.error)}return j}
+ const j=await r.json().catch(()=>({ok:false,error:'Server error'}));if(r.status===401){showLogin();throw new Error(j.error)}if(!j.ok){setStatus('⚠ '+j.error);if(j.stale)alert('⚠ '+j.error);throw new Error(j.error)}return j}
 function setStatus(t){document.querySelectorAll('.st').forEach(e=>e.textContent=t)}
 function showLogin(){document.getElementById('home').innerHTML='<p>Please <a href="/">sign in on the home page</a> first, then come back to Material Reconciliation.</p>'}
 function save(ro){ro=ro||CUR;if(!ro||!SITES[ro]||VIEWONLY)return;clearTimeout(timers[ro]);setStatus('Saving…');timers[ro]=setTimeout(()=>api('save',{site:SITES[ro]}).then(j=>{SITES[ro].updatedBy=j.updatedBy;SITES[ro].updatedAt=j.updatedAt;setStatus('✔ Saved')}).catch(()=>{}),600)}
@@ -197,7 +197,7 @@ document.getElementById('f').onchange=async e=>{const M=document.getElementById(
  for(const file of files){try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});FALLBACK=null;let got=parse(wb);
   if(!got.length||got.every(x=>!x.items.length)){const ro=clean(prompt('"'+file.name+'" has no RO code column.\nEnter the site / RO code for this '+PRJ()+' sheet:',''))
    .toUpperCase().replace(/[^A-Z0-9_-]/g,'');if(!ro){errs.push(file.name+': skipped (no site code)');continue}FALLBACK={ro,name:clean(prompt('Site name (optional):',''))};got=parse(wb);FALLBACK=null}if(!got.length){errs.push(file.name+': no material code / description + quantity columns found');continue}
-  for(const s of got){const old=SITES[s.ro];if(old&&Array.isArray(old.kit))s.kit=old.kit;if(old)s.items.forEach(i=>{const o=old.items.find(x=>x.code===i.code);if(o){Object.assign(i,{act:o.act,ip:o.ip,rem:o.rem,make:o.make||'',model:o.model||'',dev:o.dev||'',serial:o.serial||'',units:o.units,_pf:o._pf,_pf2:o._pf2,_pf3:o._pf3})}});
+  for(const s of got){const old=SITES[s.ro];if(old&&Array.isArray(old.kit))s.kit=old.kit;if(old)s.updatedAt=old.updatedAt;if(old)s.items.forEach(i=>{const o=old.items.find(x=>x.code===i.code);if(o){Object.assign(i,{act:o.act,ip:o.ip,rem:o.rem,make:o.make||'',model:o.model||'',dev:o.dev||'',serial:o.serial||'',units:o.units,_pf:o._pf,_pf2:o._pf2,_pf3:o._pf3})}});
    s.file=file.name;SITES[s.ro]=s;s.items.forEach(i=>prefill(s,i));try{save(s.ro)}catch(x){}n++;last=s.ro}}catch(x){errs.push(file.name+': '+(x&&x.message||x))}}
  renderFolders();M.innerHTML=(n?'✔ '+n+' site(s) loaded. ':'')+(errs.length?'<b class="bad">'+esc(errs.join(' · '))+'</b>':'');if(n===1)openSite(last)};
 
