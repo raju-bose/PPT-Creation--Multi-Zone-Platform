@@ -340,8 +340,11 @@ function refreshKpi(){const k=document.getElementById('kpi');if(k&&SITES[CUR])k.
 function editRow(n){FILTER='all';Q='';openSite(CUR);const r=document.getElementById('r'+n);if(r){r.scrollIntoView({block:'center'});r.style.outline='3px solid #1565c0';const x=r.querySelector('input[type=number]');x&&x.focus()}}
 /* camera location from the IP Scheme: the row with the same IP or serial; "Camera Varifocal-8 MP ENTRY" -> "ENTRY" */
 const locOf=n=>{const t=String(n||'').trim(),a=t.replace(/^.*?\b\d+\s*MP\b[\s\-:]*/i,'');return (a!==t?a:t.replace(/^(?:ip\s*)?(?:cctv|camera|cam)\s*[-:]?\s*\d*\s*[-:]?\s*/i,'')).trim()};
-function camLoc(i,u){if(devKey(i.desc)!=='camera'||!u)return '';const sc=SCH[CUR];if(!sc)return '';const ip=String(u.ip||'').trim(),sn=String(u.serial||'').trim().toUpperCase();if(!ip&&!sn)return '';
- const all=[...(sc.rows||[]),...((sc.excel&&sc.excel.rows)||[])];const r=(sn&&all.find(x=>String(x.sn||'').trim().toUpperCase()===sn))||(ip&&all.find(x=>String(x.ip||'').trim()===ip));return r?locOf(r.name):''}
+function camLoc(i,u){if(devKey(i.desc)!=='camera'||!u)return '';const sc=SCH[CUR];if(!sc)return camDef(u);const ip=String(u.ip||'').trim(),sn=String(u.serial||'').trim().toUpperCase();if(!ip&&!sn)return camDef(u);
+ const all=[...(sc.rows||[]),...((sc.excel&&sc.excel.rows)||[])];const r=(sn&&all.find(x=>String(x.sn||'').trim().toUpperCase()===sn))||(ip&&all.find(x=>String(x.ip||'').trim()===ip));if(r)return locOf(r.name);return camDef(u)}
+/* default camera location by order when the IP Scheme has no match: camera 1 ENTRY, 2 EXIT, 3 DU 1, 4 DU 2, 5 SALES ROOM */
+const CAM_DEF=['ENTRY','EXIT','DU 1','DU 2','SALES ROOM'];
+function camDef(u){const s=SITES[CUR];if(!s)return '';const all=[];s.items.forEach(i=>{if(devKey(i.desc)==='camera')all.push(...unitsOf(i))});return CAM_DEF[all.indexOf(u)]||''}
 function upd(n,k,v,inp,uk){const i=SITES[CUR].items[n];
  if(uk!=null){const U=unitsOf(i);U[uk][k]=v;i.units=U;syncItem(i)}else i[k]=v;save();
  if(k==='act'){const [st,sc]=status(i),d=diff(i);document.getElementById('d'+n).innerHTML=dbox(d);document.getElementById('s'+n).innerHTML=`<span class="chip ${sc}">${st}</span>`;
