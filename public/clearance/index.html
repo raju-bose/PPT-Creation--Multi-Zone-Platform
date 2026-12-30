@@ -84,7 +84,7 @@ const FORMS={
   F:[['ticket','SDWAN ticket no.'],['cctvgw','CCTV GW'],['nvrip','NVR IP'],['mask','Subnet mask']],
   T:[['router','PETRO Router Details',['Sr. No.','State','City','Site Code','Site Name','Link Type','Model','Vlan','Site Gateway/Subnet mask Format'],'1 | Assam | Kokrajhar | ASF034 | Gosaingaon NRO | Pvt Link (Jio Air Fiber) | C1121X-8P | 10.230.32.71 | 10.230.32.71 / 255.255.255.192']]},
  CCTV:{F:[['nvrip','NVR IP'],['cctvgw','CCTV GW'],['mask','Subnet mask'],['camcount','No. of cameras']],T:[['eq_CCTV','Equipment details',EQH,EQX]]},
- CSTORE_CCTV:{F:[['nvrip','NVR IP'],['cctvgw','CCTV GW'],['mask','Subnet mask'],['camcount','No. of cameras']],T:[['eq_CSTORE_CCTV','Equipment details',EQH,EQX]]},
+ CSTORE_CCTV:{subject:()=>'',F:[['nvrip','NVR IP'],['cctvgw','CCTV GW'],['mask','Subnet mask'],['camcount','No. of cameras']],T:[['eq_CSTORE_CCTV','Equipment details',EQH,EQX]]},
  OEM_AMS:{F:[['amsip','AMS IP']],T:[['eq_OEM_AMS','Equipment details',EQH,EQX]]},
  OEM_EPS:{F:[['epsip','EPS IP'],['epscount','No. of EPS']],T:[['eq_OEM_EPS','Equipment details',EQH,EQX]]},
  OEM_IPC:{F:[['ipcip','IPC IP'],['gw','Gateway']],T:[['eq_OEM_IPC','Equipment details',EQH,EQX]]},
