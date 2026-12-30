@@ -142,6 +142,12 @@ function bodyOf(t,s,nm){const f=FORMS[t.key],ro=s.ro;
   tbl(['RO CODE','RO NAME','CCTV GW','NVR IP','SUBNET MASK','ENGINEER','ENG. CONTACT'],[[ro,nm,V_('cctvgw'),V_('nvrip'),V_('mask'),s.eng,s.phone]])+'<b>PETRO Router Details</b><br><br>'+tbl(f.T[0][2],rowsOf('router'));
  if(t.key==='OEM_OPT')return `Please check &amp; validate the installation of OPT at ${esc(ro)}_ ${esc(nm)} NRO.<br>We would require an installation clearance for the same.<br>Images are attached for your reference.<br><br>`+
   tbl(['RO CODE','RO NAME','STATE CODE','STATE','CONTACT PERSON','TOTAL OPT','VERSION INSTALL'],[[ro,nm+' NRO',V_('stcode'),V_('state'),V_('contact'),V_('totalopt'),V_('optver')]]);
+ if(t.key==='CSTORE_CCTV'){/* Cstore CCTV: IP scheme from the site's PPT folder (🌐 IP Scheme / Excel), CCTV network rows */
+  const sc=SCH[ro],cr=sc&&sc.rows?sc.rows.filter(x=>x.net==='cctv'||/CCTV|NVR|CAM|CSTORE|C-STORE/i.test(String(x.name||''))):[];
+  return `Kindly check the configurations and provide the Cstore CCTV Clearance for the concerned site.<br>Site related details, IP scheme and photos are attached for your reference.<br><br>`+
+   tbl(['RO CODE','RO NAME','NVR IP','CCTV GW','SUBNET MASK','NO. OF CAMERAS','ENGINEER','ENG. CONTACT'],[[ro,nm,V_('nvrip'),V_('cctvgw'),V_('mask'),V_('camcount'),s.eng,s.phone]])+
+   (cr.length?'<b>IP Scheme (CCTV)</b><br><br>'+tbl(['DEVICE','IP ADDRESS','GATEWAY','SUBNET MASK'],cr.map(x=>[x.name,x.ip,x.gw||(sc.cctv&&sc.cctv.gw)||'',x.mask||(sc.cctv&&sc.cctv.mask)||''])):'')+
+   '<b>Equipment details</b><br><br>'+tbl(EQH,rowsOf('eq_CSTORE_CCTV').filter(eqReal))}
  return null}
 function formUI(t){const f=FORMS[t.key]||{F:[],T:[]};
  if(isAtg(t.key)&&PART>1)return '<p style="color:#2e7d32">✔ Same as ASF034 "Mail Part -'+PART+' - Videos" (reply to the Part 1 mail). Upload the videos above.</p>';
