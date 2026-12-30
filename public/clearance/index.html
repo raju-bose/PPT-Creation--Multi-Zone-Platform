@@ -38,6 +38,12 @@ const TYPES=[
  // Locking Assembly: recipients from the UWF034 Dhanipur locking validation mail (Jun 2026)
  {key:'LOCK_NRO',label:'Locking Assembly (NRO)',kind:'clr',to:'RBML.DigitalLockingSolutions@jiobp.com',cc:'diksha1.chaudhary@ril.com; Aakash3.Bhatnagar@jiobp.com; Siddhesh1.Dalal@jiobp.com; Tejpal10.Singh@jiobp.com; Shivkumar.Mani@ril.com; Ankit.V.Garg@jiobp.com; Vishal2.Ojha@jiobp.com; Rizwan20.Khan@jiobp.com'},
  {key:'LOCK_PPT',label:'Locking Assembly (PPT Project)',kind:'clr',to:'RBML.DigitalLockingSolutions@jiobp.com',cc:'diksha1.chaudhary@ril.com; Aakash3.Bhatnagar@jiobp.com; Siddhesh1.Dalal@jiobp.com; Tejpal10.Singh@jiobp.com; Shivkumar.Mani@ril.com; Ankit.V.Garg@jiobp.com; Vishal2.Ojha@jiobp.com; Rizwan20.Khan@jiobp.com'},
+ // CBG projects (Dec 2026): no sample mails yet. CCTV and EPS reuse the NRO CCTV / EPS format and recipients; DU, WAP POS and SCADA use the standard clearance format with blank To.
+ {key:'CBG_CCTV',label:'CBG - CCTV',kind:'clr',to:'Nilesh5.Shinde@Jiobp.Com; Pavan.Pilkhwal@jiobp.com; Nikhil2.Kate@ril.com',cc:''},
+ {key:'CBG_DU',label:'CBG - DU',kind:'clr',to:'',cc:''},
+ {key:'CBG_WAP_POS',label:'CBG - WAP POS',kind:'clr',to:'',cc:''},
+ {key:'CBG_SCADA',label:'CBG - SCADA',kind:'clr',to:'',cc:''},
+ {key:'CBG_EPS',label:'CBG - EPS',kind:'oem',to:'Prathmesh.Salve@ril.com; parth.patel@relconsystems.com; Shailesh3.Kamble@ril.com; alkesh.panchal@relconsystems.com; dhaval.rajput@relconsystems.com',cc:'Kumar.Abhinav@jiobp.com; Sayantan.Dhar@jiobp.com; Surendrakumar.Singh@jiobp.com; Shamim.Siddique@jiobp.com'},
  {key:'OEM_AMS',label:'AMS',kind:'oem',to:'support@senergy.net.in; Sandeep.G.Shinde@jiobp.com',cc:'Rajbir.Kadiyan@jiobp.com'},
  {key:'OEM_EPS',label:'EPS',kind:'oem',to:'Prathmesh.Salve@ril.com; parth.patel@relconsystems.com; Shailesh3.Kamble@ril.com; alkesh.panchal@relconsystems.com; dhaval.rajput@relconsystems.com',cc:'Kumar.Abhinav@jiobp.com; Sayantan.Dhar@jiobp.com; Surendrakumar.Singh@jiobp.com; Shamim.Siddique@jiobp.com'},
  {key:'OEM_IPC',label:'IPC',kind:'oem',to:'vishaln@dynalogindia.com; asg-support@dynalogindia.com; ipcsupport@dynalogindia.com',cc:''},
@@ -329,6 +335,13 @@ function aiPick(){let i=document.getElementById('aif');if(!i){i=document.createE
 const PPTF={OEM_MMS:/\bMMS\b|head ?count/i,OEM_AMS:/activity monitoring|\bAMS\b|09\.6 sensor/i,OEM_EPS:/\bEPS\b|price sign/i,OEM_IPC:/\bIPC\b|industrial pc|IT Rack/i,OEM_OPT:/\bOPT\b|device serial/i,
  CCTV:/CCTV|\bNVR\b|IT Rack|Hard Disk|site front/i,CSTORE_CCTV:/CCTV|\bNVR\b|IT Rack|Hard Disk|site front|cstore|c-store/i,ATG:/\bATG\b|tank|sensor|sump|probe|\bJB\b|chamber|inventory|\bFPL\b|dip|hooter|interstitial|float/i,
  AUG_ATG:/\bATG\b|tank|probe|sump|dip|calibration/i,AUG_DU:/\bDU\b|dispens|nozzle|FCC/i,AUG_OPT:/\bOPT\b|device serial/i,LOCK_NRO:/lock|key|FPL|dip|raiser|pad ?lock|tank/i,LOCK_PPT:/lock|key|FPL|dip|raiser|pad ?lock|tank/i,AUTOMATION:/\bFCC\b|forecourt|online status|nozzle|instrument panel|\bBOS\b/i,JIO_AIRFIBER:/air ?fiber|router|wi-?fi|access point|M Store|IT Rack/i};
+/* CBG mails: reuse the NRO form, equipment, photo list and PPT filter of their base type */
+(()=>{const B={CBG_CCTV:'CCTV',CBG_EPS:'OEM_EPS'};for(const[k,b]of Object.entries(B)){for(const M of[EQ,EQ_FB,REQ_DEF,PPTF])if(M[b])M[k]=M[b];
+ const f=FORMS[b];FORMS[k]=Object.assign({},f,{T:f.T.map(r=>[r[0]==='eq_'+b?'eq_'+k:r[0]].concat(r.slice(1)))})}
+ FORMS.CBG_CCTV.subject=(ro,nm)=>`Need CCTV Clearance @ ${ro} _ ${nm} CBG.`;FORMS.CBG_EPS.subject=(ro,nm)=>`Need OEM validation for EPS installation @ ${ro} _ ${nm} CBG.`;
+ FORMS.CBG_DU={subject:(ro,nm)=>`Need DU Clearance @ ${ro} _ ${nm} CBG.`,F:[],T:[]};FORMS.CBG_WAP_POS={subject:(ro,nm)=>`Need WAP POS Clearance @ ${ro} _ ${nm} CBG.`,F:[],T:[]};FORMS.CBG_SCADA={subject:(ro,nm)=>`Need SCADA Clearance @ ${ro} _ ${nm} CBG.`,F:[],T:[]};
+ Object.assign(REQ_DEF,{CBG_DU:['DU front','DU nameplate / serial','DU online in FCC'],CBG_WAP_POS:['WAP installed','POS device','POS transaction screen'],CBG_SCADA:['SCADA panel','SCADA screen / HMI','Network connection']});
+ Object.assign(PPTF,{CBG_DU:/\bDU\b|dispens|nozzle|FCC/i,CBG_WAP_POS:/\bWAP\b|\bPOS\b|access point|wi-?fi/i,CBG_SCADA:/SCADA|\bHMI\b|\bPLC\b/i})})();
 function pptOnly(ph){const re=PPTF[SUB]||(isAtg(SUB)?PPTF.ATG:null);if(!re)return ph;const k=ph.filter(p=>re.test(p.folderName||''));return k}
 async function pptLoad(ph){const fs=new Array(ph.length);let n=0;await Promise.all(ph.map(async(p,i)=>{try{const b=await (await fetch(p.url)).blob();fs[i]=new File([b],p.name,{type:b.type||p.mime})}catch(e){}aiMsg('📂 Fetched '+(++n)+'/'+ph.length,1)}));return fs.filter(Boolean)}
 async function pptFetch(){if(!CUR||!SUB)return alert('Open the RO folder and clearance type first.');aiMsg('📂 Fetching photos from PPT folder…',1);try{const j=await api('pptPhotos',{ro:CUR});if(!j.photos.length){aiMsg('');return alert('No photos found in the PPT folder for '+CUR+'.')}
