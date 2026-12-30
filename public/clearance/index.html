@@ -39,7 +39,8 @@ const TYPES=[
  {key:'LOCK_NRO',label:'Locking Assembly (NRO)',kind:'clr',to:'RBML.DigitalLockingSolutions@jiobp.com',cc:'diksha1.chaudhary@ril.com; Aakash3.Bhatnagar@jiobp.com; Siddhesh1.Dalal@jiobp.com; Tejpal10.Singh@jiobp.com; Shivkumar.Mani@ril.com; Ankit.V.Garg@jiobp.com; Vishal2.Ojha@jiobp.com; Rizwan20.Khan@jiobp.com'},
  {key:'LOCK_PPT',label:'Locking Assembly (PPT Project)',kind:'clr',to:'RBML.DigitalLockingSolutions@jiobp.com',cc:'diksha1.chaudhary@ril.com; Aakash3.Bhatnagar@jiobp.com; Siddhesh1.Dalal@jiobp.com; Tejpal10.Singh@jiobp.com; Shivkumar.Mani@ril.com; Ankit.V.Garg@jiobp.com; Vishal2.Ojha@jiobp.com; Rizwan20.Khan@jiobp.com'},
  // CBG projects (Dec 2026): no sample mails yet. CCTV and EPS reuse the NRO CCTV / EPS format and recipients; DU, WAP POS and SCADA use the standard clearance format with blank To.
- {key:'CBG_CCTV',label:'CBG - CCTV',kind:'clr',to:'Nilesh5.Shinde@Jiobp.Com; Pavan.Pilkhwal@jiobp.com; Nikhil2.Kate@ril.com',cc:''},
+ {key:'CCTV_REFRESH',label:'CCTV Refresh',kind:'clr',to:'Nilesh5.Shinde@Jiobp.Com; Pavan.Pilkhwal@jiobp.com; Nikhil2.Kate@ril.com',cc:''},
+{key:'CBG_CCTV',label:'CBG - CCTV',kind:'clr',to:'Nilesh5.Shinde@Jiobp.Com; Pavan.Pilkhwal@jiobp.com; Nikhil2.Kate@ril.com',cc:''},
  {key:'CBG_DU',label:'CBG - DU',kind:'clr',to:'',cc:''},
  {key:'CBG_WAP_POS',label:'CBG - WAP POS',kind:'clr',to:'',cc:''},
  {key:'CBG_SCADA',label:'CBG - SCADA',kind:'clr',to:'',cc:''},
@@ -336,9 +337,9 @@ const PPTF={OEM_MMS:/\bMMS\b|head ?count/i,OEM_AMS:/activity monitoring|\bAMS\b|
  CCTV:/CCTV|\bNVR\b|IT Rack|Hard Disk|site front/i,CSTORE_CCTV:/CCTV|\bNVR\b|IT Rack|Hard Disk|site front|cstore|c-store/i,ATG:/\bATG\b|tank|sensor|sump|probe|\bJB\b|chamber|inventory|\bFPL\b|dip|hooter|interstitial|float/i,
  AUG_ATG:/\bATG\b|tank|probe|sump|dip|calibration/i,AUG_DU:/\bDU\b|dispens|nozzle|FCC/i,AUG_OPT:/\bOPT\b|device serial/i,LOCK_NRO:/lock|key|FPL|dip|raiser|pad ?lock|tank/i,LOCK_PPT:/lock|key|FPL|dip|raiser|pad ?lock|tank/i,AUTOMATION:/\bFCC\b|forecourt|online status|nozzle|instrument panel|\bBOS\b/i,JIO_AIRFIBER:/air ?fiber|router|wi-?fi|access point|M Store|IT Rack/i};
 /* CBG mails: reuse the NRO form, equipment, photo list and PPT filter of their base type */
-(()=>{const B={CBG_CCTV:'CCTV',CBG_EPS:'OEM_EPS'};for(const[k,b]of Object.entries(B)){for(const M of[EQ,EQ_FB,REQ_DEF,PPTF])if(M[b])M[k]=M[b];
+(()=>{const B={CCTV_REFRESH:'CCTV',CBG_CCTV:'CCTV',CBG_EPS:'OEM_EPS'};for(const[k,b]of Object.entries(B)){for(const M of[EQ,EQ_FB,REQ_DEF,PPTF])if(M[b])M[k]=M[b];
  const f=FORMS[b];FORMS[k]=Object.assign({},f,{T:f.T.map(r=>[r[0]==='eq_'+b?'eq_'+k:r[0]].concat(r.slice(1)))})}
- FORMS.CBG_CCTV.subject=(ro,nm)=>`Need CCTV Clearance @ ${ro} _ ${nm} CBG.`;FORMS.CBG_EPS.subject=(ro,nm)=>`Need OEM validation for EPS installation @ ${ro} _ ${nm} CBG.`;
+ FORMS.CCTV_REFRESH.subject=(ro,nm)=>`Need CCTV Clearance @ ${ro} _ ${nm} CCTV Refresh.`;FORMS.CBG_CCTV.subject=(ro,nm)=>`Need CCTV Clearance @ ${ro} _ ${nm} CBG.`;FORMS.CBG_EPS.subject=(ro,nm)=>`Need OEM validation for EPS installation @ ${ro} _ ${nm} CBG.`;
  FORMS.CBG_DU={subject:(ro,nm)=>`Need DU Clearance @ ${ro} _ ${nm} CBG.`,F:[],T:[]};FORMS.CBG_WAP_POS={subject:(ro,nm)=>`Need WAP POS Clearance @ ${ro} _ ${nm} CBG.`,F:[],T:[]};FORMS.CBG_SCADA={subject:(ro,nm)=>`Need SCADA Clearance @ ${ro} _ ${nm} CBG.`,F:[],T:[]};
  Object.assign(REQ_DEF,{CBG_DU:['DU front','DU nameplate / serial','DU online in FCC'],CBG_WAP_POS:['WAP installed','POS device','POS transaction screen'],CBG_SCADA:['SCADA panel','SCADA screen / HMI','Network connection']});
  Object.assign(PPTF,{CBG_DU:/\bDU\b|dispens|nozzle|FCC/i,CBG_WAP_POS:/\bWAP\b|\bPOS\b|access point|wi-?fi/i,CBG_SCADA:/SCADA|\bHMI\b|\bPLC\b/i})})();
