@@ -174,6 +174,9 @@ function prefill(s,i){if(aiMake(i))return;if(!INV||!MASTER)return;const U=ensure
  i._pf=1;i._pf2=1;i._pf3=1;syncItem(i)}
 
 /* ---------- Excel upload ---------- */
+/* "900MTR." / "1,525 Mtr" → 900 / 1525; not a quantity → NaN */
+const qtyOf=v=>{const m=clean(v).replace(/,/g,'').match(/^(\d+(?:\.\d+)?)\s*[a-z.]*$/i);return m?+m[1]:NaN};
+const uomOf=(u,q)=>u||(/\d\s*(m|mtrs?|met(er|re)s?)\.?$/i.test(clean(q))?'meter':'');
 function parse(wb){const out=[];for(const n of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});
  const isCode=x=>/mat\.?\s*code|material\s*code|item\s*code|part\s*(no|code)|sap\s*code/i.test(x),isDesc=x=>/desc|particular|item\s*name|material\s*name/i.test(x),isQty=x=>/req|qty|quantity/i.test(x);
  const h=a.findIndex(r=>{const t=r.map(clean);return t.some(isCode)||(t.some(isDesc)&&t.some(isQty))});if(h<0)continue;
@@ -186,7 +189,7 @@ function parse(wb){const out=[];for(const n of wb.SheetNames){const a=XLSX.utils
   if(rc&&out.some(x=>x.ro===rc)){site=out.find(x=>x.ro===rc)} /* RO code repeated on every item row: same site */
   else if(g('ro')){site={ro:rc,name:g('nm'),project:g('proj')||PRJ(),region:g('reg'),state:g('st'),type:g('ty'),address:g('ad'),contact:[g('ct')].filter(Boolean),items:[]};out.push(site)}
   else if(site&&g('ct'))site.contact.push(g('ct'));
-  const key=g('code')||(c.code<0?g('ds'):'');if(site&&key&&!/^(total|grand\s*total)$/i.test(key))site.items.push({code:key,desc:g('ds'),req:Number(g('q'))||0,uom:g('u'),act:'',ip:'',rem:'',make:'',model:'',dev:'',serial:''})}}
+  const key=g('code')||(c.code<0?g('ds'):'');if(site&&key&&!/^(total|grand\s*total)$/i.test(key))site.items.push({code:key,desc:g('ds'),req:qtyOf(g('q'))||0,uom:uomOf(g('u'),g('q')),act:'',ip:'',rem:'',make:'',model:'',dev:'',serial:''})}}
  return out}
 document.getElementById('f').onchange=async e=>{const M=document.getElementById('msg'),files=[...e.target.files];e.target.value='';if(!files.length)return;
  if(!window.XLSX){M.innerHTML='<b class="bad">Excel reader did not load – check internet and refresh the page.</b>';return}
@@ -194,7 +197,7 @@ document.getElementById('f').onchange=async e=>{const M=document.getElementById(
  for(const file of files){try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});FALLBACK=null;let got=parse(wb);
   if(!got.length||got.every(x=>!x.items.length)){const ro=clean(prompt('"'+file.name+'" has no RO code column.\nEnter the site / RO code for this '+PRJ()+' sheet:',''))
    .toUpperCase().replace(/[^A-Z0-9_-]/g,'');if(!ro){errs.push(file.name+': skipped (no site code)');continue}FALLBACK={ro,name:clean(prompt('Site name (optional):',''))};got=parse(wb);FALLBACK=null}if(!got.length){errs.push(file.name+': no material code / description + quantity columns found');continue}
-  for(const s of got){const old=SITES[s.ro];if(old)s.items.forEach(i=>{const o=old.items.find(x=>x.code===i.code);if(o){Object.assign(i,{act:o.act,ip:o.ip,rem:o.rem,make:o.make||'',model:o.model||'',dev:o.dev||'',serial:o.serial||'',units:o.units,_pf:o._pf,_pf2:o._pf2,_pf3:o._pf3})}});
+  for(const s of got){const old=SITES[s.ro];if(old&&Array.isArray(old.kit))s.kit=old.kit;if(old)s.items.forEach(i=>{const o=old.items.find(x=>x.code===i.code);if(o){Object.assign(i,{act:o.act,ip:o.ip,rem:o.rem,make:o.make||'',model:o.model||'',dev:o.dev||'',serial:o.serial||'',units:o.units,_pf:o._pf,_pf2:o._pf2,_pf3:o._pf3})}});
    s.file=file.name;SITES[s.ro]=s;s.items.forEach(i=>prefill(s,i));try{save(s.ro)}catch(x){}n++;last=s.ro}}catch(x){errs.push(file.name+': '+(x&&x.message||x))}}
  renderFolders();M.innerHTML=(n?'✔ '+n+' site(s) loaded. ':'')+(errs.length?'<b class="bad">'+esc(errs.join(' · '))+'</b>':'');if(n===1)openSite(last)};
 
@@ -303,6 +306,7 @@ document.getElementById('site').addEventListener('input',e=>{const t=e.target;if
 function kitReset(){if(!confirm('Replace this site\'s kit list with the standard IT Cabling Kit (actual qty entered here will be cleared)?'))return;delete SITES[CUR].kit;kitOf(SITES[CUR]);save();render()}
 function kitImport(){const f=document.createElement('input');f.type='file';f.accept='.xlsx,.xls,.xlsm,.csv';f.onchange=async()=>{const file=f.files[0];if(!file)return;
  try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'}),a=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+  if(a.slice(0,15).some(r=>r.some(c=>/ro\s*code|mat(erial)?\.?\s*code/i.test(clean(c)))))return alert('This is a site material sheet, not an IT Cabling Kit list. The kit list was not changed.\nKit columns must be A: Sr No., B: Item Description, C: Qty, D: UOM.');
   const rows=a.filter(r=>String(r[1]||'').trim()&&String(r[0]).trim()!==''&&!/^sr/i.test(String(r[0]).trim())&&!/description/i.test(String(r[1])));
   if(!rows.length)return alert('No items found. Columns must be A: Sr No., B: Item Description, C: Qty, D: UOM.');
   const old=kitOf(SITES[CUR]),byD={};old.forEach(k=>byD[clean(k.desc).toUpperCase()]=k);
@@ -484,7 +488,7 @@ function impExcel(wb,s){const out={};let found=0;
   let qc=ix(/deliver|dispatch|receiv|issued|supplied|actual|challan\s*qty|sent/);if(qc<0)qc=H.findIndex(x=>/qty|quantity/.test(x)&&!/req|order|indent|pending|balance/.test(x));
   if(qc<0)continue;const rc=ix(/ro\s*code|site\s*code|^ro$/);found++;
   for(const r of a.slice(h+1)){const c=ncode(r[cc]);if(!c)continue;if(rc>=0&&clean(r[rc])&&clean(r[rc]).toUpperCase()!==s.ro)continue;
-   const q=Number(String(r[qc]).replace(/,/g,''));if(!isFinite(q)||String(r[qc]).trim()==='')continue;out[c]=(out[c]||0)+q}}
+   const q=qtyOf(r[qc]);if(!isFinite(q))continue;out[c]=(out[c]||0)+q}}
  if(!found)throw new Error('No sheet with a material code column and a delivered / dispatched / received qty column was found.');return out}
 const b64of=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(f)});
 async function impFile(file){const s=SITES[CUR];if(!s)return;const ext=(file.name.split('.').pop()||'').toLowerCase();let map={},src='';
