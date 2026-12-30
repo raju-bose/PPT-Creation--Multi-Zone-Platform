@@ -31,6 +31,13 @@ const TYPES=[
  {key:'CCTV',label:'CCTV',kind:'clr',to:'Nilesh5.Shinde@Jiobp.Com; Pavan.Pilkhwal@jiobp.com; Nikhil2.Kate@ril.com',cc:''},
  // Cstore CCTV: recipients still to be filled in from a real Cstore CCTV clearance mail
  {key:'CSTORE_CCTV',label:'Cstore CCTV',kind:'clr',to:'',cc:''},
+ // Augmentation (PPT project) mails: ATG in the UWF034 format, DU and OPT on the existing ATG / OPT recipients
+ {key:'AUG_ATG',label:'Augmentation - ATG',kind:'clr',to:'Shrikant.Kharat@jiobp.com; Imran95.Khan@Jiobp.Com; Prathmesh.Panvelkar@jiobp.com; Shankar1.Desai@Jiobp.Com',cc:'Vinay.Ambre@jiobp.com; Mihirkumar.Dave@jiobp.com; Vinayak1.Tatkare@ril.com'},
+ {key:'AUG_DU',label:'Augmentation - DU',kind:'clr',to:'',cc:''},
+ {key:'AUG_OPT',label:'Augmentation - OPT',kind:'oem',to:'vivin.mathew@gilbarco.com; ajay.solanki@gilbarco.com; nilesh.acharya@invenco.com',cc:'Prathmesh.Panvelkar@jiobp.com'},
+ // Locking Assembly: recipients from the UWF034 Dhanipur locking validation mail (Jun 2026)
+ {key:'LOCK_NRO',label:'Locking Assembly (NRO)',kind:'clr',to:'RBML.DigitalLockingSolutions@jiobp.com',cc:'diksha1.chaudhary@ril.com; Aakash3.Bhatnagar@jiobp.com; Siddhesh1.Dalal@jiobp.com; Tejpal10.Singh@jiobp.com; Shivkumar.Mani@ril.com; Ankit.V.Garg@jiobp.com; Vishal2.Ojha@jiobp.com; Rizwan20.Khan@jiobp.com'},
+ {key:'LOCK_PPT',label:'Locking Assembly (PPT Project)',kind:'clr',to:'RBML.DigitalLockingSolutions@jiobp.com',cc:'diksha1.chaudhary@ril.com; Aakash3.Bhatnagar@jiobp.com; Siddhesh1.Dalal@jiobp.com; Tejpal10.Singh@jiobp.com; Shivkumar.Mani@ril.com; Ankit.V.Garg@jiobp.com; Vishal2.Ojha@jiobp.com; Rizwan20.Khan@jiobp.com'},
  {key:'OEM_AMS',label:'AMS',kind:'oem',to:'support@senergy.net.in; Sandeep.G.Shinde@jiobp.com',cc:'Rajbir.Kadiyan@jiobp.com'},
  {key:'OEM_EPS',label:'EPS',kind:'oem',to:'Prathmesh.Salve@ril.com; parth.patel@relconsystems.com; Shailesh3.Kamble@ril.com; alkesh.panchal@relconsystems.com; dhaval.rajput@relconsystems.com',cc:'Kumar.Abhinav@jiobp.com; Sayantan.Dhar@jiobp.com; Surendrakumar.Singh@jiobp.com; Shamim.Siddique@jiobp.com'},
  {key:'OEM_IPC',label:'IPC',kind:'oem',to:'vishaln@dynalogindia.com; asg-support@dynalogindia.com; ipcsupport@dynalogindia.com',cc:''},
@@ -85,13 +92,22 @@ const FORMS={
   T:[['router','PETRO Router Details',['Sr. No.','State','City','Site Code','Site Name','Link Type','Model','Vlan','Site Gateway/Subnet mask Format'],'1 | Assam | Kokrajhar | ASF034 | Gosaingaon NRO | Pvt Link (Jio Air Fiber) | C1121X-8P | 10.230.32.71 | 10.230.32.71 / 255.255.255.192']]},
  CCTV:{F:[['nvrip','NVR IP'],['cctvgw','CCTV GW'],['mask','Subnet mask'],['camcount','No. of cameras']],T:[['eq_CCTV','Equipment details',EQH,EQX]]},
  CSTORE_CCTV:{subject:()=>'',F:[['nvrip','NVR IP'],['cctvgw','CCTV GW'],['mask','Subnet mask'],['camcount','No. of cameras']],T:[['eq_CSTORE_CCTV','Equipment details',EQH,EQX]]},
+ AUG_ATG:{exact:1,subject:(ro,nm)=>`Need ATG clearance for augmentation work @${ro}_${nm}.`,F:[['gw','Gateway'],['atgip','Device IP'],['augwork','Work (e.g. new MS Tank-3 addition)'],['augnote','Note']],T:[['aug_tanks','New tank details',['TANK NO.','CAPACITY','NET CAPACITY (vol. in ltr)','PROBE WIRE SPEED'],'TANK-3 MS | 30 KL | 33697 | 8.960']]},
+ AUG_DU:{exact:1,subject:()=>'',F:[],T:[]},
+ AUG_OPT:{exact:1,subject:(ro,nm)=>`Need OEM validation for OPT installation (augmentation) @${ro}_${nm}.`,F:[['stcode','State code'],['state','State'],['contact','Contact person (name & phone)'],['totalopt','Total OPT'],['optver','Version installed'],['augnote','Note']],T:[]},
+ LOCK_NRO:{subject:(ro,nm)=>`Need validation for Locking Assembly @${ro}_${nm} NRO.`,F:[['lkwork','Work title'],['lkaddr','RO address'],['lkdate','Installation date'],['lkt1','Tank 1 (e.g. Tank 3 MS)'],['lkt2','Tank 2'],['lkt3','Tank 3'],['lkstatus','Overall status'],['lkissues','Issues identified'],['lkaction','Action required']],T:[['lk_tanks','Tank details validation',['Parameter','Tank 1 serial / value','Tank 2','Tank 3','Remarks','Status'],'FPL Installed | EJ618352 |  |  | OK | OK'],['lk_docs','Documentation validation',['Document Type','Yes/No','Remarks','Status'],'Key Handover Photo | Yes | OK | OK']]},
+ LOCK_PPT:{subject:(ro,nm)=>`Need validation for Locking Assembly @${ro}_${nm}.`,F:[['lkwork','Work title'],['lkaddr','RO address'],['lkdate','Installation date'],['lkt1','Tank 1 (e.g. Tank 3 MS)'],['lkt2','Tank 2'],['lkt3','Tank 3'],['lkstatus','Overall status'],['lkissues','Issues identified'],['lkaction','Action required']],T:[['lk_tanks','Tank details validation',['Parameter','Tank 1 serial / value','Tank 2','Tank 3','Remarks','Status'],'FPL Installed | EJ618352 |  |  | OK | OK'],['lk_docs','Documentation validation',['Document Type','Yes/No','Remarks','Status'],'Key Handover Photo | Yes | OK | OK']]},
  OEM_AMS:{F:[['amsip','AMS IP']],T:[['eq_OEM_AMS','Equipment details',EQH,EQX]]},
  OEM_EPS:{F:[['epsip','EPS IP'],['epscount','No. of EPS']],T:[['eq_OEM_EPS','Equipment details',EQH,EQX]]},
  OEM_IPC:{F:[['ipcip','IPC IP'],['gw','Gateway']],T:[['eq_OEM_IPC','Equipment details',EQH,EQX]]},
  OEM_MMS:{F:[['mmsip','MMS IP']],T:[['eq_OEM_MMS','Equipment details',EQH,EQX]]},
  OEM_OPT:{exact:1,subject:(ro,nm)=>`Need OEM validation for OPT installation @ ${ro}_ ${nm} NRO.`,
   F:[['stcode','State code'],['state','State'],['contact','Contact person (name & phone)'],['totalopt','Total OPT'],['optver','Version installed']],T:[]}};
-const V_=k=>{const v=(SITES[CUR].v=SITES[CUR].v||{})[k];if(v!=null&&v!=='')return v;if(k==='atgatt')return ATG_T[2][3];if(k.startsWith('eq_'))return eqRows(k.slice(3),SITES[CUR].ro);const d=invDefaults(SITES[CUR])[k];return d||''};
+const V_=k=>{const v=(SITES[CUR].v=SITES[CUR].v||{})[k];if(v!=null&&v!=='')return v;if(k==='atgatt')return ATG_T[2][3];if(LK_DEF[k])return LK_DEF[k]();if(k.startsWith('eq_'))return eqRows(k.slice(3),SITES[CUR].ro);const d=invDefaults(SITES[CUR])[k];return d||''};
+/* Locking Assembly defaults, in the order of the RBML locking validation format */
+const LK_DEF={lk_tanks:()=>['FPL Installed','DIP Installed','ATG Raiser Cap','Pad Lock','Dust Free Condition','Gasket Condition','Cover Availability'].map(x=>x+' |  |  |  | OK | OK').join('\n'),
+ lk_docs:()=>'Key Handover Photo | Yes | OK | OK\nInstallation Photo | Yes | OK | OK',lkstatus:()=>'OK',
+ lkwork:()=>SUB==='LOCK_PPT'?'Augmentation Work (Tank Addition Work)':'New NRO Locking Assembly'};
 const rowsOf=k=>V_(k).split('\n').map(l=>l.split(/\s*[|\t]\s*/).map(x=>x.trim())).filter(r=>r.some(Boolean));
 const TB='border="1" cellpadding="4" style="border-collapse:collapse;font-size:10pt"';
 const tbl=(head,rows)=>rows.length?`<table ${TB}><tr>${head.map(h=>`<th style="background:#d9e2f3">${esc(h)}</th>`).join('')}</tr>${rows.map(r=>`<tr>${head.map((_,i)=>`<td>${esc(r[i]||'')}</td>`).join('')}</tr>`).join('')}</table><br>`:'';
@@ -148,6 +164,21 @@ function bodyOf(t,s,nm){const f=FORMS[t.key],ro=s.ro;
    tbl(['RO CODE','RO NAME','NVR IP','CCTV GW','SUBNET MASK','NO. OF CAMERAS','ENGINEER','ENG. CONTACT'],[[ro,nm,V_('nvrip'),V_('cctvgw'),V_('mask'),V_('camcount'),s.eng,s.phone]])+
    (cr.length?'<b>IP Scheme (CCTV)</b><br><br>'+tbl(['DEVICE','IP ADDRESS','GATEWAY','SUBNET MASK'],cr.map(x=>[x.name,x.ip,x.gw||(sc.cctv&&sc.cctv.gw)||'',x.mask||(sc.cctv&&sc.cctv.mask)||''])):'')+
    '<b>Equipment details</b><br><br>'+tbl(EQH,rowsOf('eq_CSTORE_CCTV').filter(eqReal))}
+ if(t.key==='AUG_ATG'||t.key==='AUG_DU'||t.key==='AUG_OPT'){const n=V_('augnote')?`<b>Note- ${esc(V_('augnote'))}</b><br><br>`:'';
+  if(t.key==='AUG_ATG')return `Kindly provide ATG clearance for ${esc(V_('augwork')||'new tank addition work')} at <b>@${esc(ro)}</b> RO.<br><br>`+tbl(['RO CODE','RO NAME','GATEWAY','DEVICE IP ADD.'],[[ro,nm,V_('gw'),V_('atgip')]])+'<b>NEW TANK DETAILS:</b><br>'+tbl(['TANK NO.','CAPACITY','NET CAPACITY (vol. in ltr)','PROBE WIRE SPEED'],rowsOf('aug_tanks'))+n+'Please find the attachments.<br><br>';
+  if(t.key==='AUG_DU')return `Kindly provide DU clearance for ${esc(V_('augwork')||'new DU addition work')} at <b>@${esc(ro)}</b> RO.<br><br>`+tbl(['RO CODE','RO NAME','ENGINEER','ENG. CONTACT'],[[ro,nm,s.eng,s.phone]])+'<b>NEW DU DETAILS:</b><br>'+tbl(['DU NO.','MAKE','MODEL','SERIAL NO.','NOZZLES / PRODUCT'],rowsOf('aug_du'))+n+'Please find the attachments.<br><br>';
+  return `Please check &amp; validate the OPT installation done in the augmentation work at ${esc(ro)}_ ${esc(nm)}.<br>We would require an installation clearance for the same.<br>Images are attached for your reference.<br><br>`+tbl(['RO CODE','RO NAME','STATE CODE','STATE','CONTACT PERSON','TOTAL OPT','VERSION INSTALL'],[[ro,nm,V_('stcode'),V_('state'),V_('contact'),V_('totalopt'),V_('optver')]])+n}
+ if(t.key==='LOCK_NRO'||t.key==='LOCK_PPT'){/* Locking Assembly validation, same layout as the RBML DigitalLockingSolutions mail */
+  const H='style="background:#d9e2f3;text-align:center"',c=x=>`<td style="text-align:center">${esc(x||'')}</td>`,sec=(n,l)=>`<tr><th colspan="6" ${H}>${n}. ${esc(l)}</th></tr>`,hd=a=>`<tr>${a.map(x=>`<th>${esc(x)}</th>`).join('')}</tr>`;
+  const tk=[V_('lkt1'),V_('lkt2'),V_('lkt3')],tn=i=>tk[i]?esc(tk[i])+' (Serial No.)':'Tank (Serial No.)';
+  return `Please find the locking details below regarding the ${esc(V_('lkwork'))} (${esc(ro)}).<br><br><table ${TB} style="border-collapse:collapse;font-size:10pt;min-width:640px">`+
+   `<tr><th colspan="6" style="font-size:12pt">${esc(V_('lkwork'))}-${esc(ro)}.</th></tr>`+sec(1,'Basic Details')+hd(['Sr. No.','Parameter'])+
+   [['RO Code',ro],['RO Name',nm.toUpperCase()],['RO Address',V_('lkaddr')],['Installation Date',V_('lkdate')]].map((r,i)=>`<tr>${c(i+1)}${c(r[0])}<td colspan="4" style="text-align:center">${esc(r[1]||'')}</td></tr>`).join('')+
+   sec(2,'Tank Details Validation')+`<tr><th>Parameter</th><th>${tn(0)}</th><th>${tn(1)}</th><th>${tn(2)}</th><th>Remarks</th><th>Status</th></tr>`+
+   rowsOf('lk_tanks').map(r=>`<tr>${[0,1,2,3,4,5].map(i=>c(r[i])).join('')}</tr>`).join('')+
+   sec(3,'Documentation Validation')+hd(['Sr. No.','Document Type','(Yes/No)','Remarks','Status',''])+rowsOf('lk_docs').map((r,i)=>`<tr>${c(i+1)}${c(r[0])}${c(r[1])}${c(r[2])}${c(r[3])}${c('')}</tr>`).join('')+
+   sec(4,'Final Validation Summary')+hd(['Parameter','Details','','','',''])+[['Overall Status',V_('lkstatus')],['Issues Identified',V_('lkissues')],['Action Required',V_('lkaction')]].map(r=>`<tr>${c(r[0])}${c(r[1])}${c('')}${c('')}${c('')}${c('')}</tr>`).join('')+
+   `</table><br>Key handover and installation photos are attached for your reference.<br><br>`}
  return null}
 function formUI(t){const f=FORMS[t.key]||{F:[],T:[]};
  if(isAtg(t.key)&&PART>1)return '<p style="color:#2e7d32">✔ Same as ASF034 "Mail Part -'+PART+' - Videos" (reply to the Part 1 mail). Upload the videos above.</p>';
@@ -155,6 +186,8 @@ function formUI(t){const f=FORMS[t.key]||{F:[],T:[]};
   f.T.map(([k,l,cols,ex])=>`<label style="margin-top:8px">${esc(l)} – one row per line, columns: ${esc(cols.join(' | '))} (paste from Excel works)</label><textarea style="min-height:90px" placeholder="${esc(ex)}" oninput="SITES[CUR].v=SITES[CUR].v||{};SITES[CUR].v['${k}']=this.value;save();prev()">${esc(V_(k))}</textarea>`).join('')}
 function prev(){const m=mail(typ(SUB));const d=document.getElementById('mprev');if(d)d.innerHTML=m.html;const sb=document.getElementById('msub');if(sb&&!sb.dataset.edited)sb.value=m.subject}
 function mail(t){const s=SITES[CUR],nm=s.name||'';
+ /* Augmentation DU: blank mail for now (user, Dec 2026); photos still attach */
+ if(t.key==='AUG_DU')return{from:`${SENDERS[FROM][0]} <${SENDERS[FROM][1]}>`,to:'',cc:'',subject:'',html:''};
  const subject=isAtg(t.key)?`${PART>1?'Re: ':''}Need ATG &amp; Automation Clearance @ ${s.ro} _ ${nm} NRO.`.replace('&amp;','&'):FORMS[t.key]&&FORMS[t.key].subject?FORMS[t.key].subject(s.ro,nm):t.kind==='oem'?`Need OEM validation for ${t.label} installation @ ${s.ro} _ ${nm}.`:t.kind==='cfg'?`Need ${t.label} @ ${s.ro} _ ${nm} NRO.`:`Need ${t.label} Clearance @ ${s.ro} _ ${nm} NRO.`;
  const ask=t.kind==='oem'?`validate the ${t.label} installation and provide the OEM validation`:t.kind==='cfg'?`do the ${t.label}`:`check the configurations and provide the ${t.label} Clearance`;
  const rows=[['RO Code',s.ro],['RO Name',nm]].concat((s.details||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat((SITES[CUR].notes[t.key]||'').split('\n').map(l=>l.split(/:(.*)/)).filter(x=>x[0].trim()).map(x=>[x[0].trim(),(x[1]||'').trim()])).concat([['Site Engineer',s.eng],['Contact No.',s.phone]]).filter(r=>r[1]);const SF=FORMS[t.key];if(SF&&!SF.exact)rows.splice(2,0,...SF.F.map(([k,l])=>[l,V_(k)]).filter(r=>r[1]));
@@ -190,6 +223,8 @@ function gmail(){{const w=eqMissing();if(w&&!confirm('⚠ '+w+'\n\nOpen the mail
 const REQ_DEF={JIO_AIRFIBER:['Air-Fiber ODU installed','Router with LAN connection','Router configuration screen','Speed test'],
  CCTV:['NVR and rack','NVR view - all cameras','NVR network settings','Switch or Router','Site front with signboard'],
  CSTORE_CCTV:['Cstore NVR and rack','Cstore NVR view - all cameras','NVR network settings','Switch or Router','Cstore front with signboard'],
+ AUG_ATG:['Tank and probe installed','ATG console with new tank','Tank calibration / DIP'],AUG_DU:['New DU front','DU nameplate / serial','DU online in FCC'],AUG_OPT:['OPT installed','OPT status screen'],
+ LOCK_NRO:['Key Handover Photo','Installation Photo'],LOCK_PPT:['Key Handover Photo','Installation Photo'],
  OEM_AMS:['AMS cabinet front','AMS cabinet inside wiring','AMS status screen','Sensors installed'],
  OEM_EPS:['EPS display front with price','EPS controller','EPS cabling'],
  OEM_IPC:['IPC front','IPC rear connections','IPC status screen'],
@@ -293,7 +328,7 @@ function aiPick(){let i=document.getElementById('aif');if(!i){i=document.createE
 /* PPT folders that belong to each clearance mail, by PPT folder name */
 const PPTF={OEM_MMS:/\bMMS\b|head ?count/i,OEM_AMS:/activity monitoring|\bAMS\b|09\.6 sensor/i,OEM_EPS:/\bEPS\b|price sign/i,OEM_IPC:/\bIPC\b|industrial pc|IT Rack/i,OEM_OPT:/\bOPT\b|device serial/i,
  CCTV:/CCTV|\bNVR\b|IT Rack|Hard Disk|site front/i,CSTORE_CCTV:/CCTV|\bNVR\b|IT Rack|Hard Disk|site front|cstore|c-store/i,ATG:/\bATG\b|tank|sensor|sump|probe|\bJB\b|chamber|inventory|\bFPL\b|dip|hooter|interstitial|float/i,
- AUTOMATION:/\bFCC\b|forecourt|online status|nozzle|instrument panel|\bBOS\b/i,JIO_AIRFIBER:/air ?fiber|router|wi-?fi|access point|M Store|IT Rack/i};
+ AUG_ATG:/\bATG\b|tank|probe|sump|dip|calibration/i,AUG_DU:/\bDU\b|dispens|nozzle|FCC/i,AUG_OPT:/\bOPT\b|device serial/i,LOCK_NRO:/lock|key|FPL|dip|raiser|pad ?lock|tank/i,LOCK_PPT:/lock|key|FPL|dip|raiser|pad ?lock|tank/i,AUTOMATION:/\bFCC\b|forecourt|online status|nozzle|instrument panel|\bBOS\b/i,JIO_AIRFIBER:/air ?fiber|router|wi-?fi|access point|M Store|IT Rack/i};
 function pptOnly(ph){const re=PPTF[SUB]||(isAtg(SUB)?PPTF.ATG:null);if(!re)return ph;const k=ph.filter(p=>re.test(p.folderName||''));return k}
 async function pptLoad(ph){const fs=new Array(ph.length);let n=0;await Promise.all(ph.map(async(p,i)=>{try{const b=await (await fetch(p.url)).blob();fs[i]=new File([b],p.name,{type:b.type||p.mime})}catch(e){}aiMsg('📂 Fetched '+(++n)+'/'+ph.length,1)}));return fs.filter(Boolean)}
 async function pptFetch(){if(!CUR||!SUB)return alert('Open the RO folder and clearance type first.');aiMsg('📂 Fetching photos from PPT folder…',1);try{const j=await api('pptPhotos',{ro:CUR});if(!j.photos.length){aiMsg('');return alert('No photos found in the PPT folder for '+CUR+'.')}
