@@ -77,7 +77,11 @@ async function loadSites(){const j=await api('sites');S.sites=j.sites;S.admin=j.
 async function openSite(id){try{S.cur=await api('get',{siteId:id});S.tab='site';render()}catch(x){toast(x.message)}}
 async function reload(){S.cur=await api('get',{siteId:S.cur.site.id});render()}
 
-function render(){if(S.lastTab!==S.tab){S.prevTab=S.lastTab;S.lastTab=S.tab}nav();S.tab==='master'?master():S.tab==='site'&&S.cur?site():dash();backBtn()}
+// every view change is a browser-history step, so the phone's Back button returns to the previous DPR view instead of leaving for the main platform
+function hKey(){return S.tab+'|'+(S.cur?S.cur.site.id:'')+'|'+(S.sub||'')+'|'+(S.edit?S.edit.id:'')}
+function pushH(){if(S.popping)return;const k=hKey();if(S.hk===k)return;const st={k,tab:S.tab,site:S.cur?S.cur.site.id:'',sub:S.sub,edit:S.edit?S.edit.id:''};if(S.hk===undefined)history.replaceState(st,'');else history.pushState(st,'');S.hk=k}
+addEventListener('popstate',async e=>{const st=e.state;if(!st)return;S.popping=1;try{if(st.site&&(!S.cur||S.cur.site.id!==st.site))S.cur=await api('get',{siteId:st.site});S.tab=st.tab;S.sub=st.sub||'daily';S.edit=st.edit&&S.cur?S.cur.daily.find(r=>r.id===st.edit)||null:null;S.editPicked=S.edit?1:0;render();S.hk=st.k}catch(x){toast(x.message)}finally{S.popping=0}});
+function render(){if(S.lastTab!==S.tab){S.prevTab=S.lastTab;S.lastTab=S.tab}nav();S.tab==='master'?master():S.tab==='site'&&S.cur?site():dash();backBtn();pushH()}
 const _d0=dash,_s0=site,_m0=master;dash=function(){const r=_d0.apply(this,arguments);backBtn();return r};site=function(){const r=_s0.apply(this,arguments);backBtn();return r};master=async function(){const r=await _m0.apply(this,arguments);backBtn();return r};
 function backBtn(){const v=$('#v');if(!v||document.getElementById('dpr-back'))return;const b=document.createElement('button');b.id='dpr-back';b.className='btn g';b.style.margin='0 0 8px';
  const to=S.tab==='dash'?null:S.tab==='master'?(S.prevTab==='site'&&S.cur?'site':'dash'):'dash';
@@ -104,7 +108,7 @@ function site(){const c=S.cur,st=stats(),open=c.issues.filter(i=>!i.cleared).len
  '<div class="kpi" style="margin:0"><div>Completion<b>'+st.pct+'%</b></div><div>Days<b>'+st.days+'</b></div><div>Man days<b>'+st.md+'</b></div><div style="border-left:4px solid '+(open?'var(--r)':'var(--g)')+'">Open issues<b style="color:'+(open?'var(--r)':'var(--g)')+'">'+open+'</b></div></div></div>'+
  '<div class="bar">'+subs.map(([k,l])=>'<button class="btn '+(S.sub===k?'':'g')+'" data-sub="'+k+'">'+l+'</button>').join('')+'</div><div id="sub"></div>';
  const si=$('#start');if(c.admin)si.onchange=async()=>{try{await api('setStart',{siteId:c.site.id,start:si.value});toast('Start date saved');await reload()}catch(x){toast(x.message)}};
- ({daily,summary,issues,visits})[S.sub]()}
+ (S.sub==='visits'&&S.edit?daily:({daily,summary,issues,visits})[S.sub])()}
 
 function empPick(cur){const lines=String(cur||'').split('\n').map(x=>x.trim()).filter(Boolean),help=lines.filter(x=>/^\+\d+$/.test(x)).reduce((n,x)=>n+ +x.slice(1),0),names=lines.filter(x=>!/^\+\d+$/.test(x));
  const E=(S.cur.engineers||[]).map(e=>typeof e==='string'?{name:e,zone:'Engineers'}:e),known=new Set(E.map(e=>e.name)),G={};
@@ -198,8 +202,8 @@ function visits(){const c=S.cur,st=stats(),d=c.daily,edB=r=>'<span style="white-
 
 async function act(a,id,el){if(/^m(Add|Del|Edit|Left)$/.test(a))return mAct(a,el);const c=S.cur;try{
  if(a==='saveDaily'){const items=[...document.querySelectorAll('.d-it:checked')].map(x=>x.value),note=$('#d-work').value.trim(),work=[...items.map(i=>i+' – work done'+((S.devSel||{})[i]?' ('+S.devSel[i]+')':'')),...(note?[note]:[])].join('\n');if(!work){toast('Tick the work done today');return}if(!$('#d-co').value){toast('Select the coordinator');return}if(!document.querySelector('.d-eng:checked')){toast('Select the engineer(s) at site');return}await api('saveDaily',{items,siteId:c.site.id,id:(S.edit||{}).id,day:$('#d-day').value,visitNo:$('#d-vis').value,coordinator:$('#d-co').value,inTime:$('#d-in').value,outTime:$('#d-out').value,employees:empVal(),work});S.editPicked=0;S.pickDay=$('#d-day').value;S.edit=null;toast('DPR saved');await reload()}
- else if(a==='editDaily'){S.edit=c.daily.find(r=>r.id===id);S.editPicked=1;if(S.sub!=='daily'){S.sub='daily';render();scrollTo(0,0);return}daily();scrollTo(0,0)}
- else if(a==='cancelEdit'){S.edit=null;S.editPicked=0;S.pickDay='__none';daily();S.pickDay=null}
+ else if(a==='editDaily'){S.edit=c.daily.find(r=>r.id===id);S.editPicked=1;daily();pushH();scrollTo(0,0)}
+ else if(a==='cancelEdit'){S.edit=null;S.editPicked=0;if(S.sub!=='daily'){render();return}S.pickDay='__none';daily();S.pickDay=null}
  else if(a==='delDaily'){const r=c.daily.find(x=>x.id===id)||{};if(confirm('Delete the DPR entry of '+dmy(r.day)+(r.visit_no?' (visit '+r.visit_no+')':'')+'? This cannot be undone.')){await api('delDaily',{id});if(S.edit&&S.edit.id===id)S.edit=null;toast('Entry deleted');await reload()}}
  else if(a==='tickDone'){const t=el.closest('tr'),d=dmy(today()),am=stats().am,a=am[t.dataset.item]||{};await saveRow(t,el.checked?{pct:100,na:false,doneDates:a.done_dates&&!a.done_dates.includes(d)?a.done_dates+'\n'+d:a.done_dates||d}:{pct:'',doneDates:''})}
  else if(a==='tickNa'){const t=el.closest('tr');await saveRow(t,el.checked?{na:true,pct:''}:{na:false})}
