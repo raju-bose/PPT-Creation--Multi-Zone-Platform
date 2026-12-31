@@ -11,7 +11,7 @@ const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? Strin
 const uuid = (v: unknown) => (/^[0-9a-f-]{36}$/i.test(String(v || '')) ? String(v) : '');
 const engList = (v: unknown) => String(v || '').split(/[,;\n]+/).map((x) => loginKey(x)).filter(Boolean);
 /** Coordinators allowed to import a DPR Excel besides the admin (PPT team). */
-const IMPORTERS = /^(gaurav|yugandhar)/;
+const IMPORTERS = /^(gaurav|yugandhar|pushpendrakamal|gouravthombe|subhashgarware)/;
 const canImport = (s: any) => s.role === 'ppt' || IMPORTERS.test(loginKey(s.name));
 const openTo = (eng: unknown, s: any) => canImport(s) || s.role === 'viewer' || !engList(eng).length || engList(eng).includes(loginKey(s.name));
 
@@ -193,7 +193,7 @@ async function handlePOST(req: NextRequest) {
       return json({ ok: true });
     }
     if (a === 'importDpr') {
-      if (!canImport(s)) throw new Error('Only the admin (PPT team), Gaurav or Yugandhar can import a DPR Excel.');
+      if (!canImport(s)) throw new Error('Only the admin (PPT team), or a named coordinator can import a DPR Excel.');
       const st = await site(b.siteId);
       const out = { daily: 0, activity: 0, issues: 0, skipped: 0 };
       const dIn = (Array.isArray(b.daily) ? b.daily : []).slice(0, 2000).map((r: any) => ({ site_id: st.id, day: day(r.day), visit_no: Math.max(1, Number(r.visitNo) || 1), coordinator: txt(r.coordinator, 80), employees: txt(r.employees, 400), work: txt(r.work), in_time: txt(r.inTime, 10), out_time: txt(r.outTime, 10), created_by: s.name, created_at: nowMs() })).filter((r: any) => r.day && (r.work || r.employees));
