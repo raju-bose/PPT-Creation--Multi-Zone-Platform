@@ -206,3 +206,15 @@ const SV = (t) => mustMatch(t, /\((\w+)\.canPPT\?'<button class="btn pri" data-a
     fs.writeFileSync(f, t); console.log('pend-box: applied');
   }
 }
+
+// "IRP Execution" link (the page at /irp), after the Activity monitor link.
+{
+  let t = fs.readFileSync(f, 'utf8');
+  if (!t.includes('id="irp-link"')) {
+    const b = '\\u{1F4DC} Activity monitor \\u2192</a>';
+    if (!t.includes(b)) { console.error('irp-link: anchor missing'); process.exit(1); }
+    t = t.split(b).join(b + '<a class="zb-prj" id="irp-link" href="/irp/" style="margin-left:6px;border-color:#00a650;color:#a5d6a7">\\u2705 IRP Execution \\u2192</a>');
+    fs.writeFileSync(f, t);
+    console.log('irp-link: added');
+  }
+}

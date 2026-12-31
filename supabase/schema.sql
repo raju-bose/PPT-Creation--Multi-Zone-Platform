@@ -165,3 +165,7 @@ create index if not exists sites_created_at_idx on public.sites (created_at);
 -- Site-wise engineer access: comma-separated engineer names; empty = open to every engineer
 alter table sites add column if not exists engineers text not null default '';
 alter table prj_sites add column if not exists engineers text not null default '';
+
+-- IRP Execution (/irp): Yes/No per PPT folder
+create table if not exists public.irp_execution (folder_key text primary key, project text not null default '', code text not null default '', name text not null default '', status text not null default '', updated_by text not null default '', updated_at bigint not null default (extract(epoch from now())*1000)::bigint);
+alter table public.irp_execution enable row level security;
