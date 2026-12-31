@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
       return json({ ok: true, deleted: keys.length });
     }
     if (body.action === 'save') {
-      if (s.role === 'viewer') return json({ ok: false, error: 'This login is view only.' }, 403);
+      if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team and admins can edit. Engineers can view only.' }, 403);
       const at = nowMs();
       const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 5000).map((r: any) => ({
         folder_key: String(r.key || '').slice(0, 100),
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
       ...(a.data || []).map((r: any) => ({ key: 'nro:' + r.id, project: 'NRO', code: r.code, name: r.name || '', region: r.region || '' })),
       ...(b.data || []).map((r: any) => ({ key: 'prj:' + r.id, project: r.project || '', code: r.code, name: r.name || '', region: r.region || '' })),
     ].map((f) => ({ ...f, status: marks[f.key]?.status || '', by: marks[f.key]?.updated_by || '', at: Number(marks[f.key]?.updated_at) || 0 }));
-    return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', canDelete: s.role === 'ppt', folders });
+    return json({ ok: true, user: s.name, viewOnly: s.role !== 'ppt', canDelete: s.role === 'ppt', folders });
   } catch (e: any) {
     return json({ ok: false, error: e?.message || String(e) }, 500);
   }
