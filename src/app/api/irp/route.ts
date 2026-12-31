@@ -1,0 +1,50 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { APP_COOKIE, nowMs, sb, verifySession } from '@/lib/core';
+
+/** IRP Execution (/irp): every PPT folder (NRO sites + PPT Projects sites) with a Yes/No mark, table irp_execution. */
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const json = (data: any, status = 200) => NextResponse.json(data, { status });
+
+export async function POST(req: NextRequest) {
+  const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
+  if (!s) return json({ ok: false, error: 'Please sign in again.' }, 401);
+  let body: any = {};
+  try { body = JSON.parse((await req.text()) || '{}'); } catch { return json({ ok: false, error: 'Bad request' }, 400); }
+  const db = sb();
+  try {
+    if (body.action === 'save') {
+      if (s.role === 'viewer') return json({ ok: false, error: 'This login is view only.' }, 403);
+      const at = nowMs();
+      const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 5000).map((r: any) => ({
+        folder_key: String(r.key || '').slice(0, 100),
+        project: String(r.project || '').slice(0, 40),
+        code: String(r.code || '').slice(0, 60),
+        name: String(r.name || '').slice(0, 200),
+        status: r.status === 'yes' || r.status === 'no' ? r.status : '',
+        updated_by: s.name,
+        updated_at: at,
+      })).filter((r: any) => r.folder_key);
+      if (!rows.length) return json({ ok: true, saved: 0 });
+      const { error } = await db.from('irp_execution').upsert(rows, { onConflict: 'folder_key' });
+      if (error) throw new Error(error.message);
+      return json({ ok: true, saved: rows.length, by: s.name });
+    }
+    const [a, b, c] = await Promise.all([
+      db.from('sites').select('id,code,name,region').order('code').limit(5000),
+      db.from('prj_sites').select('id,project,code,name,region').order('code').limit(5000),
+      db.from('irp_execution').select('*').limit(10000),
+    ]);
+    for (const r of [a, b, c]) if (r.error) throw new Error(r.error.message);
+    const marks: Record<string, any> = {};
+    for (const m of c.data || []) marks[m.folder_key] = m;
+    const folders = [
+      ...(a.data || []).map((r: any) => ({ key: 'nro:' + r.id, project: 'NRO', code: r.code, name: r.name || '', region: r.region || '' })),
+      ...(b.data || []).map((r: any) => ({ key: 'prj:' + r.id, project: r.project || '', code: r.code, name: r.name || '', region: r.region || '' })),
+    ].map((f) => ({ ...f, status: marks[f.key]?.status || '', by: marks[f.key]?.updated_by || '', at: Number(marks[f.key]?.updated_at) || 0 }));
+    return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', folders });
+  } catch (e: any) {
+    return json({ ok: false, error: e?.message || String(e) }, 500);
+  }
+}
