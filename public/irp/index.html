@@ -18,7 +18,7 @@ tr.y td{background:#e8f5e9}tr.n td{background:#ffebee}tr.ch td{font-style:italic
 <main><div class="card">
 <div class="bar"><select id="fp"><option value="">All projects</option></select><input id="q" placeholder="Search RO code / name"><span id="cnt" class="mut"></span><span class="sp"></span><button class="btn g" id="edit">✏️ Edit</button><button class="btn" id="save" disabled>💾 Save</button><button class="btn b" id="xls">📊 Export Excel</button><button class="btn b" id="pdf">📄 Export PDF</button></div>
 <div id="msg" class="mut"></div>
-<div class="wrap"><table><thead><tr><th>#</th><th>Project</th><th>Folder (RO code)</th><th>Name</th><th>Yes</th><th>No</th><th>Last saved</th><th class="dc"></th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="wrap"><table><thead><tr><th>#</th><th>Project</th><th>Folder (RO code)</th><th>Name</th><th>PPT %</th><th>Yes</th><th>No</th><th title="Days since the folder went above 90%">Ageing (days)</th><th>Remarks</th><th>Last saved</th><th class="dc"></th></tr></thead><tbody id="tb"></tbody></table></div>
 </div></main>
 <script>
 let F=[],CH={},VO=false,ED=false,LAST=[],CD=false;const $=id=>document.getElementById(id);
@@ -27,26 +27,28 @@ async function api(p){const r=await fetch('/api/irp',{method:'POST',credentials:
 async function load(){$('msg').textContent='Loading folders…';const j=await api({action:'list'});if(!j.ok){$('msg').textContent='⚠ '+j.error;return}
 F=j.folders;VO=j.viewOnly;if(!VO)ED=true;CD=!!j.canDelete;$('who').textContent=j.user+(VO?' (view only)':'');$('msg').textContent='';
 const cur=$('fp').value,ps=[...new Set(F.map(f=>f.project))].sort();$('fp').innerHTML='<option value="">All projects</option>'+ps.map(p=>'<option>'+esc(p)+'</option>').join('');$('fp').value=cur;render()}
-function st(f){return CH[f.key]!==undefined?CH[f.key]:f.status}
+function cur(f){return CH[f.key]||{status:f.status,remark:f.remark}}function st(f){return cur(f).status}function rm(f){return cur(f).remark}
 function render(){const p=$('fp').value,q=$('q').value.trim().toLowerCase();
 const L=F.filter(f=>(!p||f.project===p)&&(!q||(f.code+' '+f.name).toLowerCase().includes(q)));
 LAST=L;const y=L.filter(f=>st(f)==='yes').length,n=L.filter(f=>st(f)==='no').length;
 $('cnt').textContent=L.length+' folders · Yes '+y+' · No '+n+' · Not marked '+(L.length-y-n);
 $('tb').innerHTML=L.map((f,i)=>{const s=st(f);return '<tr class="'+(s==='yes'?'y':s==='no'?'n':'')+(CH[f.key]!==undefined?' ch':'')+'"><td>'+(i+1)+'</td><td>'+esc(f.project)+'</td><td><b>'+esc(f.code)+'</b></td><td>'+esc(f.name)+'</td>'+
-'<td class="c"><input type="checkbox" data-k="'+esc(f.key)+'" data-v="yes"'+(s==='yes'?' checked':'')+(VO||!ED?' disabled':'')+'></td><td class="c"><input type="checkbox" data-k="'+esc(f.key)+'" data-v="no"'+(s==='no'?' checked':'')+(VO||!ED?' disabled':'')+'></td>'+
+'<td class="c">'+f.pct+'%</td><td class="c"><input type="checkbox" data-k="'+esc(f.key)+'" data-v="yes"'+(s==='yes'?' checked':'')+(VO||!ED?' disabled':'')+'></td><td class="c"><input type="checkbox" data-k="'+esc(f.key)+'" data-v="no"'+(s==='no'?' checked':'')+(VO||!ED?' disabled':'')+'></td><td class="c"'+(f.ageing>15?' style="color:#c62828;font-weight:700"':'')+'>'+f.ageing+'</td><td>'+(VO?esc(rm(f)):'<input class="rmk" data-rk="'+esc(f.key)+'" value="'+esc(rm(f))+'" placeholder="e.g. server login issue / checklist pending" style="width:220px">')+'</td>'+
 '<td class="mut">'+(f.at?esc(f.by)+'<br>'+new Date(f.at).toLocaleString('en-IN'):'')+'</td><td class="dc">'+(CD&&f.at?'<button class="btn r" data-del="'+esc(f.key)+'">🗑 Delete</button>':'')+'</td></tr>'}).join('');
 $('edit').hidden=VO;$('pdf').hidden=VO;$('save').hidden=VO;$('edit').textContent='↺ Undo changes';$('save').disabled=VO||!ED||!Object.keys(CH).length;$('save').textContent='💾 Save'+(Object.keys(CH).length?' ('+Object.keys(CH).length+')':'')}
-$('tb').addEventListener('change',e=>{const c=e.target;if(!c.dataset.k)return;const f=F.find(x=>x.key===c.dataset.k);const v=c.checked?c.dataset.v:'';if(v===f.status)delete CH[f.key];else CH[f.key]=v;render()});
+$('tb').addEventListener('change',e=>{const c=e.target;if(!c.dataset.k)return;if(!c.dataset.v)return;const f=F.find(x=>x.key===c.dataset.k);setCh(f,{status:c.checked?c.dataset.v:'',remark:rm(f)});render()});
 $('tb').addEventListener('click',async e=>{const k=e.target.dataset&&e.target.dataset.del;if(!k)return;const f=F.find(x=>x.key===k);if(!confirm('Delete the IRP entry of '+f.code+'? (The PPT folder itself is not touched.)'))return;
 const j=await api({action:'delete',keys:[k]});if(!j.ok){$('msg').textContent='⚠ '+j.error;return}delete CH[k];await load();$('msg').textContent='✔ Deleted IRP entry of '+f.code+'.'});
+function setCh(f,v){if(v.status===f.status&&v.remark===f.remark)delete CH[f.key];else CH[f.key]=v}
+$('tb').addEventListener('input',e=>{const c=e.target;if(!c.dataset.rk)return;const f=F.find(x=>x.key===c.dataset.rk);setCh(f,{status:st(f),remark:c.value});$('save').disabled=VO||!Object.keys(CH).length;$('save').textContent='💾 Save'+(Object.keys(CH).length?' ('+Object.keys(CH).length+')':'')});
 $('fp').addEventListener('change',render);$('q').addEventListener('input',render);
-$('save').addEventListener('click',async()=>{const rows=Object.keys(CH).map(k=>{const f=F.find(x=>x.key===k);return{key:k,project:f.project,code:f.code,name:f.name,status:CH[k]}});$('save').disabled=true;$('msg').textContent='Saving…';
+$('save').addEventListener('click',async()=>{const rows=Object.keys(CH).map(k=>{const f=F.find(x=>x.key===k);return{key:k,project:f.project,code:f.code,name:f.name,status:CH[k].status,remark:CH[k].remark}});$('save').disabled=true;$('msg').textContent='Saving…';
 const j=await api({action:'save',rows});if(!j.ok){$('msg').textContent='⚠ NOT SAVED: '+j.error;$('save').disabled=false;return}CH={};await load();$('msg').textContent='✔ Saved '+j.saved+' folder(s).'});
 $('edit').addEventListener('click',()=>{if(ED&&Object.keys(CH).length&&!confirm('Discard unsaved changes?'))return;CH={};render()});
 $('pdf').addEventListener('click',()=>window.print());
 $('xls').addEventListener('click',()=>{if(!window.XLSX){alert('Excel library still loading, try again.');return}const st=f=>{const s=f.status;return s==='yes'?'Yes':s==='no'?'No':''};
-const rows=[['#','Project','Folder (RO code)','Name','IRP Executed','Saved by','Saved at']].concat(LAST.map((f,i)=>[i+1,f.project,f.code,f.name,st(f),f.by,f.at?new Date(f.at).toLocaleString('en-IN'):'']));
-const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:5},{wch:12},{wch:16},{wch:40},{wch:12},{wch:18},{wch:22}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'IRP Execution');XLSX.writeFile(wb,'IRP_Execution_'+new Date().toISOString().slice(0,10)+'.xlsx')});
+const rows=[['#','Project','Folder (RO code)','Name','PPT %','IRP Executed','Ageing (days)','Remarks','Saved by','Saved at']].concat(LAST.map((f,i)=>[i+1,f.project,f.code,f.name,f.pct,st(f),f.ageing,f.remark,f.by,f.at?new Date(f.at).toLocaleString('en-IN'):'']));
+const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:5},{wch:12},{wch:16},{wch:40},{wch:8},{wch:12},{wch:12},{wch:40},{wch:18},{wch:22}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'IRP Execution');XLSX.writeFile(wb,'IRP_Execution_'+new Date().toISOString().slice(0,10)+'.xlsx')});
 window.addEventListener('beforeunload',e=>{if(Object.keys(CH).length){e.preventDefault();e.returnValue=''}});
 load();
 </script></body></html>
