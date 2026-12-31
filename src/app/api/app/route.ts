@@ -48,7 +48,7 @@ const MAX_FAILED_LOGINS = 8; // per login ID in 15 minutes
 /** Roles: "ppt" = PPT team (own password, can create folders and generate the PPT); "uploader" = shared Admin login (photo upload only). */
 type Role = 'ppt' | 'uploader' | 'viewer';
 /** View-only logins (own password): may look at everything, change nothing. */
-const VIEWER_ACTIONS = new Set(['list', 'pending', 'getPhoto', 'photoUrls', 'changePassword', 'siteTimeline', 'setContact', 'myContact', 'videoList']);
+const VIEWER_ACTIONS = new Set(['list', 'pending', 'getPhoto', 'photoUrls', 'changePassword', 'siteTimeline', 'setContact', 'myContact', 'videoList', 'photoGate']);
 
 function json(data: any, status = 200, cookie?: string) {
   const res = NextResponse.json(data, { status });
@@ -103,6 +103,32 @@ async function assertSiteAccess(siteId: string, session: any) {
   const { data } = await sb().from(T('sites')).select('engineers').eq('id', siteId).maybeSingle();
   if (!data) throw new Error('Site not found');
   if (!siteOpenTo(data.engineers, session)) throw new Error(NOT_YOURS);
+}
+/** Folders created from 31 Dec 2026 (IST) take photos only after Material Reconciliation and IP Scheme are saved. */
+const PHOTO_GATE_FROM = 1798655400000; // 2026-12-31 00:00 IST
+const roKey = (v: unknown) => String(v == null ? '' : v).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20);
+async function photoGateRows(rows: any[]) {
+  const fresh = rows.filter((r) => Number(r.created_at) >= PHOTO_GATE_FROM);
+  if (!fresh.length) return [];
+  const ros = Array.from(new Set(fresh.map((r) => roKey(r.code)).filter(Boolean)));
+  const have = new Set<string>();
+  if (ros.length) {
+    const { data } = await sb().from('mat_sites').select('ro').in('ro', ros);
+    (data || []).forEach((m: any) => have.add(roKey(m.ro)));
+  }
+  return fresh.map((r) => {
+    const mat = have.has(roKey(r.code));
+    const ip = !!(r.ip_scheme && Array.isArray(r.ip_scheme.rows) && r.ip_scheme.rows.length);
+    return { id: r.id, code: r.code || '', name: r.name || '', mat, ip, locked: !mat || !ip };
+  });
+}
+async function assertPhotoGate(siteId: string) {
+  const { data } = await sb().from(T('sites')).select('id,code,name,created_at,ip_scheme').eq('id', siteId).maybeSingle();
+  if (!data) return;
+  const g = (await photoGateRows([data]))[0];
+  if (!g || !g.locked) return;
+  const miss = [!g.mat && 'Material Reconciliation', !g.ip && 'IP Scheme'].filter(Boolean).join(' and ');
+  throw new Error('PHOTO LOCKED: ' + g.code + ' is a new folder. Fill and save the ' + miss + ' for this site first, then upload the photos.');
 }
 async function assertPhotoAccess(photoId: string, session: any) {
   if (session.role === 'ppt') return;
@@ -689,6 +715,11 @@ async function postHandler(req: NextRequest, body: any) {
         await logAccess(req, session.name, session.role, 'site_deleted', out.label);
         return json({ ok: true }, 200, freshCookie);
       }
+      case 'photoGate': {
+        const { data, error } = await sb().from(T('sites')).select('id,code,name,created_at,ip_scheme').gte('created_at', PHOTO_GATE_FROM);
+        if (error) throw new Error(error.message);
+        return json({ ok: true, sites: await photoGateRows(data || []) }, 200, freshCookie);
+      }
       case 'videoList': {
         const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || '');
         await assertSiteAccess(siteId, session);
@@ -747,6 +778,7 @@ async function postHandler(req: NextRequest, body: any) {
         if (!siteId || !folderId) throw new Error('Site and folder are required');
         if (Number(payload.size) > MAX_UPLOAD) throw new Error('That file is too large. The limit is 20 MB.');
         await assertSiteAccess(siteId, session);
+        await assertPhotoGate(siteId);
         const path = storagePath(siteId, folderId, String(payload.fileName || 'file'));
         const { data, error } = await sb().storage.from(B()).createSignedUploadUrl(path);
         if (error || !data) throw new Error(error?.message || 'Could not start the upload');
@@ -756,6 +788,7 @@ async function postHandler(req: NextRequest, body: any) {
         const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || ''), path = String(payload.path || '');
         if (!siteId || !folderId || !path.startsWith(siteId + '/' + folderId + '/') || path.includes('..')) throw new Error('Bad upload');
         await assertSiteAccess(siteId, session);
+        await assertPhotoGate(siteId);
         const out = await recordPhoto(siteId, folderId, path, String(payload.fileName || 'file'), String(payload.type || 'application/octet-stream'), Number(payload.size) || 0, session, payload.phash);
         if (out.photo?.id && payload.geo) (out as any).geoDist = await saveGeo(isProjects(), out.photo.id, siteId, payload.geo, session.name);
         await touchUser(session.name, session.role);
@@ -1322,6 +1355,7 @@ async function upload(payload: any, session: any) {
   const mime = String(payload.type || 'image/jpeg');
   if (!siteId || !folderId) throw new Error('Site and folder are required');
   await assertSiteAccess(siteId, session);
+  await assertPhotoGate(siteId);
   const buf = Buffer.from(String(payload.data || ''), 'base64');
   if (buf.length > MAX_UPLOAD) throw new Error('That file is too large. The limit is 20 MB.');
   const path = storagePath(siteId, folderId, fileName);
