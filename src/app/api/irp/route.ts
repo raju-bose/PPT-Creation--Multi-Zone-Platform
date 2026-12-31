@@ -5,6 +5,8 @@ import { APP_COOKIE, nowMs, sb, verifySession } from '@/lib/core';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+/** Only Mahadev's logins ("Mahadev", "Mahadev Narayan More") may tick Yes/No. */
+const canTick = (name: unknown) => /^mahadev\b/i.test(String(name || '').trim());
 const json = (data: any, status = 200) => NextResponse.json(data, { status });
 
 export async function POST(req: NextRequest) {
@@ -23,7 +25,7 @@ export async function POST(req: NextRequest) {
       return json({ ok: true, deleted: keys.length });
     }
     if (body.action === 'save') {
-      if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team and admins can edit. Engineers can view only.' }, 403);
+      if (!canTick(s.name)) return json({ ok: false, error: 'Only Mahadev can tick Yes/No. Everyone else can view only.' }, 403);
       const at = nowMs();
       const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 5000).map((r: any) => ({
         folder_key: String(r.key || '').slice(0, 100),
@@ -51,7 +53,7 @@ export async function POST(req: NextRequest) {
       ...(a.data || []).map((r: any) => ({ key: 'nro:' + r.id, project: 'NRO', code: r.code, name: r.name || '', region: r.region || '' })),
       ...(b.data || []).map((r: any) => ({ key: 'prj:' + r.id, project: r.project || '', code: r.code, name: r.name || '', region: r.region || '' })),
     ].map((f) => ({ ...f, status: marks[f.key]?.status || '', by: marks[f.key]?.updated_by || '', at: Number(marks[f.key]?.updated_at) || 0 }));
-    return json({ ok: true, user: s.name, viewOnly: s.role !== 'ppt', canDelete: s.role === 'ppt', folders });
+    return json({ ok: true, user: s.name, viewOnly: !canTick(s.name), canDelete: s.role === 'ppt', folders });
   } catch (e: any) {
     return json({ ok: false, error: e?.message || String(e) }, 500);
   }
