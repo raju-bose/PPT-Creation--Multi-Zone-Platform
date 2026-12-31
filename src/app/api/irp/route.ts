@@ -15,6 +15,9 @@ export async function POST(req: NextRequest) {
   let body: any = {};
   try { body = JSON.parse((await req.text()) || '{}'); } catch { return json({ ok: false, error: 'Bad request' }, 400); }
   const db = sb();
+  // Admins = owner logins (is_owner in app_users: Raju Bose, Vinay Limaye, Avinash)
+  const { data: me } = await db.from('app_users').select('is_owner,active').ilike('login_id', String(s.name || '')).maybeSingle();
+  const tick = canTick(s.name) || !!(me && (me as any).is_owner && (me as any).active !== false);
   try {
     if (body.action === 'delete') {
       if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team and admins can delete.' }, 403);
@@ -25,7 +28,7 @@ export async function POST(req: NextRequest) {
       return json({ ok: true, deleted: keys.length });
     }
     if (body.action === 'save') {
-      if (!canTick(s.name)) return json({ ok: false, error: 'Only Mahadev can tick Yes/No. Everyone else can view only.' }, 403);
+      if (!tick) return json({ ok: false, error: 'Only Mahadev and admins can tick Yes/No. Everyone else can view and export to Excel.' }, 403);
       const at = nowMs();
       const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 5000).map((r: any) => ({
         folder_key: String(r.key || '').slice(0, 100),
@@ -53,7 +56,7 @@ export async function POST(req: NextRequest) {
       ...(a.data || []).map((r: any) => ({ key: 'nro:' + r.id, project: 'NRO', code: r.code, name: r.name || '', region: r.region || '' })),
       ...(b.data || []).map((r: any) => ({ key: 'prj:' + r.id, project: r.project || '', code: r.code, name: r.name || '', region: r.region || '' })),
     ].map((f) => ({ ...f, status: marks[f.key]?.status || '', by: marks[f.key]?.updated_by || '', at: Number(marks[f.key]?.updated_at) || 0 }));
-    return json({ ok: true, user: s.name, viewOnly: !canTick(s.name), canDelete: s.role === 'ppt', folders });
+    return json({ ok: true, user: s.name, viewOnly: !tick, canDelete: s.role === 'ppt', folders });
   } catch (e: any) {
     return json({ ok: false, error: e?.message || String(e) }, 500);
   }
