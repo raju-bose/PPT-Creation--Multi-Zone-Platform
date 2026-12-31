@@ -50,6 +50,7 @@ export async function POST(req: NextRequest) {
         name: String(r.name || '').slice(0, 200),
         status: r.status === 'yes' || r.status === 'no' ? r.status : '',
         remark: String(r.remark || '').slice(0, 1000),
+        stages: Object.fromEntries([25, 50, 75, 100].map((p) => { const g = (r.stages || {})[p] || {}; const d = String(g.date || ''); return [String(p), { done: !!g.done, date: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '' }]; })),
         updated_by: s.name,
         updated_at: at,
       })).filter((r: any) => r.folder_key);
@@ -91,7 +92,7 @@ export async function POST(req: NextRequest) {
     const folders = [
       ...(a.data || []).map((r: any) => ({ key: 'nro:' + r.id, project: 'NRO', code: r.code, name: r.name || '', region: r.region || '', ...calc('nro:' + r.id, r) })),
       ...(b.data || []).map((r: any) => ({ key: 'prj:' + r.id, project: r.project || '', code: r.code, name: r.name || '', region: r.region || '', ...calc('prj:' + r.id, r) })),
-    ].map((f) => ({ ...f, status: marks[f.key]?.status || '', remark: marks[f.key]?.remark || '', by: marks[f.key]?.updated_by || '', at: Number(marks[f.key]?.updated_at) || 0 }));
+    ].map((f) => ({ ...f, status: marks[f.key]?.status || '', remark: marks[f.key]?.remark || '', stages: marks[f.key]?.stages || {}, by: marks[f.key]?.updated_by || '', at: Number(marks[f.key]?.updated_at) || 0 }));
     return json({ ok: true, user: s.name, viewOnly: !tick, canDelete: s.role === 'ppt', folders });
   } catch (e: any) {
     return json({ ok: false, error: e?.message || String(e) }, 500);
