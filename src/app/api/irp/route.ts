@@ -14,6 +14,14 @@ export async function POST(req: NextRequest) {
   try { body = JSON.parse((await req.text()) || '{}'); } catch { return json({ ok: false, error: 'Bad request' }, 400); }
   const db = sb();
   try {
+    if (body.action === 'delete') {
+      if (s.role !== 'ppt') return json({ ok: false, error: 'Only the PPT team and admins can delete.' }, 403);
+      const keys = (Array.isArray(body.keys) ? body.keys : []).map((k: any) => String(k).slice(0, 100)).slice(0, 5000);
+      if (!keys.length) return json({ ok: true, deleted: 0 });
+      const { error } = await db.from('irp_execution').delete().in('folder_key', keys);
+      if (error) throw new Error(error.message);
+      return json({ ok: true, deleted: keys.length });
+    }
     if (body.action === 'save') {
       if (s.role === 'viewer') return json({ ok: false, error: 'This login is view only.' }, 403);
       const at = nowMs();
@@ -43,7 +51,7 @@ export async function POST(req: NextRequest) {
       ...(a.data || []).map((r: any) => ({ key: 'nro:' + r.id, project: 'NRO', code: r.code, name: r.name || '', region: r.region || '' })),
       ...(b.data || []).map((r: any) => ({ key: 'prj:' + r.id, project: r.project || '', code: r.code, name: r.name || '', region: r.region || '' })),
     ].map((f) => ({ ...f, status: marks[f.key]?.status || '', by: marks[f.key]?.updated_by || '', at: Number(marks[f.key]?.updated_at) || 0 }));
-    return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', folders });
+    return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', canDelete: s.role === 'ppt', folders });
   } catch (e: any) {
     return json({ ok: false, error: e?.message || String(e) }, 500);
   }
