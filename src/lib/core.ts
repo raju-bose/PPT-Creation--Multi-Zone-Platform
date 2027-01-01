@@ -59,12 +59,15 @@ export function zoneLabel(id: string): string {
   return ZONES[id] ? ZONES[id].label : String(id);
 }
 
+/** Shared engineer password. No default: this repository is public, so without the setting the shared login is off. */
 export function adminPassword(): string {
-  return process.env.ADMIN_PASSWORD || 'Admin@2026';
+  return process.env.ADMIN_PASSWORD || '';
 }
 
 export function sessionSecret(): string {
-  return process.env.SESSION_SECRET || 'cai-platform-default-secret-change-me';
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error('SESSION_SECRET is not configured');
+  return secret;
 }
 
 export const SESSION_VERSION = 3;
@@ -84,8 +87,7 @@ export function hashPassword(password: string): string {
 
 /* A readable copy of a password for the Login credentials page (Admins only), encrypted with the server secret
    so the database alone does not give it away. */
-function passKey(): Buffer { return createHash('sha256').update(sessionSecretForPass() + '|pass-copy').digest(); }
-function sessionSecretForPass(): string { return process.env.SESSION_SECRET || 'cai-platform-default-secret-change-me'; }
+function passKey(): Buffer { return createHash('sha256').update(sessionSecret() + '|pass-copy').digest(); }
 export function encPass(password: string): string {
   const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', passKey(), iv);
   const enc = Buffer.concat([c.update(String(password), 'utf8'), c.final()]);
