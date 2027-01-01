@@ -201,7 +201,16 @@ Reply ONLY with JSON: {"rows": [{"i": <index>, "qty": <number>, "found": "<short
         const { data, error } = await db.from('mat_sites').select('data').eq('ro', ro).maybeSingle();
         if (error) throw new Error(error.message);
         const items = ((data as any)?.data?.items || []).map((i: any) => ({ code: String(i.code || ''), desc: String(i.desc || ''), serial: [String(i.serial || ''), ...((i.units || []) as any[]).map((u: any) => String(u.serial || ''))].join(',') }));
-        return json({ ok: true, items });
+        // Fallback source: device + serial read from label photos in the site's PPT subfolders (📷 serial scan)
+        const photos: { device: string; model: string; serial: string }[] = [];
+        for (const [S, P] of [['sites', 'photos'], ['prj_sites', 'prj_photos']] as const) {
+          const { data: st } = await db.from(S).select('id').ilike('code', ro);
+          for (const x of st || []) {
+            const { data: ph } = await db.from(P).select('serial,uploaded_at').eq('site_id', (x as any).id).not('serial', 'is', null).order('uploaded_at', { ascending: true });
+            for (const p of ph || []) { const r: any = (p as any).serial || {}; if (r.serial) photos.push({ device: String(r.device || ''), model: String(r.model || ''), serial: String(r.serial) }); }
+          }
+        }
+        return json({ ok: true, items, photos });
       }
       case 'recoList': {
         const { data, error } = await db.from('reco_sheets').select('*').order('ro');

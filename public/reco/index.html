@@ -110,16 +110,35 @@ const body=s=>s.rows.map((r,i)=>[i+1,s.ro,s.name,r.code,r.desc,r.rcd,r.used,bal(
 /* IP address of each item from the IP Scheme saved on the platform (🌐 IP Scheme) – same IPs as Clearance and Material Reconciliation */
 const SCH={};const schN=x=>String(x||'').toLowerCase().replace(/\s+\d+$/,'').replace(/[^a-z0-9]/g,'');
 function schLoad(ro){if(!ro||SCH[ro]!==undefined)return;SCH[ro]=null;fetch('/api/ipscheme?ro='+encodeURIComponent(ro),{credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(j=>{SCH[ro]=j&&j.ok?j:{rows:[]};if(CUR&&CUR.ro===ro&&(j.rows||[]).length&&document.getElementById('tb'))drawRows()}).catch(()=>{SCH[ro]={rows:[]}})}
-/* serial no: 1) Material Reconciliation line with the same material code, 2) same kind of device (dome/varifocal/bullet camera, NVR, desktop, router…), 3) IP Scheme */
-const MATS={};function matLoad(ro){if(!ro||MATS[ro]!==undefined)return;MATS[ro]=null;fetch('/api/materials',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({action:'matSite',ro})}).then(r=>r.json()).then(j=>{MATS[ro]=j&&j.ok?j.items||[]:[];if(CUR&&CUR.ro===ro&&document.getElementById('tb'))drawRows()}).catch(()=>{MATS[ro]=[]})}
+/* serial no: 1) Material Reconciliation (same material code, then same kind of device), 2) PPT subfolders: label-photo serials and the device/serial Excel, 3) IP Scheme.
+   Serials are handed out row by row (as many as QTY Used/Rcd.) so the same serial never shows on two rows. */
+const MATS={},PHS={};function matLoad(ro){if(!ro||MATS[ro]!==undefined)return;MATS[ro]=null;fetch('/api/materials',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({action:'matSite',ro})}).then(r=>r.json()).then(j=>{MATS[ro]=j&&j.ok?j.items||[]:[];PHS[ro]=j&&j.ok?j.photos||[]:[];SNC=null;if(CUR&&CUR.ro===ro&&document.getElementById('tb'))drawRows()}).catch(()=>{MATS[ro]=[];PHS[ro]=[]})}
 const KINDS=[['acc',/junction|mounting|bracket|holder|multi(ple)?\s*-?\s*dimension/],['hdd',/\bhdd\b|hard dis/],['nvr',/\bnvr\b|video recorder/],['monitor',/monitor(?!ing)/],['desktop',/desktop|hp 280/],['router',/router|isr1100|c11\d\d/],['poe',/poe/],['l2',/\bl2\b|managed switch/],['camvf',/varifocal/],['cambl',/bullet|fixed/],['camdm',/dome|dum\b/],['ipc',/industrial pc|\bipc\b/],['fcc',/fore ?court controller|\bfcc\b/],['opt',/\bopt\b/],['ams',/\bams\b|activity monitoring/],['eps',/price sign|\beps\b/],['mms',/head ?count/],['atg',/\batg control|in-tank leak/]];
 const kindOf=d=>{const t=String(d||'').toLowerCase();for(const [k,re] of KINDS)if(re.test(t))return k;return''};
-const snList=v=>String(v||'').split(/\s*,\s*/).map(x=>x.trim()).filter(x=>x&&x!=='NA');
-function snOf(r){const ro=CUR&&CUR.ro;schLoad(ro);matLoad(ro);const k=kindOf(r.desc);if(k==='acc')return'';const out=new Set(),M=MATS[ro]||[],code=String(r.code||'').trim();
- if(code&&code!=='NA')M.filter(i=>i.code===code).forEach(i=>snList(i.serial).forEach(x=>out.add(x)));
- if(!out.size&&k){const codes=new Set((CUR.rows||[]).map(x=>String(x.code||'').trim()).filter(Boolean));M.filter(i=>!codes.has(i.code)&&kindOf(i.desc)===k).forEach(i=>snList(i.serial).forEach(x=>out.add(x)))}
- const sc=SCH[ro];if(!out.size&&sc&&sc.rows){const n=schN(r.desc),all=[...(sc.rows||[]),...((sc.excel&&sc.excel.rows)||[])];all.filter(x=>x.sn&&(n&&schN(x.name)===n||k&&kindOf(x.name)===k)).forEach(x=>snList(x.sn).forEach(y=>out.add(y)))}
- return [...out].join(', ')}
+const snList=v=>String(v||'').split(/\s*,\s*/).map(x=>x.trim()).filter(x=>x&&!/^(na|n\/a|-+)$/i.test(x));
+const snU=x=>String(x).toUpperCase().replace(/\s+/g,'');
+let SNC=null;
+function snAll(){const s=CUR,ro=s&&s.ro;schLoad(ro);matLoad(ro);const key=ro+'|'+JSON.stringify((s.rows||[]).map(r=>[r.code,r.desc,r.used,r.rcd,r.sn]))+'|'+(MATS[ro]?1:0)+(SCH[ro]?1:0);if(SNC&&SNC.key===key)return SNC.map;
+ const M=MATS[ro]||[],P=PHS[ro]||[],sc=SCH[ro],used=new Set(),map=new Map(),rows=s.rows||[];
+ rows.forEach(r=>{if(r.sn!=null&&r.sn!=='')snList(r.sn).forEach(x=>used.add(snU(x)))});
+ const want=r=>{const q=Math.round(num(r.used)||num(r.rcd)||0);return q>0?q:1};
+ const take=(r,list)=>{const have=map.get(r)||[];for(const x of list){if(have.length>=want(r))break;const u=snU(x);if(!used.has(u)){used.add(u);have.push(x)}}map.set(r,have)};
+ const need=rows.filter(r=>!(r.sn!=null&&r.sn!=='')&&kindOf(r.desc)!=='acc');
+ const full=r=>(map.get(r)||[]).length>=want(r);
+ const codes=new Set(rows.map(x=>String(x.code||'').trim()).filter(Boolean));
+ // 1a) Material Reconciliation: same material code
+ need.forEach(r=>{const c=String(r.code||'').trim();if(c&&c!=='NA')take(r,M.filter(i=>i.code===c).flatMap(i=>snList(i.serial)))});
+ // 1b) Material Reconciliation: same kind of device (lines whose code is not on this sheet)
+ need.forEach(r=>{const k=kindOf(r.desc);if(k&&!full(r))take(r,M.filter(i=>!codes.has(i.code)&&kindOf(i.desc)===k).flatMap(i=>snList(i.serial)))});
+ // 2) PPT subfolders: label photos (device + serial) and the serial-number Excel
+ const xl=(sc&&sc.excel&&sc.excel.rows)||[];
+ need.forEach(r=>{if(full(r))return;const k=kindOf(r.desc),n=schN(r.desc);if(!k&&!n)return;
+  take(r,P.filter(p=>(k&&(kindOf(p.device)===k||kindOf(p.model)===k))||(n&&schN(p.device)===n)).map(p=>p.serial));
+  if(!full(r))take(r,xl.filter(x=>x.sn&&((n&&schN(x.name)===n)||(k&&kindOf(x.name)===k))).flatMap(x=>snList(x.sn)))});
+ // 3) IP Scheme
+ need.forEach(r=>{if(full(r)||!sc||!sc.rows)return;const k=kindOf(r.desc),n=schN(r.desc);take(r,sc.rows.filter(x=>x.sn&&((n&&schN(x.name)===n)||(k&&kindOf(x.name)===k))).flatMap(x=>snList(x.sn)))});
+ SNC={key,map};return map}
+function snOf(r){return((snAll().get(r))||[]).join(', ')}
 const snVal=r=>r.sn!=null&&r.sn!==''?r.sn:snOf(r);
 function ipOf(r){const ro=CUR&&CUR.ro;schLoad(ro);const sc=SCH[ro];if(!sc||!sc.rows)return'';const n=schN(r.desc);return n?sc.rows.filter(x=>schN(x.name)===n).map(x=>x.ip).join(', '):''}
 function xls(){const s=CUR,H=['SR','RO Code','RO Name','Material Code','Description','QTY Rcd.','QTY. Used','Balance','Sr. No.','Remark (shift to other site)'];
