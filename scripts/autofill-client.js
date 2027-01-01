@@ -79,7 +79,7 @@ async function ipSchemeData(site){
       if(!sn && !mk && !md && !ip) return;
       const m=name.match(/^(?:ip\s*)?cam(?:era)?\s*-?\s*0*(\d+)\b/i);
       const isCam=x.net==="cctv" && !/nvr|recorder|hdd|switch|poe|monitor/i.test(name) && /cam|dome|bullet|varifocal|ptz|fisheye/i.test(name);
-      if((m && x.net!=="main") || isCam){ const no=m? +m[1] : D.cams.length+1; const c=D.cams.find(c=>c.no===no); if(c){ c.serial=c.serial||sn; c.make=c.make||mk; c.model=c.model||md; c.ip=c.ip||ip; } else D.cams.push({no,name,make:mk,model:md,serial:sn,ip,user:"",pass:"",gw:val(x.gw),subnet:val(x.mask),loc:""}); return; }
+      if((m && x.net!=="main") || isCam){ const no=m? +m[1] : D.cams.length+1; const c=D.cams.find(c=>c.no===no); if(c){ c.serial=c.serial||sn; c.make=c.make||mk; c.model=c.model||md; c.ip=c.ip||ip; } else D.cams.push({no,name,make:mk,model:md,serial:sn,ip,user:"",pass:"",gw:val(x.gw),subnet:val(x.mask),loc:camLocOf(name)}); return; }
       const key=nk(name), d=D.devices.find(d=>d.key===key);
       if(d){ d.serial=d.serial||sn; d.make=d.make||mk; d.model=d.model||md; d.ip=d.ip||ip; } else D.devices.push({name,key,make:mk,model:md,serial:sn,ip,date:""});
       if(/^nvr/i.test(name) && ip) D.nvrIp=D.nvrIp||ip;
@@ -366,31 +366,31 @@ function fill51(pg,F,D){
     const cam=isNvr? null : F.cam(no), ip=isNvr? nvrIp : (cam&&cam.ip)||"";
     setCell(pg,C(3),a,b,[ip]);
     setCell(pg,C(2),a,b,[gwOff(ip,gw,true)]);
-    if(!isNvr) setCell(pg,C(4),a,b,[(cam&&(cam.name||cam.loc))||""]);
+    if(!isNvr) setCell(pg,C(4),a,b,[(cam&&(cam.loc||cam.name))||""]);
     else if(F.cams.length) setCell(pg,C(0),a,b,[String(F.cams.length+1)]);
   });
 }
 
 /* ---------- 14. consolidated make / model / serial (cameras) – drawn fresh from the Excel ---------- */
 function fill52(pg,F){
-  const X=[1.155,1.75,2.8267,3.4667,3.8967,5.6867,7.3333], top=1.9, hh=0.3717, ln=0.0133;
+  const X=[1.155,1.6,2.5,3.1,3.45,4.85,6.1,7.3333], top=1.9, hh=0.3717, ln=0.0133;
   const els=pg.els.filter(e=>isT(e)&&e.y<1.3);
   const borders=(pg.borders||[]).filter(b=>b.f!=="000000");
   const T=(t,i,y,s,c)=>{ const w=X[i+1]-X[i]-0.08; let si=s; const e=estW(t,si); if(e>w) si=Math.max(5,Math.floor(si*w/e*2)/2);
     els.push({k:"t",t,x:X[i]+0.04,y,w,h:0.1533,s:si,c,tw:Math.min(w,estW(t,si)),al:"c"}); };
-  els.push({k:"r",x:X[0],y:top,w:X[6]-X[0],h:hh,f:"00A44F"});
-  ["Sr. No.","Item Description","Make","Qty.","Model","Serial No"].forEach((t,i)=>T(t,i,top+hh/2-0.077,11,"FFFFFF"));
-  let groups=camGroups(F).map(g=>({item:"CCTV IP Camera",make:g.make||"-",model:g.model||"-",qty:String(g.list.length),sn:g.list.map(c=>c.serial||"-")}));
+  els.push({k:"r",x:X[0],y:top,w:X[7]-X[0],h:hh,f:"00A44F"});
+  ["Sr. No.","Item Description","Make","Qty.","Model","Serial No","Location"].forEach((t,i)=>T(t,i,top+hh/2-0.077,11,"FFFFFF"));
+  let groups=camGroups(F).map(g=>({item:"CCTV IP Camera",make:g.make||"-",model:g.model||"-",qty:String(g.list.length),sn:g.list.map(c=>c.serial||"-"),loc:g.list.map(c=>c.loc||"-")}));
   if(!groups.length) groups=[{item:"CCTV IP Camera",make:"-",model:"-",qty:"-",sn:["-"]}];
   const total=groups.reduce((n,g)=>n+g.sn.length,0);
   const pitch=Math.min(0.183,(10.0-top-hh-0.16*groups.length)/Math.max(1,total)), fs=pitch<0.16? Math.max(6,Math.floor(11*pitch/0.183*2)/2) : 11;
   let y=top+hh; const hl=[top,y];
   groups.forEach((g,i)=>{ const rh=Math.max(0.5,g.sn.length*pitch+0.16), mid=y+rh/2-0.077;
-    els.push({k:"r",x:X[0],y,w:X[6]-X[0],h:rh,f:"D9FFEB"});
+    els.push({k:"r",x:X[0],y,w:X[7]-X[0],h:rh,f:"D9FFEB"});
     T(String(i+1),0,mid,11,"000000"); T(g.item,1,mid,11,"000000"); T(g.make,2,mid,11,"000000"); T(g.qty,3,mid,11,"000000"); T(g.model,4,mid,11,"000000");
-    g.sn.forEach((s,j)=>T(s,5,y+rh/2-0.077+(j-(g.sn.length-1)/2)*pitch,fs,"000000"));
+    g.sn.forEach((s,j)=>{ const yy=y+rh/2-0.077+(j-(g.sn.length-1)/2)*pitch; T(s,5,yy,fs,"000000"); T((g.loc&&g.loc[j])||"-",6,yy,fs,"000000"); });
     y+=rh; hl.push(y); });
-  hl.forEach(v=>borders.push({k:"r",x:X[0],y:v,w:X[6]-X[0]+ln,h:ln,f:"000000"}));
+  hl.forEach(v=>borders.push({k:"r",x:X[0],y:v,w:X[7]-X[0]+ln,h:ln,f:"000000"}));
   X.forEach(v=>borders.push({k:"r",x:v,y:top,w:ln,h:y-top,f:"000000"}));
   pg.els=els; pg.borders=borders;
 }
@@ -492,6 +492,8 @@ function variant(V,site,opts){
   const D=(st && st.key===key && st.data)||null;
   return {pages:fillPages(V.pages,site,D),folders:V.folders};
 }
+/* short camera location from its IP Scheme name: "Camera Varifocal-8 MP ENTRY" -> "ENTRY" */
+function camLocOf(n){ const t=String(n||"").trim(), a=t.replace(/^.*?\b\d+\s*MP\b[\s\-:]*/i,""); return (a!==t? a : t.replace(/^(?:ip\s*)?(?:cctv|camera|cam)\s*[-:]?\s*\d*\s*[-:]?\s*/i,"")).trim(); }
 function summary(site){
   const st=store[site.id]; const D=st&&st.data;
   if(!fileKey(site)) return {ok:false,html:'No serial-number Excel in <b>14.1 Device Serial Numbers</b>. Upload the “Device and CCTV Sr no Sheet” there, or every make / model / serial number / IP in the tables is shown as “-”.'};

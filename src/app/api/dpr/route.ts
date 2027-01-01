@@ -10,7 +10,10 @@ const txt = (v: unknown, n = 2000) => String(v == null ? '' : v).slice(0, n);
 const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
 const uuid = (v: unknown) => (/^[0-9a-f-]{36}$/i.test(String(v || '')) ? String(v) : '');
 const engList = (v: unknown) => String(v || '').split(/[,;\n]+/).map((x) => loginKey(x)).filter(Boolean);
-const openTo = (eng: unknown, s: any) => s.role === 'ppt' || s.role === 'viewer' || !engList(eng).length || engList(eng).includes(loginKey(s.name));
+/** Coordinators allowed to import a DPR Excel besides the admin (PPT team). */
+const IMPORTERS = /^(gaurav|yugandhar|pushpendrakamal|gouravthombe|subhashgarware)/;
+const canImport = (s: any) => s.role === 'ppt' || IMPORTERS.test(loginKey(s.name));
+const openTo = (eng: unknown, s: any) => canImport(s) || s.role === 'viewer' || !engList(eng).length || engList(eng).includes(loginKey(s.name));
 
 async function handlePOST(req: NextRequest) {
   const s = verifySession(req.cookies.get(APP_COOKIE)?.value);
@@ -119,7 +122,7 @@ async function handlePOST(req: NextRequest) {
       for (const r of ee || []) add((r as any).name, (r as any).zone === 'north' ? 'North' : 'East');
       engineers.sort((x, y) => x.zone.localeCompare(y.zone) || x.name.localeCompare(y.name));
       const ml = await masterLists();
-      return json({ ok: true, admin, me: s.name, engineers, coords: ml.coords.map((c: any) => c.name), coordsZ: ml.coords, devices: ml.devices, site: { id: st.id, code: st.code, name: st.name, state: st.state, start: st.dpr_start || '', engineers: st.engineers || '' }, daily: d.data || [], activity: ac.data || [], issues: is.data || [] });
+      return json({ ok: true, admin, canImport: canImport(s), me: s.name, engineers, coords: ml.coords.map((c: any) => c.name), coordsZ: ml.coords, devices: ml.devices, site: { id: st.id, code: st.code, name: st.name, state: st.state, start: st.dpr_start || '', engineers: st.engineers || '' }, daily: d.data || [], activity: ac.data || [], issues: is.data || [] });
     }
     if (a === 'saveDaily') {
       const st = await site(b.siteId);
@@ -190,7 +193,7 @@ async function handlePOST(req: NextRequest) {
       return json({ ok: true });
     }
     if (a === 'importDpr') {
-      if (!admin) throw new Error('Only the admin (PPT team) can import a DPR Excel.');
+      if (!canImport(s)) throw new Error('Only the admin (PPT team), or a named coordinator can import a DPR Excel.');
       const st = await site(b.siteId);
       const out = { daily: 0, activity: 0, issues: 0, skipped: 0 };
       const dIn = (Array.isArray(b.daily) ? b.daily : []).slice(0, 2000).map((r: any) => ({ site_id: st.id, day: day(r.day), visit_no: Math.max(1, Number(r.visitNo) || 1), coordinator: txt(r.coordinator, 80), employees: txt(r.employees, 400), work: txt(r.work), in_time: txt(r.inTime, 10), out_time: txt(r.outTime, 10), created_by: s.name, created_at: nowMs() })).filter((r: any) => r.day && (r.work || r.employees));

@@ -16,11 +16,12 @@ rep('const {{f}}=new Set(({{t}}.np||[]).map(Number));{{d}}.pages.forEach({{m}}=>
 const lib=String.raw`
 function __cctvCams(t){const r=(t&&t.ipScheme&&Array.isArray(t.ipScheme.rows))?t.ipScheme.rows:[];return r.filter(c=>c.net==="cctv"&&/^\s*camera\b/i.test(c.name||""))}
 function __cctvAbbr(m){const x=typeof __camType=="function"?__camType(m):"";return/VERIFOCAL/.test(x)?"VF":/DOME/.test(x)?"DOME":/FIXED/.test(x)?"FX":""}
-function __cctvLoc(c){return String(c.name||"").replace(/^\s*camera\s*[\u2013\u2014-]?\s*/i,"").trim()}
+function __cctvIsCam(c){const n=String(c.name||"");return/cam|dome|bullet|varifocal|ptz|fisheye/i.test(n)&&!/nvr|recorder|hdd|hard dis|switch|poe|monitor|holder|bracket|junction|mount/i.test(n)}
+function __cctvLoc(c){const t=String(c.name||"").trim(),a=t.replace(/^.*?\b\d+\s*MP\b[\s\-:]*/i,"");return(a!==t?a:t.replace(/^(?:ip\s*)?(?:cctv|camera|cam)\s*[-:\u2013\u2014]?\s*\d*\s*[-:]?\s*/i,"")).trim()||t}
 function __cctvLabel(c,i){const a=__cctvAbbr(c.model);return(a?a+" ":"")+"CCTV "+i}
 function __ipNum(ip){const p=String(ip||"").trim().split(".").map(Number);return p.length===4&&p.every(x=>x>=0&&x<=255)?((p[0]*256+p[1])*256+p[2])*256+p[3]:null}
-function __cctvIpRows(N,y,r,l){const g=__ipNum(r.gw);let ci=0;l.slice(0,y).forEach(c=>{/^\s*camera\b/i.test(c.name||"")&&ci++});
- return[["Sr. No.","Item Description","IP Scheme","IP Address","Location"]].concat(N.map((c,k)=>{const cam=/^\s*camera\b/i.test(c.name||""),ip=__ipNum(c.ip);let d;if(cam){ci++;d=__cctvLabel(c,ci)}else d=/nvr/i.test(c.name||"")&&typeof __nvrType=="function"?__nvrType(c.model):c.name||"";
+function __cctvIpRows(N,y,r,l){const g=__ipNum(r.gw);let ci=0;l.slice(0,y).forEach(c=>{__cctvIsCam(c)&&ci++});
+ return[["Sr. No.","Item Description","IP Scheme","IP Address","Location"]].concat(N.map((c,k)=>{const cam=__cctvIsCam(c),ip=__ipNum(c.ip);let d;if(cam){ci++;d=__cctvLabel(c,ci)}else d=/nvr/i.test(c.name||"")&&typeof __nvrType=="function"?__nvrType(c.model):c.name||"";
   return[y+k+1,d,g!=null&&ip!=null?"GW + "+(ip-g):"-",c.ip||"",cam?__cctvLoc(c):(c.port||"IT Rack")]}))}
 function __cctvPages(pages,t){try{const cams=__cctvCams(t),N=cams.length;if(!N)return pages;const J=x=>JSON.parse(JSON.stringify(x));
  const build=(folder,per,lab)=>{const idx=[];pages.forEach((p,i)=>{(p.slots||[]).some(z=>z.f===folder)&&idx.push(i)});if(!idx.length)return;const tpl=pages[idx[0]],n0=tpl.n,out=[];

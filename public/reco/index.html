@@ -49,6 +49,11 @@ const leftOf=s=>{let n=0,q=0;s.rows.forEach(r=>{const b=num(bal(r));if(b!=null&&
 const filled=s=>s.rows.length&&s.rows.every(r=>String(r.used??'').trim()!=='');
 const stamp=t=>t?new Date(t).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 async function inv(){if(!INV)INV=await fetch('/materials/inventory.json').then(r=>r.json()).catch(()=>({rows:[]}));return INV}
+/* Back inside a folder always returns to the Material Balance Sheet folder list (never straight to the platform) */
+function goHome(fromPop){if(DIRTY&&!confirm('Leave without saving?')){if(fromPop&&CUR)history.pushState({ro:CUR.ro},'','/reco?ro='+encodeURIComponent(CUR.ro));return false}DIRTY=false;
+ if(!fromPop&&history.state&&history.state.ro){history.back();return true}
+ CUR=null;const hb=$('#hb');hb.onclick=null;hb.href='/platform.html';hb.textContent='← Platform';home();scrollTo(0,0);return true}
+window.addEventListener('popstate',()=>{const ro=(new URLSearchParams(location.search).get('ro')||'').toUpperCase();if(ro&&SHEETS[ro]){if(!CUR||CUR.ro!==ro)open(ro)}else if(CUR)goHome(true)});
 async function load(){
  try{const j=await api('recoList');VIEW=j.viewOnly;ADMIN=!!j.admin;$('#who').textContent=j.user+(VIEW?' (view only)':'');SHEETS={};j.sheets.forEach(s=>SHEETS[s.ro]=s)}
  catch(e){if(e.status===401){$('#app').innerHTML='<p>Please <a href="/platform.html">sign in on the platform</a> first, then come back.</p>';return}$('#app').textContent=e.message;return}
@@ -77,8 +82,8 @@ async function importX(f){if(!f)return;const wb=XLSX.read(await f.arrayBuffer())
  const rows=[];let ro=m?m[1].toUpperCase():'',name=m?m[2]:'';
  for(const r of a.slice(h+1)){const d=String(r[di]).trim();if(!d){if(rows.length)break;continue}if(/:\s*$|^signature|^remarks/i.test(d)||r.some(c=>/^(site engineer|signature|name)\s*:?/i.test(String(c).trim())))break;if(roi>=0&&r[roi]){ro=ro||String(r[roi]).trim().toUpperCase();name=name||String(r[nmi]||'').trim()}rows.push({code:String(r[ci]??'').replace(/ /g,'').trim(),desc:d.replace(/ /g,' '),rcd:String(r[ri]??''),used:ui>=0?String(r[ui]??''):'',bal:bi>=0?String(r[bi]??''):''})}
  ro=prompt('RO code for this sheet:',ro);if(!ro)return;ro=ro.toUpperCase();if(SHEETS[ro]&&!confirm(ro+' already has a sheet. Replace its items?'))return;
- SHEETS[ro]=Object.assign(SHEETS[ro]||{leave:'',visits:'',eng:'',rbml:'',owner:'',notes:''},{ro,name:SHEETS[ro]?.name||name,rows});DIRTY=true;open(ro)}
-function open(ro){CUR=SHEETS[ro];if(!VIEW)(CUR.rows||[]).forEach(r=>{if(String(r.used??'').trim()===''&&String(r.rcd??'').trim()!==''){r.used=r.rcd;DIRTY=true}});const hb=$('#hb');if(CUR.prj){hb.href='/projects';hb.textContent='← PPT Projects'}else{hb.href='/platform.html';hb.textContent='← Platform'}history.replaceState(null,'','/reco?ro='+encodeURIComponent(ro));render();if(CUR.isNew&&!VIEW)save().then(()=>{if(!CUR.isNew)$('#msg').textContent='📁 Folder created for '+ro+' – saved '+stamp(CUR.updatedAt)})}
+ SHEETS[ro]=Object.assign(SHEETS[ro]||{leave:'',visits:'',eng:'',rbml:'',owner:'',notes:''},{ro,name:SHEETS[ro]?.name||name,rows});DIRTY=true;return SHEETS[ro]}
+function open(ro){CUR=SHEETS[ro];if(!VIEW)(CUR.rows||[]).forEach(r=>{if(String(r.used??'').trim()===''&&String(r.rcd??'').trim()!==''){r.used=r.rcd;DIRTY=true}});const hb=$('#hb');hb.href='/reco';hb.textContent='← Material Balance Sheet';hb.onclick=e=>{e.preventDefault();goHome()};const u='/reco?ro='+encodeURIComponent(ro);if(location.pathname+location.search!==u)history.pushState({ro},'',u);render();if(CUR.isNew&&!VIEW)save().then(()=>{if(!CUR.isNew)$('#msg').textContent='📁 Folder created for '+ro+' – saved '+stamp(CUR.updatedAt)})}
 function render(){const s=CUR,ro=VIEW?' readonly':'';const f=(k,l,t)=>'<div><label>'+l+'</label><input data-k="'+k+'" type="'+(t||'text')+'" value="'+esc(s[k])+'"'+ro+'></div>';
  $('#app').innerHTML='<div class="bar"><button class="btn g" id="back">← All sheets</button><b style="font-size:16px">'+esc(s.ro)+' – <input data-k="name" value="'+esc(s.name)+'" style="width:200px"'+ro+'></b>'+(s.prj?'<span class="kp" style="background:#e3f2fd;color:#1565c0">Project: '+esc(s.prj)+'</span>':'')+'<label style="font-size:13px;white-space:nowrap"><input type="checkbox" onchange="ONLYLEFT=this.checked;drawRows()"'+(ONLYLEFT?' checked':'')+'> 📦 Show only material left</label><span class="sp"></span><span id="msg" class="mut"></span>'+(VIEW?'':'<button class="btn" id="save">💾 Save</button>')+'<button class="btn b" id="pdf">⬇ PDF</button><button class="btn b" id="xls">⬇ Excel</button></div>'
  +'<div class="meta" style="margin-top:12px">'+f('leave','Site leaving date','date')+f('visits','Nos. of visit','number')+f('eng','Site engineer name')+f('rbml','RBML site engineer name')+f('owner','Site owner name')+'</div><div id="kp" style="margin-top:10px"></div>'
@@ -86,8 +91,8 @@ function render(){const s=CUR,ro=VIEW?' readonly':'';const f=(k,l,t)=>'<div><lab
  +(VIEW?'':'<div class="bar" style="margin-top:8px"><button class="btn o" id="add">＋ Add item</button><button class="btn o" id="fillz">Used = Rcd for empty rows</button><span class="sp"></span>'+(ADMIN?'<button class="btn" id="ren">✏️ Edit RO</button><button class="btn r" id="del">🗑 Delete folder</button>':'')+'</div>')
  +'<div style="margin-top:10px"><label class="mut" style="font-size:12px">Remarks (e.g. items handed over to site owner)</label><textarea data-k="notes" rows="3" style="width:100%"'+ro+'>'+esc(s.notes)+'</textarea></div>';
  drawRows();
- $('#app').addEventListener('input',e=>{const k=e.target.dataset.k,c=e.target.dataset.c;if(k)s[k]=e.target.value;else if(c){const i=+e.target.closest('tr').dataset.i;s.rows[i][c]=e.target.value;const tr=e.target.closest('tr'),b=bal(s.rows[i]);if(c!=='bal'){tr.querySelector('.bal input').placeholder=b}tr.classList.toggle('miss',String(s.rows[i].used).trim()==='');kp()}else return;DIRTY=true;$('#msg').textContent='Unsaved changes'});
- $('#back').onclick=()=>{if(DIRTY&&!confirm('Leave without saving?'))return;DIRTY=false;load()};$('#pdf').onclick=pdf;$('#xls').onclick=xls;
+ $('#app').addEventListener('input',e=>{const k=e.target.dataset.k,c=e.target.dataset.c;if(k)s[k]=e.target.value;else if(c){const i=+e.target.closest('tr').dataset.i,R=s.rows[i];if(c==='rcd'){const old=String(R.rcd??'').trim(),u=String(R.used??'').trim();if(u===''||u===old){R.used=e.target.value;const ui=e.target.closest('tr').querySelector('input[data-c=used]');if(ui)ui.value=e.target.value}}R[c]=e.target.value;const tr=e.target.closest('tr'),b=bal(s.rows[i]);if(c!=='bal'){tr.querySelector('.bal input').placeholder=b}tr.classList.toggle('miss',String(s.rows[i].used).trim()==='');kp()}else return;DIRTY=true;$('#msg').textContent='Unsaved changes'});
+ $('#back').onclick=()=>goHome();$('#pdf').onclick=pdf;$('#xls').onclick=xls;
  if(!VIEW){$('#save').onclick=save;$('#add').onclick=()=>{if(s.rows.length>=300)return alert('A sheet can have at most 300 items.');s.rows.push({code:'',desc:'',rcd:'',used:'',bal:'',sn:'',rem:''});DIRTY=true;drawRows();$('#tb tr:last-child input[data-c=code]').focus()};
   $('#fillz').onclick=()=>{s.rows.forEach(r=>{if(String(r.used).trim()===''&&String(r.rcd).trim()!=='')r.used=r.rcd});DIRTY=true;drawRows()};
   if($('#ren'))$('#ren').onclick=async()=>{const to=(prompt('RO code:',s.ro)||'').trim().toUpperCase().replace(/\s+/g,'');if(!to)return;const nm=(prompt('Site name:',s.name||'')||'').trim();if(to===s.ro&&nm===(s.name||''))return;if(s.isNew){alert('Save the sheet first.');return}try{await api('recoRename',{ro:s.ro,to,name:nm});DIRTY=false;load()}catch(e){alert('Could not rename: '+e.message)}};
@@ -105,16 +110,35 @@ const body=s=>s.rows.map((r,i)=>[i+1,s.ro,s.name,r.code,r.desc,r.rcd,r.used,bal(
 /* IP address of each item from the IP Scheme saved on the platform (🌐 IP Scheme) – same IPs as Clearance and Material Reconciliation */
 const SCH={};const schN=x=>String(x||'').toLowerCase().replace(/\s+\d+$/,'').replace(/[^a-z0-9]/g,'');
 function schLoad(ro){if(!ro||SCH[ro]!==undefined)return;SCH[ro]=null;fetch('/api/ipscheme?ro='+encodeURIComponent(ro),{credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(j=>{SCH[ro]=j&&j.ok?j:{rows:[]};if(CUR&&CUR.ro===ro&&(j.rows||[]).length&&document.getElementById('tb'))drawRows()}).catch(()=>{SCH[ro]={rows:[]}})}
-/* serial no: 1) Material Reconciliation line with the same material code, 2) same kind of device (dome/varifocal/bullet camera, NVR, desktop, router…), 3) IP Scheme */
-const MATS={};function matLoad(ro){if(!ro||MATS[ro]!==undefined)return;MATS[ro]=null;fetch('/api/materials',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({action:'matSite',ro})}).then(r=>r.json()).then(j=>{MATS[ro]=j&&j.ok?j.items||[]:[];if(CUR&&CUR.ro===ro&&document.getElementById('tb'))drawRows()}).catch(()=>{MATS[ro]=[]})}
+/* serial no: 1) Material Reconciliation (same material code, then same kind of device), 2) PPT subfolders: label-photo serials and the device/serial Excel, 3) IP Scheme.
+   Serials are handed out row by row (as many as QTY Used/Rcd.) so the same serial never shows on two rows. */
+const MATS={},PHS={};function matLoad(ro){if(!ro||MATS[ro]!==undefined)return;MATS[ro]=null;fetch('/api/materials',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({action:'matSite',ro})}).then(r=>r.json()).then(j=>{MATS[ro]=j&&j.ok?j.items||[]:[];PHS[ro]=j&&j.ok?j.photos||[]:[];SNC=null;if(CUR&&CUR.ro===ro&&document.getElementById('tb'))drawRows()}).catch(()=>{MATS[ro]=[];PHS[ro]=[]})}
 const KINDS=[['acc',/junction|mounting|bracket|holder|multi(ple)?\s*-?\s*dimension/],['hdd',/\bhdd\b|hard dis/],['nvr',/\bnvr\b|video recorder/],['monitor',/monitor(?!ing)/],['desktop',/desktop|hp 280/],['router',/router|isr1100|c11\d\d/],['poe',/poe/],['l2',/\bl2\b|managed switch/],['camvf',/varifocal/],['cambl',/bullet|fixed/],['camdm',/dome|dum\b/],['ipc',/industrial pc|\bipc\b/],['fcc',/fore ?court controller|\bfcc\b/],['opt',/\bopt\b/],['ams',/\bams\b|activity monitoring/],['eps',/price sign|\beps\b/],['mms',/head ?count/],['atg',/\batg control|in-tank leak/]];
 const kindOf=d=>{const t=String(d||'').toLowerCase();for(const [k,re] of KINDS)if(re.test(t))return k;return''};
-const snList=v=>String(v||'').split(/\s*,\s*/).map(x=>x.trim()).filter(x=>x&&x!=='NA');
-function snOf(r){const ro=CUR&&CUR.ro;schLoad(ro);matLoad(ro);const k=kindOf(r.desc);if(k==='acc')return'';const out=new Set(),M=MATS[ro]||[],code=String(r.code||'').trim();
- if(code&&code!=='NA')M.filter(i=>i.code===code).forEach(i=>snList(i.serial).forEach(x=>out.add(x)));
- if(!out.size&&k){const codes=new Set((CUR.rows||[]).map(x=>String(x.code||'').trim()).filter(Boolean));M.filter(i=>!codes.has(i.code)&&kindOf(i.desc)===k).forEach(i=>snList(i.serial).forEach(x=>out.add(x)))}
- const sc=SCH[ro];if(!out.size&&sc&&sc.rows){const n=schN(r.desc),all=[...(sc.rows||[]),...((sc.excel&&sc.excel.rows)||[])];all.filter(x=>x.sn&&(n&&schN(x.name)===n||k&&kindOf(x.name)===k)).forEach(x=>snList(x.sn).forEach(y=>out.add(y)))}
- return [...out].join(', ')}
+const snList=v=>String(v||'').split(/\s*,\s*/).map(x=>x.trim()).filter(x=>x&&!/^(na|n\/a|-+)$/i.test(x));
+const snU=x=>String(x).toUpperCase().replace(/\s+/g,'');
+let SNC=null;
+function snAll(){const s=CUR,ro=s&&s.ro;schLoad(ro);matLoad(ro);const key=ro+'|'+JSON.stringify((s.rows||[]).map(r=>[r.code,r.desc,r.used,r.rcd,r.sn]))+'|'+(MATS[ro]?1:0)+(SCH[ro]?1:0);if(SNC&&SNC.key===key)return SNC.map;
+ const M=MATS[ro]||[],P=PHS[ro]||[],sc=SCH[ro],used=new Set(),map=new Map(),rows=s.rows||[];
+ rows.forEach(r=>{if(r.sn!=null&&r.sn!=='')snList(r.sn).forEach(x=>used.add(snU(x)))});
+ const want=r=>{const q=Math.round(num(r.used)||num(r.rcd)||0);return q>0?q:1};
+ const take=(r,list)=>{const have=map.get(r)||[];for(const x of list){if(have.length>=want(r))break;const u=snU(x);if(!used.has(u)){used.add(u);have.push(x)}}map.set(r,have)};
+ const need=rows.filter(r=>!(r.sn!=null&&r.sn!=='')&&kindOf(r.desc)!=='acc');
+ const full=r=>(map.get(r)||[]).length>=want(r);
+ const codes=new Set(rows.map(x=>String(x.code||'').trim()).filter(Boolean));
+ // 1a) Material Reconciliation: same material code
+ need.forEach(r=>{const c=String(r.code||'').trim();if(c&&c!=='NA')take(r,M.filter(i=>i.code===c).flatMap(i=>snList(i.serial)))});
+ // 1b) Material Reconciliation: same kind of device (lines whose code is not on this sheet)
+ need.forEach(r=>{const k=kindOf(r.desc);if(k&&!full(r))take(r,M.filter(i=>!codes.has(i.code)&&kindOf(i.desc)===k).flatMap(i=>snList(i.serial)))});
+ // 2) PPT subfolders: label photos (device + serial) and the serial-number Excel
+ const xl=(sc&&sc.excel&&sc.excel.rows)||[];
+ need.forEach(r=>{if(full(r))return;const k=kindOf(r.desc),n=schN(r.desc);if(!k&&!n)return;
+  take(r,P.filter(p=>(k&&(kindOf(p.device)===k||kindOf(p.model)===k))||(n&&schN(p.device)===n)).map(p=>p.serial));
+  if(!full(r))take(r,xl.filter(x=>x.sn&&((n&&schN(x.name)===n)||(k&&kindOf(x.name)===k))).flatMap(x=>snList(x.sn)))});
+ // 3) IP Scheme
+ need.forEach(r=>{if(full(r)||!sc||!sc.rows)return;const k=kindOf(r.desc),n=schN(r.desc);take(r,sc.rows.filter(x=>x.sn&&((n&&schN(x.name)===n)||(k&&kindOf(x.name)===k))).flatMap(x=>snList(x.sn)))});
+ SNC={key,map};return map}
+function snOf(r){return((snAll().get(r))||[]).join(', ')}
 const snVal=r=>r.sn!=null&&r.sn!==''?r.sn:snOf(r);
 function ipOf(r){const ro=CUR&&CUR.ro;schLoad(ro);const sc=SCH[ro];if(!sc||!sc.rows)return'';const n=schN(r.desc);return n?sc.rows.filter(x=>schN(x.name)===n).map(x=>x.ip).join(', '):''}
 function xls(){const s=CUR,H=['SR','RO Code','RO Name','Material Code','Description','QTY Rcd.','QTY. Used','Balance','Sr. No.','Remark (shift to other site)'];

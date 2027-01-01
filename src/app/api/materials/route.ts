@@ -45,9 +45,17 @@ async function handle(req: NextRequest) {
         const items = Array.isArray(site.items) ? site.items.slice(0, 500) : [];
         const data = { ...site, ro, items };
         if (JSON.stringify(data).length > 500000) throw new Error('This site sheet is too large.');
-        const { error } = await db.from('mat_sites').upsert({ ro, data, updated_by: s.name, updated_at: nowMs() }, { onConflict: 'ro' });
+        // A page opened before someone else's save must not overwrite it: the page sends back the updatedAt it last saw.
+        const { data: cur, error: ce } = await db.from('mat_sites').select('updated_by,updated_at').eq('ro', ro).maybeSingle();
+        if (ce) throw new Error(ce.message);
+        const seen = Number(site.updatedAt) || 0;
+        if (seen && cur && cur.updated_by !== s.name && Number(cur.updated_at) > seen + 2000) {
+          return json({ ok: false, stale: true, error: `NOT SAVED: ${cur.updated_by || 'someone else'} changed this folder after you opened it. Refresh the page, then make your change again.` }, 409);
+        }
+        const at = nowMs();
+        const { error } = await db.from('mat_sites').upsert({ ro, data: { ...data, updatedAt: at, updatedBy: s.name }, updated_by: s.name, updated_at: at }, { onConflict: 'ro' });
         if (error) throw new Error(error.message);
-        return json({ ok: true, updatedBy: s.name, updatedAt: nowMs() });
+        return json({ ok: true, updatedBy: s.name, updatedAt: at });
       }
       case 'ocr': {
         const img = String(body.image || '');
@@ -146,7 +154,11 @@ Reply ONLY with JSON: {"rows": [{"i": <index>, "qty": <number>, "found": "<short
         if (error) throw new Error(error.message);
         const vids = await Promise.all((data || []).map(async (v: any) => {
           const { data: u } = await db.storage.from('mat-videos').createSignedUrl(v.path, 3600);
-          return { id: v.id, name: v.name, note: v.note, size: Number(v.size), origSize: Number(v.orig_size), secs: v.secs, by: v.uploaded_by, at: Number(v.uploaded_at), url: u?.signedUrl || '' };
+          // Separate link that makes the browser save the file (PC browsers ignore <a download> on other sites).
+          const ext = (String(v.path).match(/\.[a-z0-9]+$/i) || [''])[0];
+          const fname = (String(v.name || 'video').replace(/\.[a-z0-9]+$/i, '').replace(/[^\w\- ]+/g, '_') || 'video') + ext;
+          const { data: d } = await db.storage.from('mat-videos').createSignedUrl(v.path, 3600, { download: `${ro}_${fname}` });
+          return { dl: d?.signedUrl || u?.signedUrl || '', id: v.id, name: v.name, note: v.note, size: Number(v.size), origSize: Number(v.orig_size), secs: v.secs, by: v.uploaded_by, at: Number(v.uploaded_at), url: u?.signedUrl || '' };
         }));
         return json({ ok: true, videos: vids });
       }
@@ -189,7 +201,16 @@ Reply ONLY with JSON: {"rows": [{"i": <index>, "qty": <number>, "found": "<short
         const { data, error } = await db.from('mat_sites').select('data').eq('ro', ro).maybeSingle();
         if (error) throw new Error(error.message);
         const items = ((data as any)?.data?.items || []).map((i: any) => ({ code: String(i.code || ''), desc: String(i.desc || ''), serial: [String(i.serial || ''), ...((i.units || []) as any[]).map((u: any) => String(u.serial || ''))].join(',') }));
-        return json({ ok: true, items });
+        // Fallback source: device + serial read from label photos in the site's PPT subfolders (📷 serial scan)
+        const photos: { device: string; model: string; serial: string }[] = [];
+        for (const [S, P] of [['sites', 'photos'], ['prj_sites', 'prj_photos']] as const) {
+          const { data: st } = await db.from(S).select('id').ilike('code', ro);
+          for (const x of st || []) {
+            const { data: ph } = await db.from(P).select('serial,uploaded_at').eq('site_id', (x as any).id).not('serial', 'is', null).order('uploaded_at', { ascending: true });
+            for (const p of ph || []) { const r: any = (p as any).serial || {}; if (r.serial) photos.push({ device: String(r.device || ''), model: String(r.model || ''), serial: String(r.serial) }); }
+          }
+        }
+        return json({ ok: true, items, photos });
       }
       case 'recoList': {
         const { data, error } = await db.from('reco_sheets').select('*').order('ro');

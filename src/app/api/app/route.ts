@@ -4,6 +4,8 @@ import { geminiModels } from '@/lib/gemini';
 import * as XLSX from 'xlsx';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readyCheck, saveGeo } from '@/lib/plus3';
+import { secLog } from '@/lib/security';
+import { GATE_FROM, pendingFor, pendingXlsx } from '@/lib/pending';
 import { channels as otpChannels, sendOtp, checkOtp, setContact } from '@/lib/otp';
 import { audit, plans, samplePhoto, timeline } from '@/lib/plus5';
 import { pushTo } from '@/lib/push';
@@ -47,7 +49,7 @@ const MAX_FAILED_PER_IP = 30; // per address in 15 minutes, any login ID (phones
 /** Roles: "ppt" = PPT team (own password, can create folders and generate the PPT); "uploader" = shared Admin login (photo upload only). */
 type Role = 'ppt' | 'uploader' | 'viewer';
 /** View-only logins (own password): may look at everything, change nothing. */
-const VIEWER_ACTIONS = new Set(['list', 'getPhoto', 'photoUrls', 'changePassword', 'siteTimeline', 'setContact', 'myContact', 'videoList']);
+const VIEWER_ACTIONS = new Set(['list', 'pending', 'getPhoto', 'photoUrls', 'changePassword', 'siteTimeline', 'setContact', 'myContact', 'videoList', 'photoGate']);
 
 function json(data: any, status = 200, cookie?: string) {
   const res = NextResponse.json(data, { status });
@@ -102,6 +104,32 @@ async function assertSiteAccess(siteId: string, session: any) {
   const { data } = await sb().from(T('sites')).select('engineers').eq('id', siteId).maybeSingle();
   if (!data) throw new Error('Site not found');
   if (!siteOpenTo(data.engineers, session)) throw new Error(NOT_YOURS);
+}
+/** Folders created from 31 Dec 2026 (IST) take photos only after Material Reconciliation and IP Scheme are saved. */
+const PHOTO_GATE_FROM = 1798655400000; // 2026-12-31 00:00 IST
+const roKey = (v: unknown) => String(v == null ? '' : v).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20);
+async function photoGateRows(rows: any[]) {
+  const fresh = rows.filter((r) => Number(r.created_at) >= PHOTO_GATE_FROM);
+  if (!fresh.length) return [];
+  const ros = Array.from(new Set(fresh.map((r) => roKey(r.code)).filter(Boolean)));
+  const have = new Set<string>();
+  if (ros.length) {
+    const { data } = await sb().from('mat_sites').select('ro').in('ro', ros);
+    (data || []).forEach((m: any) => have.add(roKey(m.ro)));
+  }
+  return fresh.map((r) => {
+    const mat = have.has(roKey(r.code));
+    const ip = !!(r.ip_scheme && Array.isArray(r.ip_scheme.rows) && r.ip_scheme.rows.length);
+    return { id: r.id, code: r.code || '', name: r.name || '', mat, ip, locked: !mat || !ip };
+  });
+}
+async function assertPhotoGate(siteId: string) {
+  const { data } = await sb().from(T('sites')).select('id,code,name,created_at,ip_scheme').eq('id', siteId).maybeSingle();
+  if (!data) return;
+  const g = (await photoGateRows([data]))[0];
+  if (!g || !g.locked) return;
+  const miss = [!g.mat && 'Material Reconciliation', !g.ip && 'IP Scheme'].filter(Boolean).join(' and ');
+  throw new Error('PHOTO LOCKED: ' + g.code + ' is a new folder. Fill and save the ' + miss + ' for this site first, then upload the photos.');
 }
 async function assertPhotoAccess(photoId: string, session: any) {
   if (session.role === 'ppt') return;
@@ -183,6 +211,13 @@ async function presence(req: NextRequest, login: string, role: string, mode: 'st
 async function logAccess(req: NextRequest, login: string, role: string, action: string, detail = '') {
   if (action === 'login') await presence(req, login, role, 'start');
   if (action === 'logout') await presence(req, login, role, 'end');
+  if (action === 'login_failed') {
+    // 3 or more wrong sign-ins from one IP within 15 minutes ring the security bell
+    try {
+      const { count } = await sb().from('access_log').select('id', { count: 'exact', head: true }).eq('action', 'login_failed').eq('ip', clientIp(req)).gt('at', nowMs() - 900000);
+      if ((count || 0) >= 2) await secLog(req, 'bad_logins', ((count || 0) + 1) + ' wrong sign-ins in 15 min · last tried as "' + String(login || '').slice(0, 60) + '"', String(login || ''), '');
+    } catch { /* ignore */ }
+  }
   try {
     await sb()
       .from('access_log')
@@ -206,12 +241,15 @@ async function touchUser(login: string, role: Role) {
     if (role === 'ppt' || role === 'viewer') {
       await sb().from('app_users').update({ last_seen: nowMs() }).eq('login_id', login);
     } else {
+      // a new name gets an engineer record; an existing record keeps its access level. Overwriting the role here
+      // used to turn a person moved to the PPT team back into an engineer as soon as their old sign-in was used
       await sb()
         .from('app_users')
         .upsert(
           { login_id: login, display_name: login, role: 'uploader', last_seen: nowMs() },
-          { onConflict: 'login_id' },
+          { onConflict: 'login_id', ignoreDuplicates: true },
         );
+      await sb().from('app_users').update({ last_seen: nowMs() }).eq('login_id', login);
     }
   } catch {
     // convenience record only
@@ -264,6 +302,21 @@ async function findEngineerByName(id: string): Promise<any | null> {
 
 function makeSession(name: string, role: Role, owner: boolean) {
   return { uid: name, name, role, owner, v: SESSION_VERSION, exp: Date.now() + SESSION_MS };
+}
+
+/**
+ * The sign-in cookie keeps the access level of the day it was made (14 days). When an Admin changes a person's access,
+ * the next call follows the user list, so nobody has to sign out and in again. Admin (owner) rights are never added here.
+ */
+async function withCurrentRole(sess: any): Promise<{ sess: any; changed: boolean }> {
+  try {
+    const { data: u } = await sb().from('app_users').select('role,active').eq('login_id', String(sess.name || '')).maybeSingle();
+    const role = u && (u as any).role;
+    if (!u || (u as any).active === false || role === sess.role || !['ppt', 'uploader', 'viewer'].includes(role)) return { sess, changed: false };
+    return { sess: makeSession(sess.name, role as Role, false), changed: true };
+  } catch {
+    return { sess, changed: false }; // the user list could not be read: keep the signed-in access
+  }
 }
 
 /** Only Admins (is_owner) may create new logins. */
@@ -519,8 +572,9 @@ async function postHandler(req: NextRequest, body: any) {
   }
 
   if (action === 'session') {
-    const sess = verifySession(req.cookies.get(APP_COOKIE)?.value);
-    if (!sess) return json({ ok: false });
+    const signedIn = verifySession(req.cookies.get(APP_COOKIE)?.value);
+    if (!signedIn) return json({ ok: false });
+    const { sess, changed } = await withCurrentRole(signedIn);
     // "opened the website" – at most one entry per user per half hour
     try {
       const { data } = await sb()
@@ -536,7 +590,7 @@ async function postHandler(req: NextRequest, body: any) {
       // ignore
     }
     await touchUser(sess.name, sess.role);
-    return json({ ok: true, user: userOut(sess) });
+    return json({ ok: true, user: userOut(sess) }, 200, changed ? signSession(sess) : undefined);
   }
 
   if (action === 'ping') {
@@ -556,7 +610,15 @@ async function postHandler(req: NextRequest, body: any) {
 
   let session = verifySession(req.cookies.get(APP_COOKIE)?.value);
   let freshCookie: string | undefined;
+  if (session) {
+    const now = await withCurrentRole(session);
+    if (now.changed) { session = now.sess; freshCookie = signSession(session); }
+  }
   if (!session) {
+    // a call with no sign-in cookie at all for a real backend action (not the sign-in page's own calls) is suspicious
+    if (!req.cookies.get(APP_COOKIE)?.value && !['session', 'ping', 'i18n', 'list', 'logout', 'syncReq', 'myPlan', 'commentFeed', 'visits', 'history', 'getUi'].includes(action)) {
+      await secLog(req, 'no_login', 'Action "' + action.slice(0, 40) + '" without signing in');
+    }
     return json(
       { ok: false, error: 'Wrong access code or session expired. Please sign in again.' },
       401,
@@ -565,10 +627,13 @@ async function postHandler(req: NextRequest, body: any) {
 
   const isPpt = session.role === 'ppt';
   if (session.role === 'viewer' && !VIEWER_ACTIONS.has(action)) {
+    await secLog(req, 'view_only', 'Action "' + action.slice(0, 40) + '"', session.name, session.role);
     return json({ ok: false, error: 'This login is view only. You can look at the sites but not change, upload or generate anything.' }, 403);
   }
-  const pptOnly = (what: string) =>
-    json({ ok: false, error: 'Only the PPT team can ' + what + '. Sign in with your PPT team login.' }, 403);
+  const pptOnly = async (what: string) => {
+    await secLog(req, 'not_allowed', 'Tried to ' + what + ' (action "' + action.slice(0, 40) + '")', session!.name, session!.role);
+    return json({ ok: false, error: 'Only the PPT team can ' + what + '. Sign in with your PPT team login.' }, 403);
+  };
 
   try {
     switch (action) {
@@ -649,6 +714,11 @@ async function postHandler(req: NextRequest, body: any) {
         await logAccess(req, session.name, session.role, 'site_deleted', out.label);
         return json({ ok: true }, 200, freshCookie);
       }
+      case 'photoGate': {
+        const { data, error } = await sb().from(T('sites')).select('id,code,name,created_at,ip_scheme').gte('created_at', PHOTO_GATE_FROM);
+        if (error) throw new Error(error.message);
+        return json({ ok: true, sites: await photoGateRows(data || []) }, 200, freshCookie);
+      }
       case 'videoList': {
         const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || '');
         await assertSiteAccess(siteId, session);
@@ -707,6 +777,7 @@ async function postHandler(req: NextRequest, body: any) {
         if (!siteId || !folderId) throw new Error('Site and folder are required');
         if (Number(payload.size) > MAX_UPLOAD) throw new Error('That file is too large. The limit is 20 MB.');
         await assertSiteAccess(siteId, session);
+        await assertPhotoGate(siteId);
         const path = storagePath(siteId, folderId, String(payload.fileName || 'file'));
         const { data, error } = await sb().storage.from(B()).createSignedUploadUrl(path);
         if (error || !data) throw new Error(error?.message || 'Could not start the upload');
@@ -716,6 +787,7 @@ async function postHandler(req: NextRequest, body: any) {
         const siteId = String(payload.siteId || ''), folderId = String(payload.folderId || ''), path = String(payload.path || '');
         if (!siteId || !folderId || !path.startsWith(siteId + '/' + folderId + '/') || path.includes('..')) throw new Error('Bad upload');
         await assertSiteAccess(siteId, session);
+        await assertPhotoGate(siteId);
         const out = await recordPhoto(siteId, folderId, path, String(payload.fileName || 'file'), String(payload.type || 'application/octet-stream'), Number(payload.size) || 0, session, payload.phash);
         if (out.photo?.id && payload.geo) (out as any).geoDist = await saveGeo(isProjects(), out.photo.id, siteId, payload.geo, session.name);
         await touchUser(session.name, session.role);
@@ -1020,6 +1092,14 @@ Reply ONLY with JSON: {"answer":"<answer>"}` }]);
         await logAccess(req, session.name, session.role, 'ppt', 'Generated the PPT for ' + out.label);
         return json({ ok: true, meta: out.meta }, 200, freshCookie);
       }
+      case 'pending': {
+        // pending PPT slides / serial numbers / clearances of one site (or all sites with all:true, optionally as Excel)
+        if (isProjects()) return json({ ok: true, sites: [] }, 200, freshCookie);
+        if (payload.siteId) await assertSiteAccess(String(payload.siteId), session);
+        const list = await pendingFor(payload.all ? undefined : [String(payload.siteId || '')]);
+        if (payload.xlsx) return json({ ok: true, file: await pendingXlsx(list), count: list.length }, 200, freshCookie);
+        return json({ ok: true, sites: list, gateFrom: GATE_FROM }, 200, freshCookie);
+      }
       case 'pptFailed': {
         // the browser reports a PPT that could not be built (error or no progress for minutes), so the cause can be seen later
         const siteId = String(payload.siteId || '');
@@ -1274,6 +1354,7 @@ async function upload(payload: any, session: any) {
   const mime = String(payload.type || 'image/jpeg');
   if (!siteId || !folderId) throw new Error('Site and folder are required');
   await assertSiteAccess(siteId, session);
+  await assertPhotoGate(siteId);
   const buf = Buffer.from(String(payload.data || ''), 'base64');
   if (buf.length > MAX_UPLOAD) throw new Error('That file is too large. The limit is 20 MB.');
   const path = storagePath(siteId, folderId, fileName);
