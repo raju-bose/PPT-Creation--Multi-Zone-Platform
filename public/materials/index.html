@@ -109,7 +109,8 @@ function invRef(code){if(!INV)return[];const seen=new Set(),o=[];for(const r of 
 /* one entry per physical unit for countable items (qty 11 → 11 units), one entry for cable/bulk items (metres, kg…) */
 const BULK=/^(M|MT|MTR|MTRS|METER|METERS|METRE|METRES|MTRS?\.?|RMT|KG|KGS|LTR|LTRS|LITRE|LITRES|L|LOT|ROLL|ROLLS|BOX|SQM|SQ\.?M|FT|FEET|COIL|BUNDLE)$/i;
 const ACC_RE=/junction box|mounting|bracket|holder|multi(?:ple)?\s*-?\s*dimension(?:al)?/i;const isAcc=i=>ACC_RE.test(clean(i.desc));
-const isBulk=i=>BULK.test(clean(i.uom).replace(/\.$/,''))||isAcc(i);
+const NOMM_RE=/puff\s*seal/i;const isNoMM=i=>NOMM_RE.test(clean(i.desc));
+const isBulk=i=>BULK.test(clean(i.uom).replace(/\.$/,''))||isAcc(i)||isNoMM(i);
 /* one EPS set = 8 serial numbers: 2 in-room/totem controllers, 2 RF modules, 4 displays */
 const EPS_PARTS=['Controller 1','Controller 2','RF module 1','RF module 2','Display 1','Display 2','Display 3','Display 4'];
 const blankU=u=>!u.serial&&!u.ip&&!u.model&&!u.make;
@@ -255,14 +256,14 @@ function itemRows(s,i,n,sr){const [st,sc]=status(i),d=diff(i),inv=invFor(s.ro,i.
   let mat='';if(!k){mat=`<td class="desc"${rs}>${esc(i.desc)}</td><td${rs}>${esc(i.code)}</td><td class="c xu"${rs}>${esc(i.uom)}</td><td class="n"${rs}>${i.req}</td>`+
    (EDIT?`<td class="qa"${rs}><input class="q" type="number" min="0" value="${esc(i.act)}" data-n="${n}" data-k="act"></td>`:`<td class="n qa"${rs}>${i.act===''?'–':esc(i.act)}</td>`)+
    `<td class="c" id="d${n}"${rs}>${dbox(d)}</td><td class="c" id="s${n}"${rs}><span class="chip ${sc}">${st}</span></td>`}
-  const unit=`<td class="c ut xd">${bulk?'<span class="mut">bulk</span>':L>1?`${k+1}<small>/${L}</small>`:'1'}</td><td class="dt xd">${m?`<b>${esc(m.device)}</b>${esc(m.sub)}`:EDIT?'<span class="mut">pick a model</span>':'–'}</td>`;
-  const body=EDIT?`<td${nm?' class="nm"':''}><select data-n="${n}" data-u="${k}" data-k="make">${makeOpts(u,sg)}</select></td>
-   <td${nm?' class="nm"':''}><select data-n="${n}" data-u="${k}" data-k="model" style="width:210px">${modelOpts(u,sg)}</select></td>
+  const unit=`<td class="c ut xd">${bulk?'<span class="mut">bulk</span>':L>1?`${k+1}<small>/${L}</small>`:'1'}</td><td class="dt xd">${isNoMM(i)?'<span class="mut">no make/model</span>':m?`<b>${esc(m.device)}</b>${esc(m.sub)}`:EDIT?'<span class="mut">pick a model</span>':'–'}</td>`;
+  const body=EDIT?(isNoMM(i)?`<td class="mut c">NA</td><td class="mut c">NA</td>`:`<td${nm?' class="nm"':''}><select data-n="${n}" data-u="${k}" data-k="make">${makeOpts(u,sg)}</select></td>
+   <td${nm?' class="nm"':''}><select data-n="${n}" data-u="${k}" data-k="model" style="width:210px">${modelOpts(u,sg)}</select></td>`)+`
    <td style="white-space:nowrap"><input class="w" id="sn${n}_${k}" value="${esc(u.serial)}" placeholder="Serial no${L>1?' '+(k+1):''}" data-n="${n}" data-u="${k}" data-k="serial"> <button class="btn" style="padding:5px 8px" data-scan="${n}" data-u="${k}" title="Scan serial with camera">📷</button></td>
    <td><input class="ws${ipBad?' badip':''}" value="${esc(u.ip)}" placeholder="10.x.x.x" data-n="${n}" data-u="${k}" data-k="ip"></td>
    <td><input class="ws" style="width:120px" value="${esc(u.loc||camLoc(i,u))}" placeholder="${devKey(i.desc)==='camera'?'e.g. ENTRY':''}" data-n="${n}" data-u="${k}" data-k="loc"></td>
    <td><input type="date" style="width:135px" value="${toISO(u.inst)}" title="${esc(u.inst)}" data-n="${n}" data-u="${k}" data-k="inst">${u.inst&&!toISO(u.inst)?`<br><small class="mut">${esc(u.inst)}</small>`:''}</td>`
-   :`<td${nm?' class="nm"':''}>${esc(u.make)||'–'}</td><td${nm?' class="nm"':''}>${esc(u.model)||'–'}${nm?'<br><span class="chip c-warn">not in master</span>':''}</td><td class="sn">${esc(u.serial)||'–'}</td><td>${esc(u.ip)||'–'}</td><td>${esc(u.loc||camLoc(i,u))||'–'}</td><td>${esc(u.inst)||'–'}</td>`;
+   :isNoMM(i)?`<td class="mut">NA</td><td class="mut">NA</td><td class="sn">${esc(u.serial)||'–'}</td><td>${esc(u.ip)||'–'}</td><td>${esc(u.loc||camLoc(i,u))||'–'}</td><td>${esc(u.inst)||'–'}</td>`:`<td${nm?' class="nm"':''}>${esc(u.make)||'–'}</td><td${nm?' class="nm"':''}>${esc(u.model)||'–'}${nm?'<br><span class="chip c-warn">not in master</span>':''}</td><td class="sn">${esc(u.serial)||'–'}</td><td>${esc(u.ip)||'–'}</td><td>${esc(u.loc||camLoc(i,u))||'–'}</td><td>${esc(u.inst)||'–'}</td>`;
   const last=k?'':`<td class="ref"${rs}>${ref?`<b>${esc(ref)}</b>`:'–'}</td>`+(EDIT?`<td${rs}><input class="ws" value="${esc(i.rem)}" data-n="${n}" data-k="rem"></td>`:`<td${rs}>${esc(i.rem)||'–'}</td>${VIEWONLY?'':`<td class="noprint"${rs}><button class="btn g" style="padding:4px 9px" data-edit="${n}">✏</button></td>`}`);
   return`<tr id="r${n}${k?'_'+k:''}" data-it="${n}" class="${cls}${k?'':' first'}">${site}${mat}${unit}${body}${last}</tr>`}).join('')}
 function kpiHtml(s){const t=stats(s);return`<div class="kpis"><div class="kpi"><b>${t.n}</b><span>Materials (${t.un} units)</span></div><div class="kpi green"><b>${t.ok}</b><span>Received OK</span></div>
