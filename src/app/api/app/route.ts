@@ -44,6 +44,7 @@ const B = () => (isProjects() ? 'project-photos' : BUCKET);
 const SESSION_MS = 1000 * 60 * 60 * 24 * 14;
 const VISIT_GAP_MS = 1000 * 60 * 30; // one "opened the website" entry per user per half hour
 const MAX_FAILED_LOGINS = 8; // per login ID in 15 minutes
+const MAX_FAILED_PER_IP = 30; // per address in 15 minutes, any login ID (phones on one mobile network can share an address)
 
 /** Roles: "ppt" = PPT team (own password, can create folders and generate the PPT); "uploader" = shared Admin login (photo upload only). */
 type Role = 'ppt' | 'uploader' | 'viewer';
@@ -417,6 +418,18 @@ async function login(req: NextRequest, payload: any) {
     if ((count || 0) >= MAX_FAILED_LOGINS) {
       return json({ ok: false, error: 'Too many wrong passwords. Please wait 15 minutes and try again.' }, 429);
     }
+    const ip = clientIp(req);
+    if (ip) {
+      const { count: fromIp } = await sb()
+        .from('access_log')
+        .select('id', { count: 'exact', head: true })
+        .eq('action', 'login_failed')
+        .eq('ip', ip)
+        .gt('at', nowMs() - 15 * 60 * 1000);
+      if ((fromIp || 0) >= MAX_FAILED_PER_IP) {
+        return json({ ok: false, error: 'Too many wrong passwords from this network. Please wait 15 minutes and try again.' }, 429);
+      }
+    }
   } catch {
     // if the count cannot be read the normal check still applies
   }
@@ -524,7 +537,7 @@ async function login(req: NextRequest, payload: any) {
       return json({ ok: false, error: 'This login is switched off. Ask Raju Bose.' }, 403);
     }
   } catch { /* the check is best effort */ }
-  if (password !== adminPassword()) {
+  if (!adminPassword() || password !== adminPassword()) {
     await logAccess(req, id, 'uploader', 'login_failed', 'Wrong password');
     return json({ ok: false, error: 'Wrong access code or session expired. Please sign in again.' }, 401);
   }
@@ -600,20 +613,6 @@ async function postHandler(req: NextRequest, body: any) {
   if (session) {
     const now = await withCurrentRole(session);
     if (now.changed) { session = now.sess; freshCookie = signSession(session); }
-  }
-  if (!session && code && code === adminPassword()) {
-    // older clients that send the shared code with every call: photo upload only, never a PPT team name
-    const id = String(body.user || 'Admin').trim().slice(0, 60) || 'Admin';
-    let reserved = true;
-    try {
-      reserved = !!(await findPptUser(id));
-    } catch {
-      reserved = true;
-    }
-    if (!reserved) {
-      session = makeSession(id, 'uploader', false);
-      freshCookie = signSession(session);
-    }
   }
   if (!session) {
     // a call with no sign-in cookie at all for a real backend action (not the sign-in page's own calls) is suspicious

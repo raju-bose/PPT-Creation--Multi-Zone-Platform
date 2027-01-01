@@ -344,7 +344,10 @@ function camLoc(i,u){if(devKey(i.desc)!=='camera'||!u)return '';const sc=SCH[CUR
  const all=[...(sc.rows||[]),...((sc.excel&&sc.excel.rows)||[])];const r=(sn&&all.find(x=>String(x.sn||'').trim().toUpperCase()===sn))||(ip&&all.find(x=>String(x.ip||'').trim()===ip));if(r)return locOf(r.name);return camDef(u)}
 /* default camera location by order when the IP Scheme has no match: camera 1 ENTRY, 2 EXIT, 3 DU 1, 4 DU 2, 5 SALES ROOM */
 const CAM_DEF=['ENTRY','EXIT','DU 1','DU 2','SALES ROOM'];
-function camDef(u){const s=SITES[CUR];if(!s)return '';const all=[];s.items.forEach(i=>{if(devKey(i.desc)==='camera')all.push(...unitsOf(i))});return CAM_DEF[all.indexOf(u)]||''}
+/* fixed lists by camera count (user's sheets): 15 cameras = RJF264 RAS, 19 cameras = UEF203 Sawaizpur */
+const CAM_FIX={15:["DU-2","DU-1","Side Exit","Side Entry","Tank Area","Entry","Exit","DG AREA","DU-3","Sales Room Entry","Back Side Area","Fill Point Area","Tyre Inflator","Sales Room","IT Room"],
+ 19:["ENTRY","SIDE ENTRY","DU1 ENTRY SIDE","DU2 ENTRY SIDE","DU3 ENTRY SIDE","TANKS","FILL POINT","DG","STORE ENTRY","OFFICE","IT Room","STAFF ROOM","Back Side Building","DU3","DU2","DU1","TYRE INFLATER","SIDE EXIT","EXIT"]};
+function camDef(u){const s=SITES[CUR];if(!s)return '';const all=[];s.items.forEach(i=>{if(devKey(i.desc)==='camera')all.push(...unitsOf(i))});return (CAM_FIX[all.length]||CAM_DEF)[all.indexOf(u)]||''}
 function upd(n,k,v,inp,uk){const i=SITES[CUR].items[n];
  if(uk!=null){const U=unitsOf(i);U[uk][k]=v;i.units=U;syncItem(i)}else i[k]=v;save();
  if(k==='act'){const [st,sc]=status(i),d=diff(i);document.getElementById('d'+n).innerHTML=dbox(d);document.getElementById('s'+n).innerHTML=`<span class="chip ${sc}">${st}</span>`;
