@@ -9,6 +9,13 @@ const re = /(font-size:\.7em;color:var\(--ink-2\)">'\+\w+\((\w+)\.code\)\+)(["']
 const hits = s.match(re) || [];
 if (hits.length !== 1) { console.error('site-cert-badge: site header found ' + hits.length + ' times, expected 1'); process.exit(1); }
 s = s.replace(re, (_, pre, v, q) => pre + q + '</span>' + q + '+window.__scBadge(' + v + '.code)+' + q + '<br>' + q);
-s += '\n;window.__SCERT={};window.__scBadge=function(c){var m=String(c||"").toUpperCase().match(/[A-Z]{3}\\d{3}/),x=m&&window.__SCERT[m[0]];if(!x)return"";var d=x.date.split("-").reverse().join("-");return\' <span title="From the site certification mail of \'+d+\'" style="font-size:.5em;vertical-align:middle;background:#e8f5e9;color:#1b5e20;border:1px solid #66bb6a;border-radius:12px;padding:2px 8px;font-family:system-ui,sans-serif">\\u2705 Site certification done \\u00b7 \'+d+\'</span>\'};fetch("/site-certificate/certified.json",{cache:"no-cache"}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j&&j.sites)window.__SCERT=j.sites}).catch(function(){});\n';
+// folder cards in the Site Folders list (also used on the PPT Projects page)
+const reCard = /(<div class="code">'\+\w+\((\w+)\.code\)\+)/g;
+const cards = s.match(reCard) || [];
+if (cards.length !== 1) { console.error('site-cert-badge: folder card found ' + cards.length + ' times, expected 1'); process.exit(1); }
+s = s.replace(reCard, (_, pre, v) => pre + 'window.__scBadge(' + v + '.code,1)+');
+// the list is put into app.js itself, so the mark is there on the first drawing (no waiting for a fetch)
+const data = JSON.parse(fs.readFileSync('public/site-certificate/certified.json', 'utf8')).sites;
+s += '\n;window.__SCERT=' + JSON.stringify(data) + ';window.__scBadge=function(c,small){var m=String(c||"").toUpperCase().match(/[A-Z]{3}\\d{3}/),x=m&&window.__SCERT[m[0]];if(!x)return"";var d=x.date.split("-").reverse().join("-");return\' <span title="From the site certification mail of \'+d+\'" style="font-size:\'+(small?"11px":".5em")+\';vertical-align:middle;background:#e8f5e9;color:#1b5e20;border:1px solid #66bb6a;border-radius:12px;padding:1px 7px;font-family:system-ui,sans-serif;white-space:nowrap">\\u2705 Site certification done \\u00b7 \'+d+\'</span>\'};\n';
 fs.writeFileSync(f, s);
 console.log('site-cert-badge: added');
