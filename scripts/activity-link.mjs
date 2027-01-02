@@ -218,3 +218,16 @@ const SV = (t) => mustMatch(t, /\((\w+)\.canPPT\?'<button class="btn pri" data-a
     console.log('irp-link: added');
   }
 }
+
+// "Site Certification" link (PPT team and admins only): hidden until /api/sc-app?check=1 says this login may open it.
+{
+  let t = fs.readFileSync(f, 'utf8');
+  if (!t.includes('id="sc-app-link"')) {
+    const b = '\\u{1F4DC} Activity monitor \\u2192</a>';
+    if (!t.includes(b)) { console.error('sc-app-link: anchor missing'); process.exit(1); }
+    t = t.split(b).join(b + '<a class="zb-prj" id="sc-app-link" href="/site-cert/" hidden style="margin-left:6px;border-color:#ffb300;color:#ffe082">\\u{1F3C5} Site Certification \\u2192</a>');
+    t += '\n;' + "(function(){var ok=null;function run(){var a=document.getElementById(\"sc-app-link\");if(!a)return;if(ok===null){ok=0;fetch(\"/api/sc-app?check=1\",{credentials:\"same-origin\"}).then(function(r){return r.json()}).then(function(j){ok=j&&j.ok?1:-1}).catch(function(){ok=null})}a.hidden=ok!==1}setInterval(run,1500)})();" + '\n';
+    fs.writeFileSync(f, t);
+    console.log('sc-app-link: added');
+  }
+}
