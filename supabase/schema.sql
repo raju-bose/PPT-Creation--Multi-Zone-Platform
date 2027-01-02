@@ -169,3 +169,12 @@ alter table prj_sites add column if not exists engineers text not null default '
 -- IRP Execution (/irp): Yes/No per PPT folder
 create table if not exists public.irp_execution (folder_key text primary key, project text not null default '', code text not null default '', name text not null default '', status text not null default '', updated_by text not null default '', updated_at bigint not null default (extract(epoch from now())*1000)::bigint);
 alter table public.irp_execution enable row level security;
+-- Site Certification (/site-cert): certifications, their DPR files, and the site engineer list. Server only (RLS on, no policies).
+create table if not exists public.sc_certifications (id uuid primary key default gen_random_uuid(), region text not null, site_code text not null, site_name text not null, scope text not null, business_type text not null default '', site_engineer text not null default '', network text not null default '', cai_visit date, it_clearance text not null default '', status text not null, missing text not null default 'Nil', faulty text not null default 'Nil', pending text not null default 'Nil', visits numeric not null default 0, man_days numeric not null default 0, extra_man_days numeric not null default 0, updated_by text not null default '', updated_at timestamptz not null default now(), created_at timestamptz not null default now());
+create unique index if not exists sc_cert_uniq on public.sc_certifications (region, upper(site_code), upper(scope));
+alter table public.sc_certifications enable row level security;
+create table if not exists public.sc_dprs (id uuid primary key default gen_random_uuid(), cert_id uuid not null references public.sc_certifications(id) on delete cascade, dpr_date date not null, file_name text not null, data text not null, uploaded_by text not null default '', created_at timestamptz not null default now());
+create index if not exists sc_dprs_cert on public.sc_dprs (cert_id);
+alter table public.sc_dprs enable row level security;
+create table if not exists public.sc_engineers (name text primary key);
+alter table public.sc_engineers enable row level security;

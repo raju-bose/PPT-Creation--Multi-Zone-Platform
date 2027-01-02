@@ -10,6 +10,8 @@ const nextConfig = {
       { source: '/site-certificate', destination: '/site-certificate/index.html' },
       { source: '/materials', destination: '/materials/index.html' },
       { source: '/irp', destination: '/irp/index.html' },
+      { source: '/site-cert', destination: '/site-cert/index.html' },
+      { source: '/site-cert/', destination: '/site-cert/index.html' },
       { source: '/coord', destination: '/coord/index.html' },
       { source: '/reco', destination: '/reco/index.html' },
       { source: '/pending', destination: '/pending/index.html' },
