@@ -344,13 +344,15 @@ const locOf=n=>{const t=String(n||'').trim(),a=t.replace(/^.*?\b\d+\s*MP\b[\s\-:
 /* Location for the other devices, as in the NRO IP scheme PDF (RJF264 RAS) */
 const DEV_LOC={atg:'IT ROOM',fcc:'IT ROOM',ipc:'IT ROOM',mms:'IT ROOM',desktop:'IT ROOM',eps:'IT ROOM',monitor:'IT ROOM',ams:'M STORE',router:'IT Rack',l2:'IT Rack',poe:'IT Rack',nvr:'IT Rack',hdd:'NVR',wifi:'W STORE'};
 function camLoc(i,u){const dk=devKey(i.desc);if(dk!=='camera')return u?(DEV_LOC[dk]||''):'';if(!u)return '';const sc=SCH[CUR];if(!sc)return camDef(u);const ip=String(u.ip||'').trim(),sn=String(u.serial||'').trim().toUpperCase();if(!ip&&!sn)return camDef(u);
- const all=[...(sc.rows||[]),...((sc.excel&&sc.excel.rows)||[])];const r=(sn&&all.find(x=>String(x.sn||'').trim().toUpperCase()===sn))||(ip&&all.find(x=>String(x.ip||'').trim()===ip));if(r)return locOf(r.name);return camDef(u)}
+ const all=[...(sc.rows||[]),...((sc.excel&&sc.excel.rows)||[])];const r=(sn&&all.find(x=>String(x.sn||'').trim().toUpperCase()===sn))||(ip&&all.find(x=>String(x.ip||'').trim()===ip));if(r){const a=String(r.port||'').trim(),b=locOf(r.name);if(goodLoc(a))return a;if(goodLoc(b))return b}return camDef(u)}
+/* a real place name, not a camera label like "VF-3", "CCTV 2", "Varifocal 5MP" or a bare number */
+const goodLoc=v=>{const t=String(v||'').replace(/\b(ip|cctv|camera|cam|vf|fx|dome|dm|bullet|ptz|varifocal|verifocal|fixed|indoor|outdoor|type|\d+\s*mp)\b/gi,'').replace(/[\s\d\-\u2013:#.,()\/]+/g,'');return t.length>1}
 /* default camera location by order when the IP Scheme has no match: camera 1 ENTRY, 2 EXIT, 3 DU 1, 4 DU 2, 5 SALES ROOM */
 const CAM_DEF=['ENTRY','EXIT','DU 1','DU 2','SALES ROOM'];
 /* fixed lists by camera count (user's sheets): 15 cameras = RJF264 RAS, 19 cameras = UEF203 Sawaizpur */
 const CAM_FIX={15:["DU-2","DU-1","Side Exit","Side Entry","Tank Area","Entry","Exit","DG AREA","DU-3","Sales Room Entry","Back Side Area","Fill Point Area","Tyre Inflator","Sales Room","IT Room"],
  19:["ENTRY","SIDE ENTRY","DU1 ENTRY SIDE","DU2 ENTRY SIDE","DU3 ENTRY SIDE","TANKS","FILL POINT","DG","STORE ENTRY","OFFICE","IT Room","STAFF ROOM","Back Side Building","DU3","DU2","DU1","TYRE INFLATER","SIDE EXIT","EXIT"]};
-function camDef(u){const s=SITES[CUR];if(!s)return '';const all=[];s.items.forEach(i=>{if(devKey(i.desc)==='camera')all.push(...unitsOf(i))});return (CAM_FIX[all.length]||CAM_DEF)[all.indexOf(u)]||''}
+function camDef(u){const s=SITES[CUR];if(!s)return '';const all=[];s.items.forEach(i=>{if(devKey(i.desc)==='camera')all.push(...unitsOf(i))});return (CAM_FIX[all.length]||(all.length<=15?CAM_FIX[15]:CAM_FIX[19]))[all.indexOf(u)]||''}
 function upd(n,k,v,inp,uk){const i=SITES[CUR].items[n];
  if(uk!=null){const U=unitsOf(i);U[uk][k]=v;i.units=U;syncItem(i)}else i[k]=v;save();
  if(k==='act'){const [st,sc]=status(i),d=diff(i);document.getElementById('d'+n).innerHTML=dbox(d);document.getElementById('s'+n).innerHTML=`<span class="chip ${sc}">${st}</span>`;
