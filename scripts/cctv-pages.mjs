@@ -30,6 +30,7 @@ function __cctvPages(pages,t){try{const cams=__cctvCams(t),N=cams.length;if(!N)r
    g.els=g.els.filter(e=>e.cap===undefined||e.cap<cnt);g.els.forEach(e=>{if(e.cap!==undefined){const i=k*per+e.cap+1;e.t=lab(cams[i-1],i);if(e.al!=="c"){e.w=Math.max(e.w,Math.min(6.2,e.t.length*.12));}e.tw=Math.min(6.2,e.t.length*(e.s||14)/14*.1)}});out.push(g)}
   pages=pages.filter((p,i)=>!idx.includes(i)||i===idx[0]);const at=pages.indexOf(tpl);pages.splice(at,1,...out)};
  build("11.1 CCTV Camera Installation",4,(c,i)=>"CCTV "+i);
+ build("11.3 M Seal of CCTV Camera Holder",4,(c,i)=>__cctvLabel(c,i));
  build("11.2 CCTV Views on BOS PC",2,(c,i)=>__cctvLabel(c,i)+(__cctvLoc(c)?" \u2013 "+__cctvLoc(c):""));
  return pages}catch(e){console.warn("cctvPages",e);return pages}}
 `;

@@ -17,6 +17,11 @@ const add = `    /*__msealPages*/ if(n===49){ [0,1,2].forEach(k=>{ const m=pg(37
       m.slots.forEach(sl=>{ sl.f=${JSON.stringify(F)}; }); out.push(m); }); }
 `;
 s = s.replace(anchor, () => add + anchor);
+// folder page: the M Seal subfolder shows one photo place per camera of the site (not a fixed 12)
+const slotsTxt = "'+tplFor(folder.name).slots+' photo place'+(tplFor(folder.name).slots>1?'s':'')+'";
+if (!s.includes(slotsTxt)) { console.log('[mseal-pages] photo place text not found. Stopping the build.'); process.exit(1); }
+s = s.split(slotsTxt).join("'+__msealSlots(folder,site)+' photo place'+(__msealSlots(folder,site)>1?'s':'')+'");
+s = s.replace('function tplName(name){', () => 'function __msealSlots(folder,site){ const t=tplFor(folder.name)||{slots:0}; if(tplName(folder.name)!=="11.3 M Seal of CCTV Camera Holder") return t.slots;\n  const n=typeof __cctvCams==="function"? __cctvCams(site).length : 0; return n||t.slots; }\nfunction tplName(name){');
 fs.writeFileSync(appPath, s);
 // folder lists per layout (used by the create_site tool)
 const fp = path.join(assets, 'folders.json');
