@@ -1,6 +1,6 @@
 // Adds a small Aditya Infonet logo to the top-right corner of the generated app pages.
 import fs from 'node:fs';
-const tag = '<img id="aditya-logo" src="/aditya-logo.png" alt="Aditya Infonet" style="position:fixed;top:6px;right:8px;height:24px;width:auto;z-index:2147483000;pointer-events:none;border-radius:4px;background:#fff">';
+const tag = '<style>#aditya-logo{position:fixed;left:12px;bottom:64px;height:24px;width:auto;z-index:25;pointer-events:none;border-radius:4px;background:#fff}@media (max-width:760px){#aditya-logo{bottom:80px}}</style><img id="aditya-logo" src="/aditya-logo.png" alt="Aditya Infonet">';
 for (const f of ['public/platform.html', 'public/projects.html']) {
   if (!fs.existsSync(f)) continue;
   let h = fs.readFileSync(f, 'utf8');
