@@ -1,0 +1,341 @@
+{
+ "source": "Site certification mails in Raju Bose mailbox (subject \"<RO> ... SITE CERTIFICATION DOCUMENT\"). None found from Mahesh Shirsagar.",
+ "updated": "2027-01-02",
+ "sites": {
+  "BHF044": {
+   "name": "Raibagh",
+   "date": "2025-01-03",
+   "last": "2025-01-03"
+  },
+  "WBR007": {
+   "name": "Salar",
+   "date": "2025-01-10",
+   "last": "2025-01-10"
+  },
+  "JHR015": {
+   "name": "Nawadih",
+   "date": "2025-01-20",
+   "last": "2025-01-20"
+  },
+  "BHF092": {
+   "name": "Sarai Ii",
+   "date": "2025-02-11",
+   "last": "2025-02-11"
+  },
+  "WBF132": {
+   "name": "Gangarampur",
+   "date": "2025-02-11",
+   "last": "2025-02-11"
+  },
+  "WBF234": {
+   "name": "Gushkara",
+   "date": "2025-02-11",
+   "last": "2025-02-11"
+  },
+  "ORF158": {
+   "name": "Kulada",
+   "date": "2025-03-27",
+   "last": "2025-03-27"
+  },
+  "WBF156": {
+   "name": "Purulia",
+   "date": "2025-03-27",
+   "last": "2025-03-27"
+  },
+  "ASR059": {
+   "name": "Dolabari",
+   "date": "2025-03-27",
+   "last": "2025-03-27"
+  },
+  "ORF159": {
+   "name": "Suakati",
+   "date": "2025-04-04",
+   "last": "2025-04-04"
+  },
+  "JHF102": {
+   "name": "Hansdiha",
+   "date": "2025-04-05",
+   "last": "2025-04-05"
+  },
+  "ASR065": {
+   "name": "Raimedha",
+   "date": "2025-04-05",
+   "last": "2025-04-05"
+  },
+  "WBR013": {
+   "name": "Egra",
+   "date": "2025-04-11",
+   "last": "2025-04-11"
+  },
+  "WBF113": {
+   "name": "Keshpur",
+   "date": "2025-04-11",
+   "last": "2025-04-11"
+  },
+  "WBF110": {
+   "name": "Raiganj",
+   "date": "2025-04-25",
+   "last": "2025-04-25"
+  },
+  "ORF116": {
+   "name": "Muniguda",
+   "date": "2025-05-22",
+   "last": "2025-06-20"
+  },
+  "BHF084": {
+   "name": "Dinara",
+   "date": "2025-06-11",
+   "last": "2025-06-25"
+  },
+  "BHF165": {
+   "name": "Jalpura",
+   "date": "2025-06-27",
+   "last": "2025-07-16"
+  },
+  "WBF109": {
+   "name": "Jangipur",
+   "date": "2025-06-28",
+   "last": "2025-06-28"
+  },
+  "WBF227": {
+   "name": "Illambazar",
+   "date": "2025-06-30",
+   "last": "2025-07-04"
+  },
+  "ORF014": {
+   "name": "Nimapada",
+   "date": "2025-09-10",
+   "last": "2025-09-15"
+  },
+  "ORF040": {
+   "name": "Raghunathpur",
+   "date": "2025-09-10",
+   "last": "2025-09-15"
+  },
+  "JHF066": {
+   "name": "Chas 2",
+   "date": "2025-09-10",
+   "last": "2025-09-16"
+  },
+  "JHF001": {
+   "name": "Jamua",
+   "date": "2025-09-11",
+   "last": "2025-09-15"
+  },
+  "WBC023": {
+   "name": "Durgapur City",
+   "date": "2025-09-11",
+   "last": "2025-09-15"
+  },
+  "WBF203": {
+   "name": "Iaf Kalikunda",
+   "date": "2025-09-11",
+   "last": "2025-09-15"
+  },
+  "JHR001": {
+   "name": "Jamua",
+   "date": "2025-09-11",
+   "last": "2025-09-11"
+  },
+  "ORR022": {
+   "name": "Polosara",
+   "date": "2025-09-12",
+   "last": "2026-01-19"
+  },
+  "ORT006": {
+   "name": "Ainthapalli",
+   "date": "2025-09-15",
+   "last": "2025-09-15"
+  },
+  "WBF140": {
+   "name": "Lodhasuli City",
+   "date": "2025-09-15",
+   "last": "2025-09-16"
+  },
+  "ORF031": {
+   "name": "Jharsuguda",
+   "date": "2025-09-15",
+   "last": "2025-09-15"
+  },
+  "BHF118": {
+   "name": "Islampur",
+   "date": "2025-09-16",
+   "last": "2025-09-27"
+  },
+  "ASF064": {
+   "name": "Dhekiajuli",
+   "date": "2025-09-16",
+   "last": "2026-01-19"
+  },
+  "WBF225": {
+   "name": "Rajgram",
+   "date": "2025-09-16",
+   "last": "2025-09-22"
+  },
+  "WBF091": {
+   "name": "Habra",
+   "date": "2025-09-25",
+   "last": "2025-10-03"
+  },
+  "ORF094": {
+   "name": "Dhenkenal",
+   "date": "2025-10-01",
+   "last": "2025-10-30"
+  },
+  "ORF025": {
+   "name": "Sundargarh",
+   "date": "2025-10-03",
+   "last": "2025-10-06"
+  },
+  "ORF021": {
+   "name": "Sonepur",
+   "date": "2025-10-06",
+   "last": "2025-10-06"
+  },
+  "ORF154": {
+   "name": "Daspalla",
+   "date": "2025-10-16",
+   "last": "2025-10-16"
+  },
+  "WBF249": {
+   "name": "Futisanko City",
+   "date": "2025-10-24",
+   "last": "2025-11-05"
+  },
+  "WBF169": {
+   "name": "Mejia",
+   "date": "2025-10-25",
+   "last": "2025-11-13"
+  },
+  "JHF108": {
+   "name": "Jori",
+   "date": "2025-10-28",
+   "last": "2025-11-10"
+  },
+  "ORR021": {
+   "name": "Joranda",
+   "date": "2025-11-01",
+   "last": "2025-12-12"
+  },
+  "ASF107": {
+   "name": "Morigaon Road",
+   "date": "2025-11-05",
+   "last": "2025-12-08"
+  },
+  "WBF093": {
+   "name": "Jalpeswar City",
+   "date": "2025-11-10",
+   "last": "2025-12-08"
+  },
+  "ORF100": {
+   "name": "Sambalpur",
+   "date": "2025-11-11",
+   "last": "2025-12-09"
+  },
+  "ORF141": {
+   "name": "Jujumara",
+   "date": "2025-12-18",
+   "last": "2025-12-18"
+  },
+  "ORF157": {
+   "name": "Aska",
+   "date": "2026-02-18",
+   "last": "2026-04-09"
+  },
+  "ASR070": {
+   "name": "Asimganj",
+   "date": "2026-03-16",
+   "last": "2026-03-16"
+  },
+  "BHF036": {
+   "name": "Forbeshganj",
+   "date": "2026-05-02",
+   "last": "2026-05-18"
+  },
+  "BHF187": {
+   "name": "Ahmedpur",
+   "date": "2026-05-27",
+   "last": "2026-05-27"
+  },
+  "ORR030": {
+   "name": "Parla",
+   "date": "2026-08-01",
+   "last": "2026-08-01"
+  },
+  "BHF105": {
+   "name": "Manjuhal",
+   "date": "2026-08-08",
+   "last": "2026-09-07"
+  },
+  "ASF037": {
+   "name": "Jogighpa",
+   "date": "2026-08-10",
+   "last": "2026-08-12"
+  },
+  "BHR029": {
+   "name": "Nawalpur Mdr",
+   "date": "2026-08-25",
+   "last": "2026-08-27"
+  },
+  "ASF039": {
+   "name": "Doboka",
+   "date": "2026-08-26",
+   "last": "2026-08-27"
+  },
+  "WBF236": {
+   "name": "Shyamnagar",
+   "date": "2026-08-31",
+   "last": "2026-08-31"
+  },
+  "JHF148": {
+   "name": "Barkagaon",
+   "date": "2026-09-22",
+   "last": "2026-09-26"
+  },
+  "JHS001": {
+   "name": "Saraikella Saff",
+   "date": "2026-09-25",
+   "last": "2026-09-29"
+  },
+  "BHF141": {
+   "name": "Bodhgaya",
+   "date": "2026-09-25",
+   "last": "2026-09-26"
+  },
+  "ORT015": {
+   "name": "Wsa Rv2 Bundle ( Coco )",
+   "date": "2026-09-26",
+   "last": "2026-09-26"
+  },
+  "ORF054": {
+   "name": "Dubri",
+   "date": "2026-09-30",
+   "last": "2026-11-03"
+  },
+  "ORT014": {
+   "name": "Wsa Rv2 Bundle ( Coco )",
+   "date": "2026-10-03",
+   "last": "2026-10-06"
+  },
+  "ASR079": {
+   "name": "Bargacha",
+   "date": "2026-10-16",
+   "last": "2026-10-21"
+  },
+  "ASF034": {
+   "name": "Gossaigaon",
+   "date": "2026-11-18",
+   "last": "2026-11-18"
+  },
+  "JHF100": {
+   "name": "Tipudana",
+   "date": "2026-12-29",
+   "last": "2027-01-02"
+  },
+  "JHF158": {
+   "name": "Chano",
+   "date": "2026-12-31",
+   "last": "2027-01-02"
+  }
+ }
+}
