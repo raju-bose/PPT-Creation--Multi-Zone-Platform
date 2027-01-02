@@ -218,7 +218,7 @@ function stats(s){let ok=0,mm=0,pend=0,short=0,excess=0,nm=0,un=0,uf=0,us=0;s.it
  unitsOf(i).forEach(u=>{un++;if(uFilled(u))uf++;if(clean(u.serial))us++;if(MASTER&&!uIn(u))nm++})});return{ok,mm,pend,short,excess,nm,un,uf,us,n:s.items.length,mk:uf}}
 function renderFolders(){const el=document.getElementById('folders'),q=clean(document.getElementById('fq').value).toUpperCase();const pf=document.getElementById('fpf').value;const k=Object.keys(SITES).sort().filter(ro=>(!q||(ro+' '+SITES[ro].name).toUpperCase().includes(q))&&(!pf||(SITES[ro].project||'NRO')===pf));
  el.innerHTML=k.length?k.map(ro=>{const s=SITES[ro],t=stats(s),pc=t.n?Math.round((t.n-t.pend)*100/t.n):0;
-  return`<div class="folder ${t.mm?'mm':!t.pend?'done':''}" data-open="${esc(ro)}"><b>📁 ${esc(ro)} – ${esc(s.name)}</b><small class="mut"><span class="chip" style="background:#e8eefc;color:#1f3a68">${esc(s.project||'NRO')}</span> ${esc(s.state||'')}${s.type?' · '+esc(s.type):''} · ${t.n} materials</small>
+  return`<div class="folder ${t.mm?'mm':!t.pend?'done':''}" data-open="${esc(ro)}"><b>📁 ${esc(ro)} – ${esc(s.name)}${s.videos?` <span title="${s.videos} site video(s)" style="white-space:nowrap">🎥${s.videos>1?s.videos:''}</span>`:''}</b><small class="mut"><span class="chip" style="background:#e8eefc;color:#1f3a68">${esc(s.project||'NRO')}</span> ${esc(s.state||'')}${s.type?' · '+esc(s.type):''} · ${t.n} materials</small>
   <div class="prog"><i style="width:${pc}%"></i></div><div class="bar" style="gap:4px"><span class="chip c-ok">${t.ok} OK</span>${t.mm?`<span class="chip c-short">${t.mm} mismatch</span>`:''}${t.pend?`<span class="chip c-pend">${t.pend} pending</span>`:''}</div>
   <div class="bar" style="margin-top:8px;gap:6px"><button class="btn o" data-prev="${esc(ro)}">👁 Preview</button>${ADMIN?`<button class="btn" data-ren="${esc(ro)}">✏️ Edit</button><button class="btn ro" data-del="${esc(ro)}">🗑 Delete</button>`:''}</div></div>`}).join(''):'<i>'+(q?'No folder matches.':'No sites yet. Pick the project and upload a dispatch sheet.')+'</i>'}
 document.getElementById('fq').oninput=renderFolders;document.getElementById('fpf').onchange=renderFolders;
@@ -527,5 +527,5 @@ async function impFile(file){const s=SITES[CUR];if(!s)return;const ext=(file.nam
  save();render();setStatus('✔ Actual Qty filled for '+ch.length+' material(s) from '+file.name)}
 load();
 </script><script src="/assets/support.js" defer></script>
-<script src="/assets/mat-video.js?v=1"></script>
+<script src="/assets/mat-video.js?v=2"></script>
 </body></html>

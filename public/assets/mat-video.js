@@ -50,7 +50,7 @@ async function list(ro,box){
     l.innerHTML=j.videos.length?j.videos.map(v=>`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff;max-width:340px">
       <video src="${e(v.url)}" controls preload="metadata" playsinline style="width:100%;max-height:220px;background:#000;border-radius:6px"></video>
       <div style="font-size:12px;margin-top:4px">${v.note?'<b>'+e(v.note)+'</b><br>':''}<span class="mut">${e(v.by)} · ${new Date(v.at).toLocaleString('en-IN')} · ${mb(v.size)}${v.origSize>v.size?' (from '+mb(v.origSize)+')':''}${v.secs?' · '+Math.floor(v.secs/60)+':'+String(v.secs%60).padStart(2,'0'):''}</span></div>
-      <div class="bar" style="gap:6px;margin-top:6px"><a class="btn o" href="${e(v.dl||v.url)}" download>⬇ Download</a>${(typeof VIEWONLY!=="undefined"&&VIEWONLY)?'':`<button class="btn ro" data-mvdel="${e(v.id)}">🗑 Delete</button>`}</div></div>`).join(''):'<i class="mut">No videos yet.</i>';
+      <div class="bar" style="gap:6px;margin-top:6px"><a class="btn o" href="${e(v.dl||v.url)}" data-mvdl="${e(v.dl||v.url)}" data-mvname="${e(v.name||"video.mp4")}" download>⬇ Download</a>${(typeof VIEWONLY!=="undefined"&&VIEWONLY)?'':`<button class="btn ro" data-mvdel="${e(v.id)}">🗑 Delete</button>`}</div></div>`).join(''):'<i class="mut">No videos yet.</i>';
   }catch(err){l.innerHTML='<span class="bad">⚠ '+e(err.message)+'</span>'}
 }
 function box(ro){
@@ -66,6 +66,10 @@ function box(ro){
   const st=t=>{const x=d.querySelector('.mv-st');if(x)x.textContent=t};
   d.addEventListener('click',async ev=>{
     const p=ev.target.closest('[data-mvpick]');if(p){d.querySelector(p.dataset.mvpick==='cam'?'.mv-cam':'.mv-file').click();return}
+    const dl=ev.target.closest('[data-mvdl]');if(dl){ev.preventDefault();const t=dl.textContent;dl.textContent='⏳ Downloading…';
+      try{const r=await fetch(dl.dataset.mvdl);if(!r.ok)throw 0;const b=await r.blob();const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;
+        let n=dl.dataset.mvname||'video';if(!/\.[a-z0-9]{2,4}$/i.test(n))n+=(/webm/.test(b.type)?'.webm':'.mp4');a.download=ro+'_'+n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+      catch(_){location.href=dl.dataset.mvdl}finally{dl.textContent=t}return}
     const del=ev.target.closest('[data-mvdel]');if(del){if(!confirm('Delete this video?'))return;try{await mapi('videoDel',{id:del.dataset.mvdel});list(ro,d)}catch(err){alert(err.message)}}
   });
   const onFile=async inp=>{const f=inp.files&&inp.files[0];inp.value='';if(!f)return;
