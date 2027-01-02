@@ -36,7 +36,10 @@ async function handle(req: NextRequest) {
       case 'list': {
         const { data, error } = await db.from('mat_sites').select('*').order('ro');
         if (error) throw new Error(error.message);
-        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', admin: s.role === 'ppt', sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0 })) });
+        // How many site videos each folder has, so the folder list can show a 🎥 mark.
+        const vc: Record<string, number> = {};
+        { const { data: vv } = await db.from('mat_videos').select('ro'); (vv || []).forEach((v: any) => { vc[v.ro] = (vc[v.ro] || 0) + 1; }); }
+        return json({ ok: true, user: s.name, viewOnly: s.role === 'viewer', admin: s.role === 'ppt', sites: (data || []).map((r: any) => ({ ...r.data, ro: r.ro, updatedBy: r.updated_by, updatedAt: Number(r.updated_at) || 0, videos: vc[r.ro] || 0 })) });
       }
       case 'save': {
         const site = body.site || {};
